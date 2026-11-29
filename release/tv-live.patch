@@ -59,3 +59,89 @@ index a163608..48293ef 100644
              observeLayoutPreferences()
              observeModernHomePresentation()
              loadContinueWatching()
+diff --git a/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt b/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
+index ee3601d..1eb8e14 100644
+--- a/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
+@@ -8,6 +8,15 @@ import retrofit2.http.Path
+ import retrofit2.http.Query
+ 
+ interface TmdbApi {
++    @GET("search/{media}")
++    suspend fun searchTrailerTitle(
++        @Path("media") media: String,
++        @Query("api_key") apiKey: String,
++        @Query("query") title: String,
++        @Query("primary_release_year") movieYear: String?,
++        @Query("first_air_date_year") seriesYear: String?
++    ): Response<TmdbDiscoverResponse>
++
+     
+     @GET("find/{external_id}")
+     suspend fun findByExternalId(
+diff --git a/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt b/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
+index 3151fb6..01441af 100644
+--- a/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
++++ b/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
+@@ -93,7 +93,8 @@ class TrailerService(
+         year: String? = null,
+         tmdbId: String? = null,
+         type: String? = null,
+-        ignoreUseTrailersGate: Boolean = false
++        ignoreUseTrailersGate: Boolean = false,
++        catalogId: String? = null
+     ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
+         // Read the TMDB settings once and reuse for both the "Disable Trailers"
+         // gate and the trailer language lookup below. The gate respects the
+@@ -115,8 +116,26 @@ class TrailerService(
+ 
+             // TMDB-first path. Gated on `useTrailers` above so the
+             // user's toggle in TMDB enrichment settings is honored.
++            val matchedId = if (tmdbId?.toIntOrNull() == null && catalogId?.startsWith("kartoons", true) == true) {
++                val media = normalizeTmdbMediaType(type)
++                if (media == null) null else try {
++                    val results = tmdbApi.searchTrailerTitle(
++                        media, tmdbService.apiKey(), title,
++                        year.takeIf { media == "movie" }, year.takeIf { media == "tv" }
++                    ).body()?.results.orEmpty()
++                    fun normalized(value: String) = value.lowercase().filter(Char::isLetterOrDigit)
++                    val wanted = normalized(title)
++                    results.filter { item ->
++                        wanted.isNotEmpty() && listOfNotNull(item.name, item.originalName, item.title, item.originalTitle)
++                            .any { normalized(it) == wanted } &&
++                            (year == null || (item.firstAirDate ?: item.releaseDate)?.take(4) == year)
++                    }.singleOrNull()?.id?.toString()
++                } catch (cancelled: kotlinx.coroutines.CancellationException) {
++                    throw cancelled
++                } catch (_: Exception) { null }
++            } else tmdbId
+             val tmdbSource = getTrailerPlaybackSourceFromTmdbId(
+-                tmdbId = tmdbId,
++                tmdbId = matchedId,
+                 type = type,
+                 title = title,
+                 year = year,
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+index d46f93e..746f3dd 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+@@ -3215,6 +3215,7 @@ class MetaDetailsViewModel @Inject constructor(
+                 trailerService.getTrailerPlaybackSource(
+                     title = meta.name,
+                     year = year,
++                    catalogId = meta.id,
+                     tmdbId = tmdbId,
+                     type = meta.apiType
+                 )
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
+index 41550dc..7b00fec 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
+@@ -456,6 +456,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
+                 title = title,
+                 year = extractYear(releaseInfo),
+                 tmdbId = tmdbId,
++                catalogId = itemId,
+                 type = apiType
+             ) ?: fallbackYtId?.let { key -> trailerService.getTrailerPlaybackSourceFromYouTubeUrl("https://www.youtube.com/watch?v=$key", title, extractYear(releaseInfo)) }
+ 
