@@ -48,3 +48,14 @@ index a163608..48293ef 100644
      @Test
      fun `failed direct sources advance once in ranked order`() {
          val hi = stream("A", "https://example.com/hi", name = "Hindi WEB-DL")
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
+@@ -395,6 +395,8 @@
+         observeStartupAuthNotice()
+         viewModelScope.launch {
+             profileManager.activeProfileReady.first { it }
++            // Read saved row visibility before starting home catalog observers.
++            disabledHomeCatalogKeys = layoutPreferenceDataStore.disabledHomeCatalogKeys.first().toSet()
+             observeLayoutPreferences()
+             observeModernHomePresentation()
+             loadContinueWatching()
