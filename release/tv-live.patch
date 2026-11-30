@@ -293,3 +293,121 @@ index e293df7..7fd9ba7 100644
      @Test fun studioHindiUploadMatchesEvenWithDevanagariTitle() {
          val title = "क्लेफेस (Clayface) | Official Hindi Trailer"
          assertTrue(OfficialTrailerDirectory.acceptedTitle("WarnerBrosIndia", title))
+diff --git a/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt b/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt
+index 20c9522..5f5f3c4 100644
+--- a/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt
++++ b/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt
+@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
+ internal object OfficialTrailerDirectory {
+     // Exact publisher handles returned by YouTube oEmbed. Display names are editable and ambiguous.
+     private val publishers = setOf(
++        "vizmedia", "animelab", "sterkinekortheatres", "cartoonnetwork", "cartoonnetworkindia",
+         "pvrinoxpictures", "pvrpictures", "crunchyroll", "crunchyrollindia", "netflixanime",
+         "suntv", "aashirvadcinemasofficial", "warnerbrosindia", "warnerbrospictures", "dc", "dcofficial",
+         "sonypicturesindia", "sonypictures", "paramountpicturesindia", "paramountpictures",
+@@ -56,6 +57,44 @@ internal object OfficialTrailerDirectory {
+         descriptions[key] = title
+         return title
+     }
++    internal fun catalogTitle(title: String): String =
++        java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKD)
++            .lowercase(java.util.Locale.ROOT)
++            .replace(Regex("""\p{M}+"""), "")
++            .replace(Regex("""^doraemon the movie\b"""), "doraemon")
++            .replace(Regex("""\s*\(hungama\)\s*$"""), "")
++            .filter(Char::isLetterOrDigit)
++
++    // Catalog entries omit the IMDb ID. Match the original release year and title
++    // before accepting trailers, so remakes and compilation rows stay distinct.
++    fun catalogTrailerKeys(title: String, year: String?, media: String?): List<String> {
++        val type = when (media) { "tv" -> "series"; "movie" -> "movie"; else -> return emptyList() }
++        if (year == null || !year.matches(Regex("[0-9]{4}"))) return emptyList()
++        val base = "https://v3-cinemeta.strem.io".toHttpUrl()
++        fun read(url: okhttp3.HttpUrl) = fetch(url, searchHttp)?.let { body ->
++            runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull()
++        }
++        val query = title.replace(Regex("""(?i)\s*\(hungama\)\s*$"""), "")
++        val url = base.newBuilder().addPathSegments("catalog/$type/top")
++            .addPathSegment("search=$query.json").build()
++        val matches = read(url)?.getAsJsonArray("metas")?.toList().orEmpty().mapNotNull {
++            val item = it.asJsonObject
++            val name = item.get("name")?.takeIf { v -> v.isJsonPrimitive }?.asString
++            val date = item.get("releaseInfo")?.takeIf { v -> v.isJsonPrimitive }?.asString
++            if (name == null || catalogTitle(name) != catalogTitle(title) || date?.take(4) != year) null
++            else item.get("id")?.asString
++        }.distinct()
++        val id = matches.singleOrNull()?.takeIf { it.matches(Regex("tt[0-9]+")) } ?: return emptyList()
++        val meta = read(base.newBuilder().addPathSegments("meta/$type/$id.json").build())
++            ?.getAsJsonObject("meta") ?: return emptyList()
++        return meta.getAsJsonArray("trailers")?.toList().orEmpty().mapNotNull {
++            val video = it.asJsonObject
++            video.get("source")?.asString?.takeIf { key ->
++                videoKey.matches(key) && video.get("type")?.asString.equals("Trailer", true)
++            }
++        }.distinct()
++    }
++
+     internal fun titleMatches(upload: String, movie: String): Boolean {
+         val title = movie.replace(Regex("[:：]\\s*"), " ").trim()
+         val normalizedUpload = upload.replace(Regex("[:：]\\s*"), " ")
+diff --git a/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt b/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
+index 0d5799a..c69b668 100644
+--- a/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
++++ b/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
+@@ -150,6 +150,15 @@ class TrailerService(
+             if (tmdbSource != null) {
+                 return@withContext tmdbSource
+             }
++            if (catalogId?.startsWith("kartoons:", true) == true) {
++                val keys = OfficialTrailerDirectory.catalogTrailerKeys(title, year, normalizeTmdbMediaType(type))
++                val uploads = keys.mapNotNull { key -> publisherTitle(key)?.let { key to it } }
++                    .sortedByDescending { OfficialTrailerDirectory.localized(it.second, "hi") }
++                for ((key, _) in uploads) {
++                    getTrailerPlaybackSourceFromYouTubeUrl("https://www.youtube.com/watch?v=$key", title, year, "hi")
++                        ?.let { return@withContext it }
++                }
++            }
+             if (tmdbId?.toIntOrNull() == null && !isRateLimited()) {
+                 for (lang in listOf("hi", "")) {
+                     for (key in discover(title, year, lang)) {
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailViewModel.kt
+index c494fdb..f474a95 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailViewModel.kt
+@@ -1482,6 +1482,7 @@ class FolderDetailViewModel @Inject constructor(
+                     title = title,
+                     year = extractYear(releaseInfo),
+                     tmdbId = tmdbId,
++                    catalogId = itemId,
+                     type = apiType
+                 )
+ 
+@@ -1493,7 +1494,7 @@ class FolderDetailViewModel @Inject constructor(
+                 if (resolvedSource?.videoUrl.isNullOrBlank()) {
+                     // While YouTube is rate limiting, a miss isn't remembered, so the
+                     // trailer comes back on a later focus once the pause is over.
+-                    if (!trailerService.isRateLimited()) {
++                    if (!itemId.startsWith("kartoons:", true) && !trailerService.isRateLimited()) {
+                         trailerPreviewNegativeCache.add(itemId)
+                     }
+                     _trailerPreviewUrls.update { it - itemId }
+diff --git a/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt b/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt
+index 7fd9ba7..5e06165 100644
+--- a/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt
++++ b/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt
+@@ -15,6 +15,15 @@ class OfficialTrailerDirectoryTest {
+         assertFalse(OfficialTrailerDirectory.acceptedTitle("PVRINOXPicturesFans", "Official Hindi Trailer"))
+     }
+ 
++    @Test fun cartoonCatalogMatchesAlternateTitleButKeepsSequelsDistinct() {
++        assertEquals(OfficialTrailerDirectory.catalogTitle("Doraemon: Nobita’s Sky Utopia"),
++            OfficialTrailerDirectory.catalogTitle("Doraemon the Movie: Nobita's Sky Utopia"))
++        assertEquals("pokemon", OfficialTrailerDirectory.catalogTitle("Pokémon (HUNGAMA)"))
++        assertNotEquals(OfficialTrailerDirectory.catalogTitle("Naruto"), OfficialTrailerDirectory.catalogTitle("Naruto Shippūden"))
++        assertTrue(OfficialTrailerDirectory.acceptedTitle("vizmedia", "Naruto Official Trailer"))
++        assertFalse(OfficialTrailerDirectory.acceptedTitle("ben10theorist", "Ben 10 Official Trailer"))
++    }
++
+     @Test fun studioHindiUploadMatchesEvenWithDevanagariTitle() {
+         val title = "क्लेफेस (Clayface) | Official Hindi Trailer"
+         assertTrue(OfficialTrailerDirectory.acceptedTitle("WarnerBrosIndia", title))
