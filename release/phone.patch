@@ -1,8 +1,8 @@
 diff --git a/androidApp/build.gradle.kts b/androidApp/build.gradle.kts
-index ae97ecc..e1f3fc9 100644
+index af5f4175..0e965734 100644
 --- a/androidApp/build.gradle.kts
 +++ b/androidApp/build.gradle.kts
-@@ -123,6 +123,10 @@ android {
+@@ -134,6 +134,10 @@ android {
      }
  
      buildTypes {
@@ -13,7 +13,7 @@ index ae97ecc..e1f3fc9 100644
          getByName("release") {
              val minifyRelease = providers.gradleProperty("releaseMinifyEnabled")
                  .map(String::toBooleanStrict)
-@@ -157,15 +161,15 @@ android {
+@@ -168,15 +172,15 @@ android {
  
  androidComponents {
      onVariants(selector().withBuildType("debug")) { variant ->
@@ -32,7 +32,7 @@ index ae97ecc..e1f3fc9 100644
              variant.signingConfig.setConfig(android.signingConfigs.getByName("debug"))
          }
      }
-@@ -201,12 +205,12 @@ sentry {
+@@ -212,12 +216,12 @@ sentry {
  }
  
  dependencies {
@@ -47,7 +47,7 @@ index ae97ecc..e1f3fc9 100644
      androidTestImplementation("androidx.test:core:1.7.0")
      androidTestImplementation(libs.androidx.testExt.junit)
 diff --git a/androidApp/src/debug/res/values/strings.xml b/androidApp/src/debug/res/values/strings.xml
-index 0e9eb7a..8f63454 100644
+index 0e9eb7af..8f634548 100644
 --- a/androidApp/src/debug/res/values/strings.xml
 +++ b/androidApp/src/debug/res/values/strings.xml
 @@ -1,4 +1,4 @@
@@ -57,7 +57,7 @@ index 0e9eb7a..8f63454 100644
 +    <string name="app_name">Nuvio v2</string>
  </resources>
 diff --git a/androidApp/src/full/AndroidManifest.xml b/androidApp/src/full/AndroidManifest.xml
-index 47497cd..1fb567b 100644
+index 47497cd7..1fb567b4 100644
 --- a/androidApp/src/full/AndroidManifest.xml
 +++ b/androidApp/src/full/AndroidManifest.xml
 @@ -3,4 +3,8 @@
@@ -70,7 +70,7 @@ index 47497cd..1fb567b 100644
 +    </application>
  </manifest>
 diff --git a/androidApp/src/main/AndroidManifest.xml b/androidApp/src/main/AndroidManifest.xml
-index 1a6da3a..8e520a4 100644
+index 1a6da3a6..8e520a40 100644
 --- a/androidApp/src/main/AndroidManifest.xml
 +++ b/androidApp/src/main/AndroidManifest.xml
 @@ -12,11 +12,15 @@
@@ -221,7 +221,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/composeApp/src/androidFull/AndroidManifest.xml b/composeApp/src/androidFull/AndroidManifest.xml
-index 47497cd..1fb567b 100644
+index 47497cd7..1fb567b4 100644
 --- a/composeApp/src/androidFull/AndroidManifest.xml
 +++ b/composeApp/src/androidFull/AndroidManifest.xml
 @@ -3,4 +3,8 @@
@@ -234,7 +234,7 @@ index 47497cd..1fb567b 100644
 +    </application>
  </manifest>
 diff --git a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt
-index fda977b..d48caf2 100644
+index fda977b3..d48caf22 100644
 --- a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt
 +++ b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt
 @@ -1,5 +1,9 @@
@@ -320,7 +320,7 @@ index fda977b..d48caf2 100644
 +    }
 +}
 diff --git a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt
-index 258c620..13b3a67 100644
+index 258c6205..13b3a67d 100644
 --- a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt
 +++ b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt
 @@ -3,7 +3,7 @@ package com.nuvio.app.features.updater
@@ -333,18 +333,18 @@ index 258c620..13b3a67 100644
      actual fun getSupportedAbis(): List<String> = AndroidAppUpdaterPlatform.getSupportedAbis()
  
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-index eee68bd..ec048d2 100644
+index 13836d1f..463da6b0 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-@@ -65,6 +65,7 @@ import com.nuvio.app.core.ui.CardDepthStyleStorage
- import com.nuvio.app.core.ui.PosterCardStyleStorage
+@@ -67,6 +67,7 @@ import com.nuvio.app.core.ui.PosterCardStyleStorage
  import com.nuvio.app.core.poster.CustomPosterUrlStorage
+ import com.nuvio.app.features.usenet.UsenetPlatform
  import com.nuvio.app.features.watched.WatchedStorage
 +import com.nuvio.app.features.streams.SmartStreamSettingsStorage
  import com.nuvio.app.features.streams.StreamLinkCacheStorage
  import com.nuvio.app.features.streams.StreamBadgeSettingsStorage
  import com.nuvio.app.features.streams.BingeGroupCacheStorage
-@@ -76,6 +77,56 @@ import com.nuvio.app.features.watchprogress.WatchProgressStorage
+@@ -78,6 +79,56 @@ import com.nuvio.app.features.watchprogress.WatchProgressStorage
  open class MainActivity : AppCompatActivity() {
      private var pipRemoteActionReceiver: PipRemoteActionReceiver? = null
  
@@ -401,7 +401,7 @@ index eee68bd..ec048d2 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          installSplashScreen()
          enableEdgeToEdge(
-@@ -136,6 +187,8 @@ open class MainActivity : AppCompatActivity() {
+@@ -140,6 +191,8 @@ open class MainActivity : AppCompatActivity() {
          EpisodeReleaseNotificationsStorage.initialize(applicationContext)
          WatchProgressStorage.initialize(applicationContext)
          StreamLinkCacheStorage.initialize(applicationContext)
@@ -412,7 +412,7 @@ index eee68bd..ec048d2 100644
          PluginStorage.initialize(applicationContext)
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.android.kt
 new file mode 100644
-index 0000000..baaab37
+index 00000000..baaab37a
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.android.kt
 @@ -0,0 +1,50 @@
@@ -468,7 +468,7 @@ index 0000000..baaab37
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.android.kt
 new file mode 100644
-index 0000000..b22bfd8
+index 00000000..b22bfd8c
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.android.kt
 @@ -0,0 +1,14 @@
@@ -488,7 +488,7 @@ index 0000000..b22bfd8
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.android.kt
 new file mode 100644
-index 0000000..a8d9864
+index 00000000..a8d9864a
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.android.kt
 @@ -0,0 +1,55 @@
@@ -549,7 +549,7 @@ index 0000000..a8d9864
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.android.kt
 new file mode 100644
-index 0000000..e982952
+index 00000000..e9829523
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.android.kt
 @@ -0,0 +1,92 @@
@@ -647,7 +647,7 @@ index 0000000..e982952
 +}.getOrDefault(false)
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.android.kt
 new file mode 100644
-index 0000000..c9d2d36
+index 00000000..c9d2d369
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.android.kt
 @@ -0,0 +1,23 @@
@@ -676,7 +676,7 @@ index 0000000..c9d2d36
 +}
 diff --git a/composeApp/src/commonMain/composeResources/values-id/strings_smart_streams.xml b/composeApp/src/commonMain/composeResources/values-id/strings_smart_streams.xml
 new file mode 100644
-index 0000000..fe8177f
+index 00000000..fe8177f0
 --- /dev/null
 +++ b/composeApp/src/commonMain/composeResources/values-id/strings_smart_streams.xml
 @@ -0,0 +1,88 @@
@@ -770,7 +770,7 @@ index 0000000..fe8177f
 +</resources>
 diff --git a/composeApp/src/commonMain/composeResources/values-in/strings_smart_streams.xml b/composeApp/src/commonMain/composeResources/values-in/strings_smart_streams.xml
 new file mode 100644
-index 0000000..fe8177f
+index 00000000..fe8177f0
 --- /dev/null
 +++ b/composeApp/src/commonMain/composeResources/values-in/strings_smart_streams.xml
 @@ -0,0 +1,88 @@
@@ -864,7 +864,7 @@ index 0000000..fe8177f
 +</resources>
 diff --git a/composeApp/src/commonMain/composeResources/values/strings_smart_streams.xml b/composeApp/src/commonMain/composeResources/values/strings_smart_streams.xml
 new file mode 100644
-index 0000000..b6b6aa1
+index 00000000..b6b6aa11
 --- /dev/null
 +++ b/composeApp/src/commonMain/composeResources/values/strings_smart_streams.xml
 @@ -0,0 +1,88 @@
@@ -957,7 +957,7 @@ index 0000000..b6b6aa1
 +    <string name="smart_streams_reason_language">Audio in %1$s, your preferred language</string>
 +</resources>
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt
-index 1f47df4..ced3533 100644
+index fac77f47..163437a2 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt
 @@ -1,5 +1,7 @@
@@ -968,7 +968,7 @@ index 1f47df4..ced3533 100644
  import androidx.compose.foundation.background
  import androidx.compose.foundation.layout.Box
  import androidx.compose.foundation.layout.fillMaxSize
-@@ -301,7 +303,7 @@ internal fun StreamDestination(
+@@ -309,7 +311,7 @@ internal fun StreamDestination(
          if (reuseHandled) return@LaunchedEffect
          reuseHandled = true
          if (launch.manualSelection) return@LaunchedEffect
@@ -977,7 +977,7 @@ index 1f47df4..ced3533 100644
          val cacheKey = StreamLinkCacheRepository.contentKey(
              type = launch.type,
              videoId = effectiveVideoId,
-@@ -500,6 +502,12 @@ internal fun StreamDestination(
+@@ -619,6 +621,12 @@ internal fun StreamDestination(
              StreamsRepository.skipAutoPlayStream(selectedStream)
              return@LaunchedEffect
          }
@@ -989,9 +989,9 @@ index 1f47df4..ced3533 100644
 +        }
          autoPlayHandled = true
          val serverResumeMs = serverResumePositionMs(stream)
-         if (playerSettings.streamReuseLastLinkEnabled && stream.serverTarget == null) {
+         // An engine link ends with its session, so it is never kept for reuse.
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt
-index 756b138..a9b0c53 100644
+index f12d2bdd..e9a28239 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt
 @@ -9,6 +9,8 @@ import com.nuvio.app.features.streams.StreamsUiState
@@ -1003,8 +1003,8 @@ index 756b138..a9b0c53 100644
  import nuvio.composeapp.generated.resources.streams_finding_source
  import nuvio.composeapp.generated.resources.streams_loading_subtitles
  import nuvio.composeapp.generated.resources.youtube_resolving_stream
-@@ -31,6 +33,13 @@ internal fun StreamLoadingScreen(
-         preparingPlayback -> stringResource(Res.string.player_loading_preparing)
+@@ -33,6 +35,13 @@ internal fun StreamLoadingScreen(
+         preparingPlayback -> preparingMessage ?: stringResource(Res.string.player_loading_preparing)
          state.overlayMessage == stringResource(Res.string.streams_loading_subtitles) -> subtitleLoadingStatusMessage()
          state.overlayMessage != null -> state.overlayMessage
 +        state.autoPlayStream == null && state.smartAutoPlaySearch != null -> {
@@ -1019,7 +1019,7 @@ index 756b138..a9b0c53 100644
      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.kt
 new file mode 100644
-index 0000000..3edc99d
+index 00000000..3edc99db
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.kt
 @@ -0,0 +1,11 @@
@@ -1035,7 +1035,7 @@ index 0000000..3edc99d
 +    val transportState: kotlinx.coroutines.flow.StateFlow<Boolean>
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
-index 8e2fe08..ced977c 100644
+index 8e2fe087..ced977c1 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
 @@ -1022,7 +1022,6 @@ fun HomeScreen(
@@ -1047,7 +1047,7 @@ index 8e2fe08..ced977c 100644
                                  showImdbRating = homeHeroState.showImdbRating,
                                  showMdbListRatings = homeHeroState.showMdbListRatings,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
-index 4f58f00..67d556e 100644
+index 4f58f00e..67d556e2 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
 @@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
@@ -1174,7 +1174,7 @@ index 4f58f00..67d556e 100644
      itemCount: Int,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.kt
 new file mode 100644
-index 0000000..b6b63f4
+index 00000000..b6b63f42
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.kt
 @@ -0,0 +1,9 @@
@@ -1188,7 +1188,7 @@ index 0000000..b6b63f4
 +internal fun PlaybackMemoryInfo.safeBufferLimitMb(): Int =
 +    (deviceMemoryMb() / 5).coerceIn(256, 2000)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt
-index ca1cc25..d60336e 100644
+index 44d5d20a..bf169a8f 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt
 @@ -1,5 +1,9 @@
@@ -1201,7 +1201,7 @@ index ca1cc25..d60336e 100644
  import com.nuvio.app.core.ui.NuvioToastController
  import com.nuvio.app.features.addons.AddonRepository
  import com.nuvio.app.features.addons.enabledAddons
-@@ -167,7 +171,8 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
+@@ -169,7 +173,8 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
              episode = nextVideo.episode,
          )
  
@@ -1211,7 +1211,7 @@ index ca1cc25..d60336e 100644
              onSearchingChanged(false)
              onNextEpisodeCardVisibleChanged(false)
              onManualSelectionRequired(nextVideo)
-@@ -204,7 +209,16 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
+@@ -206,7 +211,16 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
          }
  
          fun trySelectStream(streams: List<StreamItem>): StreamItem? =
@@ -1229,7 +1229,7 @@ index ca1cc25..d60336e 100644
                  streams = streams,
                  mode = effectiveMode,
                  regexPattern = effectiveRegex,
-@@ -220,7 +234,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
+@@ -222,7 +236,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
              )
  
          fun tryBingeGroupOnly(streams: List<StreamItem>): StreamItem? {
@@ -1238,7 +1238,7 @@ index ca1cc25..d60336e 100644
              return StreamAutoPlaySelector.selectAutoPlayStream(
                  streams = streams,
                  mode = effectiveMode,
-@@ -324,7 +338,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
+@@ -326,7 +340,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
          val resolveRun = selectedStream?.let { stream ->
              resolveWithSourceFallback<StreamItem, DirectDebridPlayableResult>(
                  first = stream,
@@ -1247,7 +1247,7 @@ index ca1cc25..d60336e 100644
                  resolve = { candidate ->
                      when (
                          val result = DirectDebridPlaybackResolver.resolveToPlayableStream(
-@@ -333,7 +347,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
+@@ -335,7 +349,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                              nextVideo.episode,
                          )
                      ) {
@@ -1258,7 +1258,7 @@ index ca1cc25..d60336e 100644
                          else -> PlayerSourceResolveAttempt.Failed(result)
                      }
                  },
-@@ -344,6 +360,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
+@@ -346,6 +362,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                          triedKeys = triedKeys,
                          failedAddonId = failed.addonId,
                          failedInfoHash = failed.p2pInfoHash,
@@ -1267,7 +1267,7 @@ index ca1cc25..d60336e 100644
                  },
              )
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt
-index 720a0f2..ee8a3bb 100644
+index 720a0f24..ee8a3bbe 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt
 @@ -1,5 +1,7 @@
@@ -1323,7 +1323,7 @@ index 720a0f2..ee8a3bb 100644
      if (restoredIndex < 0) return
      playerController?.selectAudioTrack(restoredIndex)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt
-index 7b19a34..b634563 100644
+index 5b0c1a72..75499cec 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt
 @@ -1,5 +1,8 @@
@@ -1335,7 +1335,7 @@ index 7b19a34..b634563 100644
  import co.touchlab.kermit.Logger
  import com.nuvio.app.features.addons.AddonRepository
  import com.nuvio.app.features.addons.enabledAddons
-@@ -104,6 +107,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
+@@ -151,6 +154,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                      triedKeys = sourceFallbackTriedKeys,
                      failedAddonId = failedAddonId,
                      failedInfoHash = failedInfoHash,
@@ -1343,15 +1343,15 @@ index 7b19a34..b634563 100644
                  )
                  if (next == null) {
                      val searchDone = state.emptyStateReason != null || (!state.isAnyLoading && state.groups.isNotEmpty())
-@@ -154,6 +158,7 @@ internal fun nextSourceFallbackCandidate(
-     installedAddonNames: Set<String> = AddonRepository.uiState.value.addons.enabledAddons().map { it.displayTitle }.toSet(),
+@@ -211,6 +215,7 @@ internal fun nextSourceFallbackCandidate(
+         UsenetPlayback.autoPlayAddonNames(),
      debridEnabled: Boolean = DebridSettingsRepository.snapshot().canResolvePlayableLinks,
      activeResolverProviderId: String? = DebridSettingsRepository.snapshot().activeResolverProviderId,
 +    isEpisode: Boolean = false,
  ): StreamItem? {
      val untried = streams.filterNot { stream ->
          val key = stream.playerSourceIdentityKey()
-@@ -161,6 +166,16 @@ internal fun nextSourceFallbackCandidate(
+@@ -218,6 +223,16 @@ internal fun nextSourceFallbackCandidate(
              (failedInfoHash != null && stream.addonId == failedAddonId &&
                  stream.p2pInfoHash.equals(failedInfoHash, ignoreCase = true))
      }
@@ -1369,7 +1369,7 @@ index 7b19a34..b634563 100644
          streams = untried,
          mode = settings.streamAutoPlayMode,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
-index b854fd6..7f4e2cc 100644
+index a6952bc1..da123591 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
 @@ -1,5 +1,6 @@
@@ -1379,7 +1379,7 @@ index b854fd6..7f4e2cc 100644
  import com.nuvio.app.core.build.AppFeaturePolicy
  import com.nuvio.app.features.player.skip.AutoSkipSegmentType
  import com.nuvio.app.features.player.skip.NextEpisodeThresholdMode
-@@ -140,7 +141,8 @@ const val SOURCE_STARTUP_TIMEOUT_SECONDS_STEP = 5
+@@ -142,7 +143,8 @@ const val SOURCE_STARTUP_TIMEOUT_SECONDS_STEP = 5
   */
  val PlayerSettingsUiState.streamAutoPlayFallbackActive: Boolean
      get() = streamAutoPlayFallbackOnFailure &&
@@ -1390,7 +1390,7 @@ index b854fd6..7f4e2cc 100644
  
  object PlayerSettingsRepository {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
-index 1bbf3bc..55f023a 100644
+index 1bbf3bcb..55f023a5 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
 @@ -44,6 +44,8 @@ internal fun StreamAutoPlayModeDialog(
@@ -1427,7 +1427,7 @@ index 1bbf3bc..55f023a 100644
  
          DialogButtons {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
-index 249c5fe..457647c 100644
+index 26f54262..8aed102a 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
 @@ -2,6 +2,8 @@ package com.nuvio.app.features.settings
@@ -1439,7 +1439,7 @@ index 249c5fe..457647c 100644
  import androidx.compose.foundation.layout.Arrangement
  import androidx.compose.foundation.layout.Column
  import androidx.compose.foundation.layout.Row
-@@ -53,6 +55,9 @@ internal fun PlaybackStreamSettings(
+@@ -55,6 +57,9 @@ internal fun PlaybackStreamSettings(
  ) {
      var showReuseCacheDurationDialog by remember { mutableStateOf(false) }
      var showAutoPlayModeDialog by remember { mutableStateOf(false) }
@@ -1449,7 +1449,7 @@ index 249c5fe..457647c 100644
      var showAutoPlaySourceDialog by remember { mutableStateOf(false) }
      var showAutoPlayAddonSelectionDialog by remember { mutableStateOf(false) }
      var showAutoPlayPluginSelectionDialog by remember { mutableStateOf(false) }
-@@ -91,6 +96,20 @@ internal fun PlaybackStreamSettings(
+@@ -93,6 +98,20 @@ internal fun PlaybackStreamSettings(
              }
          }
  
@@ -1470,7 +1470,7 @@ index 249c5fe..457647c 100644
          SettingsSection(
              title = stringResource(Res.string.settings_playback_section_stream_auto_play),
              isTablet = isTablet,
-@@ -98,11 +117,15 @@ internal fun PlaybackStreamSettings(
+@@ -100,11 +119,15 @@ internal fun PlaybackStreamSettings(
              SettingsGroup(isTablet = isTablet) {
                  SettingsNavigationRow(
                      title = stringResource(Res.string.settings_playback_stream_selection_mode),
@@ -1488,7 +1488,7 @@ index 249c5fe..457647c 100644
                      SettingsGroupDivider(isTablet = isTablet)
                      val notSetLabel = stringResource(Res.string.settings_playback_not_set)
                      SettingsNavigationRow(
-@@ -112,7 +135,7 @@ internal fun PlaybackStreamSettings(
+@@ -114,7 +137,7 @@ internal fun PlaybackStreamSettings(
                          onClick = { showAutoPlayRegexDialog = true },
                      )
                  }
@@ -1497,7 +1497,7 @@ index 249c5fe..457647c 100644
                      // Excludes the engine switch on error (Android only): both react to the same failure.
                      // Only the switch that is off is locked, so both stay reachable if both ended up on.
                      val blockedByEngineSwitch = !isIos && settings.autoSwitchPlaybackEngineOnError &&
-@@ -268,13 +291,23 @@ internal fun PlaybackStreamSettings(
+@@ -270,13 +293,23 @@ internal fun PlaybackStreamSettings(
          )
      }
  
@@ -1523,7 +1523,7 @@ index 249c5fe..457647c 100644
      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.kt
 new file mode 100644
-index 0000000..c384486
+index 00000000..c3844861
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.kt
 @@ -0,0 +1,8 @@
@@ -1537,7 +1537,7 @@ index 0000000..c384486
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
 new file mode 100644
-index 0000000..dbeb015
+index 00000000..dbeb0150
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
 @@ -0,0 +1,1056 @@
@@ -2599,7 +2599,7 @@ index 0000000..dbeb015
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.kt
 new file mode 100644
-index 0000000..4606e80
+index 00000000..4606e80a
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.kt
 @@ -0,0 +1,77 @@
@@ -2682,7 +2682,7 @@ index 0000000..4606e80
 +)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLabels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLabels.kt
 new file mode 100644
-index 0000000..9ff59fe
+index 00000000..9ff59fe2
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLabels.kt
 @@ -0,0 +1,130 @@
@@ -2818,7 +2818,7 @@ index 0000000..9ff59fe
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt
 new file mode 100644
-index 0000000..b6538cd
+index 00000000..b6538cdb
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt
 @@ -0,0 +1,82 @@
@@ -2906,7 +2906,7 @@ index 0000000..b6538cd
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamQuality.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamQuality.kt
 new file mode 100644
-index 0000000..39b7346
+index 00000000..39b73467
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamQuality.kt
 @@ -0,0 +1,245 @@
@@ -3157,7 +3157,7 @@ index 0000000..39b7346
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
 new file mode 100644
-index 0000000..ecaf397
+index 00000000..ecaf3974
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
 @@ -0,0 +1,387 @@
@@ -3550,7 +3550,7 @@ index 0000000..ecaf397
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettings.kt
 new file mode 100644
-index 0000000..89a9519
+index 00000000..89a95191
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettings.kt
 @@ -0,0 +1,146 @@
@@ -3701,7 +3701,7 @@ index 0000000..89a9519
 +    }
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt
-index b6f7c9a..539deee 100644
+index b6f7c9a3..539deee1 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt
 @@ -19,7 +19,7 @@ internal fun StreamsUiState.shouldUseLandscapeAutoPlayLoading(
@@ -3714,7 +3714,7 @@ index b6f7c9a..539deee 100644
          autoPlayDecided &&
          isDirectAutoPlayFlow &&
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt
-index 0ad4aa1..d56450e 100644
+index 0ad4aa10..d56450e8 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt
 @@ -5,6 +5,7 @@ import com.nuvio.app.features.player.PlayerSettingsUiState
@@ -3726,10 +3726,10 @@ index 0ad4aa1..d56450e 100644
  
          return when (settings.streamAutoPlayMode) {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
-index b380ba0..e3c3046 100644
+index 67a9b279..ef6726d9 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
-@@ -327,6 +327,7 @@ data class StreamsUiState(
+@@ -351,6 +351,7 @@ data class StreamsUiState(
      val isDirectAutoPlayFlow: Boolean = false,
      val showDirectAutoPlayOverlay: Boolean = false,
      val overlayMessage: String? = null,
@@ -3737,7 +3737,7 @@ index b380ba0..e3c3046 100644
  ) {
      val filteredGroups: List<AddonStreamGroup>
          get() = if (selectedFilter == null) groups
-@@ -338,3 +339,9 @@ data class StreamsUiState(
+@@ -362,3 +363,9 @@ data class StreamsUiState(
      val hasAnyStreams: Boolean
          get() = groups.any { it.streams.isNotEmpty() }
  }
@@ -3748,10 +3748,10 @@ index b380ba0..e3c3046 100644
 +    val candidateSummary: String?,
 +)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
-index 7562243..3042b16 100644
+index 78b64a3c..31948047 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
-@@ -102,9 +102,14 @@ object StreamsRepository {
+@@ -119,9 +119,14 @@ object StreamsRepository {
          val debridSettings = DebridSettingsRepository.snapshot()
          val streamBadgeRules = StreamBadgeSettingsRepository.snapshot()
          val autoPlayMode = playerSettings.streamAutoPlayMode
@@ -3769,8 +3769,8 @@ index 7562243..3042b16 100644
  
          // Look up persisted binge group when both settings are enabled
          val persistedBingeGroup = if (
-@@ -257,8 +262,26 @@ object StreamsRepository {
-             val installedAddonIds = streamAddons.map { it.addonId }.toSet()
+@@ -286,8 +291,26 @@ object StreamsRepository {
+             val autoPlayAddonIds = installedAddonIds + listOfNotNull(usenetSource?.addonId)
              var autoSelectTriggered = false
              var timeoutElapsed = false
 +            fun smartRanking(): SmartAutoPlayRanking? = smartDevice?.let { device ->
@@ -3797,7 +3797,7 @@ index 7562243..3042b16 100644
                      streams = _uiState.value.groups.flatMap { it.streams },
                      mode = autoPlayMode,
                      regexPattern = playerSettings.streamAutoPlayRegex,
-@@ -297,7 +320,7 @@ object StreamsRepository {
+@@ -326,7 +349,7 @@ object StreamsRepository {
                  if (!isDirectAutoPlayFlow || autoSelectTriggered) return
  
                  // Try binge group + filename first (most precise), then infoHash
@@ -3806,7 +3806,7 @@ index 7562243..3042b16 100644
                      val allStreams = _uiState.value.groups.flatMap { it.streams }
                      // Filename match
                      if (persistedFilename != null) {
-@@ -331,6 +354,26 @@ object StreamsRepository {
+@@ -360,6 +383,26 @@ object StreamsRepository {
                      }
                  }
  
@@ -3833,7 +3833,7 @@ index 7562243..3042b16 100644
                  val earlyEvaluation = when {
                      timeoutElapsed -> evaluateAutoPlay()
                      persistedBingeGroup != null -> evaluateAutoPlay(bingeGroupOnly = true)
-@@ -383,7 +426,19 @@ object StreamsRepository {
+@@ -414,7 +457,19 @@ object StreamsRepository {
  
              updateAutoPlayAfterStreamsChanged()
  
@@ -3854,14 +3854,14 @@ index 7562243..3042b16 100644
                  val timeoutSeconds = playerSettings.streamAutoPlayTimeoutSeconds
                  val isUnlimitedTimeout = timeoutSeconds == Int.MAX_VALUE
                  // Timeout semantics:
-@@ -589,3 +644,5 @@ object StreamsRepository {
+@@ -620,3 +675,5 @@ object StreamsRepository {
          _uiState.update { it.copy(showDirectAutoPlayOverlay = visible, overlayMessage = message) }
      }
  }
 +
 +private const val SMART_AUTOPLAY_UNLIMITED_WAIT_MS = 60_000L
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
-index 5ac3092..3b3bf03 100644
+index 5ac3092e..3b3bf03e 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
 @@ -470,8 +470,16 @@ private fun MobileStreamsLayout(
@@ -3908,7 +3908,7 @@ index 5ac3092..3b3bf03 100644
                          sectionKey = streamSectionRenderKey(groupIndex = groupIndex, group = group),
                          group = group,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
-index 562f2a1..2b0f9e1 100644
+index 562f2a13..2b0f9e12 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
 @@ -219,8 +219,16 @@ internal fun TabletStreamsLayout(
@@ -3930,7 +3930,7 @@ index 562f2a1..2b0f9e1 100644
                                  appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                                  onStreamSelected = onStreamSelected,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt
-index 2a870d1..22478b3 100644
+index 2a870d17..22478b34 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt
 @@ -132,6 +132,8 @@ class AppUpdaterController internal constructor(
@@ -3970,7 +3970,7 @@ index 2a870d1..22478b3 100644
          }
      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt
-index f90e8fe..bb61297 100644
+index f90e8fed..bb61297f 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt
 @@ -40,7 +40,7 @@ internal object AppUpdaterRepository {
@@ -4006,7 +4006,7 @@ index f90e8fe..bb61297 100644
                  ?: release.name.orEmpty()
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.ios.kt
 new file mode 100644
-index 0000000..6474cf0
+index 00000000..6474cf0d
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.ios.kt
 @@ -0,0 +1,29 @@
@@ -4041,7 +4041,7 @@ index 0000000..6474cf0
 +}
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.ios.kt
 new file mode 100644
-index 0000000..93dc0fb
+index 00000000..93dc0fb4
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.ios.kt
 @@ -0,0 +1,9 @@
@@ -4056,7 +4056,7 @@ index 0000000..93dc0fb
 +}
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.ios.kt
 new file mode 100644
-index 0000000..f11de9b
+index 00000000..f11de9ba
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.ios.kt
 @@ -0,0 +1,3 @@
@@ -4065,7 +4065,7 @@ index 0000000..f11de9b
 +internal actual suspend fun opensForPlayback(url: String, headers: Map<String, String>) = true
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.ios.kt
 new file mode 100644
-index 0000000..54e0b1f
+index 00000000..54e0b1fa
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.ios.kt
 @@ -0,0 +1,34 @@
@@ -4105,7 +4105,7 @@ index 0000000..54e0b1f
 +private fun hardwareDecodes(codec: UInt): Boolean = runCatching { VTIsHardwareDecodeSupported(codec) }.getOrDefault(false)
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.ios.kt
 new file mode 100644
-index 0000000..9f9d7c5
+index 00000000..9f9d7c56
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.ios.kt
 @@ -0,0 +1,13 @@
