@@ -145,3 +145,151 @@ index 41550dc..7b00fec 100644
                  type = apiType
              ) ?: fallbackYtId?.let { key -> trailerService.getTrailerPlaybackSourceFromYouTubeUrl("https://www.youtube.com/watch?v=$key", title, extractYear(releaseInfo)) }
  
+diff --git a/app/src/main/java/com/nuvio/tv/data/mapper/CatalogMapper.kt b/app/src/main/java/com/nuvio/tv/data/mapper/CatalogMapper.kt
+index f6ac648..b63f1fb 100644
+--- a/app/src/main/java/com/nuvio/tv/data/mapper/CatalogMapper.kt
++++ b/app/src/main/java/com/nuvio/tv/data/mapper/CatalogMapper.kt
+@@ -26,7 +26,7 @@ fun MetaPreviewDto.toDomainOrNull(catalogType: String, sourceAddonBaseUrl: Strin
+         status = status?.trim()?.takeIf { it.isNotBlank() },
+         released = released,
+         country = country,
+-        imdbId = imdbId,
++        imdbId = imdbId ?: nestedImdbId(externalIds),
+         slug = slug,
+         landscapePoster = landscapePoster,
+         rawPosterUrl = rawPosterUrl,
+diff --git a/app/src/main/java/com/nuvio/tv/data/mapper/MetaMapper.kt b/app/src/main/java/com/nuvio/tv/data/mapper/MetaMapper.kt
+index 61b23fd..30ac8fd 100644
+--- a/app/src/main/java/com/nuvio/tv/data/mapper/MetaMapper.kt
++++ b/app/src/main/java/com/nuvio/tv/data/mapper/MetaMapper.kt
+@@ -30,7 +30,7 @@ fun MetaDto.toDomain(episodeLabel: String = "Episode"): Meta {
+         posterShape = PosterShape.fromString(posterShape),
+         background = background,
+         logo = logo,
+-        imdbId = imdbId,
++        imdbId = imdbId ?: nestedImdbId(externalIds),
+         slug = slug,
+         released = released,
+         landscapePoster = landscapePoster,
+diff --git a/app/src/main/java/com/nuvio/tv/data/mapper/MetadataFieldMappers.kt b/app/src/main/java/com/nuvio/tv/data/mapper/MetadataFieldMappers.kt
+index c0d9d65..7d64829 100644
+--- a/app/src/main/java/com/nuvio/tv/data/mapper/MetadataFieldMappers.kt
++++ b/app/src/main/java/com/nuvio/tv/data/mapper/MetadataFieldMappers.kt
+@@ -110,3 +110,9 @@ private fun mapReleaseDateCountry(dto: MetaReleaseDateCountryDto): MetaReleaseDa
+         }
+     )
+ }
++
++internal fun nestedImdbId(value: Any?): String? {
++    val ids = value as? Map<*, *> ?: return null
++    return listOf(ids["imdb"], ids["imdb_id"], ids["imdbId"])
++        .filterIsInstance<String>().firstOrNull { it.matches(Regex("tt[0-9]+")) }
++}
+diff --git a/app/src/main/java/com/nuvio/tv/data/remote/dto/CatalogResponseDto.kt b/app/src/main/java/com/nuvio/tv/data/remote/dto/CatalogResponseDto.kt
+index 83c5c0c..df2b92c 100644
+--- a/app/src/main/java/com/nuvio/tv/data/remote/dto/CatalogResponseDto.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/dto/CatalogResponseDto.kt
+@@ -26,6 +26,7 @@ data class MetaPreviewDto(
+     @Json(name = "released") val released: String? = null,
+     @Json(name = "country") val country: String? = null,
+     @Json(name = "imdb_id") val imdbId: String? = null,
++    @Json(name = "externalIds") val externalIds: Any? = null,
+     @Json(name = "slug") val slug: String? = null,
+     @Json(name = "landscapePoster") val landscapePoster: String? = null,
+     @Json(name = "_rawPosterUrl") val rawPosterUrl: String? = null,
+diff --git a/app/src/main/java/com/nuvio/tv/data/remote/dto/MetaResponseDto.kt b/app/src/main/java/com/nuvio/tv/data/remote/dto/MetaResponseDto.kt
+index a7dc80d..f3887ab 100644
+--- a/app/src/main/java/com/nuvio/tv/data/remote/dto/MetaResponseDto.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/dto/MetaResponseDto.kt
+@@ -24,6 +24,7 @@ data class MetaDto(
+     @Json(name = "status") val status: String? = null,
+     @Json(name = "imdbRating") val imdbRating: String? = null,
+     @Json(name = "imdb_id") val imdbId: String? = null,
++    @Json(name = "externalIds") val externalIds: Any? = null,
+     @Json(name = "slug") val slug: String? = null,
+     @Json(name = "genres") val genres: List<String>? = null,
+     @Json(name = "runtime") val runtime: String? = null,
+diff --git a/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt b/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt
+index a327947..20c9522 100644
+--- a/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt
++++ b/app/src/main/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectory.kt
+@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
+ internal object OfficialTrailerDirectory {
+     // Exact publisher handles returned by YouTube oEmbed. Display names are editable and ambiguous.
+     private val publishers = setOf(
++        "pvrinoxpictures", "pvrpictures", "crunchyroll", "crunchyrollindia", "netflixanime",
+         "suntv", "aashirvadcinemasofficial", "warnerbrosindia", "warnerbrospictures", "dc", "dcofficial",
+         "sonypicturesindia", "sonypictures", "paramountpicturesindia", "paramountpictures",
+         "universalpicturesindia", "universalpictures", "universalpicturesuk", "lionsgatemovies",
+diff --git a/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt b/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
+index 01441af..0d5799a 100644
+--- a/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
++++ b/app/src/main/java/com/nuvio/tv/data/trailer/TrailerService.kt
+@@ -116,6 +116,12 @@ class TrailerService(
+ 
+             // TMDB-first path. Gated on `useTrailers` above so the
+             // user's toggle in TMDB enrichment settings is honored.
++            // This distributor uses a different English release title from the catalog.
++            if (catalogId == "kartoons:6ac24f4ee179b614e2e4af08" && normalizeTmdbMediaType(type) == "movie") {
++                getTrailerPlaybackSourceFromYouTubeUrl(
++                    "https://www.youtube.com/watch?v=tKdIRLkFs2E", title, year, "hi", tmdbOfficial = true
++                )?.let { return@withContext it }
++            }
+             val matchedId = if (tmdbId?.toIntOrNull() == null && catalogId?.startsWith("kartoons", true) == true) {
+                 val media = normalizeTmdbMediaType(type)
+                 if (media == null) null else try {
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
+index 7b00fec..2e80b02 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
+@@ -410,7 +410,8 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(item: MetaPreview) {
+         title = item.name,
+         releaseInfo = item.releaseInfo,
+         apiType = item.apiType,
+-        fallbackYtId = item.trailerYtIds.firstOrNull()
++        fallbackYtId = item.trailerYtIds.firstOrNull(),
++        imdbId = item.imdbId
+     )
+ }
+ 
+@@ -419,7 +420,8 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
+     title: String,
+     releaseInfo: String?,
+     apiType: String,
+-    fallbackYtId: String? = null
++    fallbackYtId: String? = null,
++    imdbId: String? = null
+ ) {
+     if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
+     if (ServerItemRef.isServerId(itemId)) return
+@@ -447,7 +449,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
+             }
+ 
+             val tmdbId = try {
+-                tmdbService.ensureTmdbId(itemId, apiType)
++                tmdbService.ensureTmdbId(itemId, apiType, imdbId)
+             } catch (_: Exception) {
+                 null
+             }
+diff --git a/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt b/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt
+index e293df7..7fd9ba7 100644
+--- a/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt
++++ b/app/src/test/java/com/nuvio/tv/data/trailer/OfficialTrailerDirectoryTest.kt
+@@ -4,6 +4,17 @@ import org.junit.Assert.*
+ import org.junit.Test
+ 
+ class OfficialTrailerDirectoryTest {
++    @Test fun nestedCatalogIdsResolveForSeriesWithoutATrailer() {
++        assertEquals("tt0069576", com.nuvio.tv.data.mapper.nestedImdbId(mapOf("imdb" to "tt0069576")))
++        assertNull(com.nuvio.tv.data.mapper.nestedImdbId(mapOf("imdb" to "68121c7f")))
++        assertNull(com.nuvio.tv.data.mapper.nestedImdbId("unstructured"))
++    }
++
++    @Test fun animeDistributorCanSupplyAnOfficialTrailer() {
++        assertTrue(OfficialTrailerDirectory.acceptedTitle("PVRINOXPictures", "Official Hindi Trailer"))
++        assertFalse(OfficialTrailerDirectory.acceptedTitle("PVRINOXPicturesFans", "Official Hindi Trailer"))
++    }
++
+     @Test fun studioHindiUploadMatchesEvenWithDevanagariTitle() {
+         val title = "क्लेफेस (Clayface) | Official Hindi Trailer"
+         assertTrue(OfficialTrailerDirectory.acceptedTitle("WarnerBrosIndia", title))
