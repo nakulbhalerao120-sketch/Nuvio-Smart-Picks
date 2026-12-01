@@ -3160,7 +3160,7 @@ new file mode 100644
 index 0000000..ecaf397
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
-@@ -0,0 +1,387 @@
+@@ -0,0 +1,400 @@
 +package com.nuvio.app.features.streams
 +
 +import kotlinx.coroutines.CoroutineDispatcher
@@ -3455,7 +3455,20 @@ index 0000000..ecaf397
 +    }
 +
 +    private fun matchingStreams(streams: List<SmartRankedStream>, filters: SmartStreamFilters): List<SmartRankedStream> {
-+        val strict = streams.filter { matches(it.info, filters) }
++        val strict = streams.filter { candidate ->
++            val info = candidate.info
++            if (!candidate.stream.addonName.trim().equals("GDrive", ignoreCase = true)) {
++                matches(info, filters)
++            } else {
++                // Personal files often omit release tags. Honor every known property and size limit.
++                matches(info, filters.copy(
++                    resolutions = if (info.resolution == null) emptySet() else filters.resolutions,
++                    sources = if (info.source == null) emptySet() else filters.sources,
++                    codecs = if (info.codec == null) emptySet() else filters.codecs,
++                    audio = if (info.audio.isEmpty()) emptySet() else filters.audio,
++                ))
++            }
++        }
 +        if (strict.isNotEmpty() || filters.resolutions.isEmpty()) return strict
 +        val otherFilters = filters.copy(resolutions = emptySet())
 +        return streams.filter {
