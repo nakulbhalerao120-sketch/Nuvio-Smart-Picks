@@ -1,0 +1,64 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
+index 3194804..5b07703 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
+@@ -158,7 +158,40 @@ object StreamsRepository {
+             )
+         }
+ 
+-        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId)
++        val meta = MetaDetailsRepository.peek(type, parentMetaId ?: videoId)
++        val requestedVideo = meta?.videos?.firstOrNull { it.id == videoId }
++        val requestedTitle = listOfNotNull(meta?.name, requestedVideo?.title).joinToString(" ")
++        val editionPattern = Regex("""(?i)wrestle[ ._-]*mania[ .:_-]*(\d{1,2})(?!\d)""")
++        val requestedEdition = editionPattern.find(requestedTitle)?.groupValues?.get(1)
++        val nightPattern = Regex("""(?i)\b(?:night|day)[ ._-]*([12])\b|\b(saturday|sunday)\b""")
++        fun night(text: String): Int? = nightPattern.find(text)?.let {
++            it.groupValues[1].toIntOrNull() ?: if (it.groupValues[2].equals("Saturday", true)) 1 else 2
++        }
++        val requestedNight = night(requestedTitle)
++        val sequel = Regex("""(?i)^(.+?)[ .:_-]+(\d{1,2})$""").matchEntire(meta?.name.orEmpty().trim())
++        val sequelPattern = sequel?.groupValues?.get(1)?.split(Regex("""[ .:_-]+"""))
++            ?.joinToString("""[ .:_-]+""") { Regex.escape(it) }
++            ?.let { Regex("""(?i)\b$it[ .:_-]+(\d{1,2})(?!\d)\b""") }
++        val episodePattern = Regex("""(?i)\bS(\d{1,2})E(\d{1,3})(?!\d)""")
++        fun compatible(stream: StreamItem): Boolean {
++            val label = listOfNotNull(stream.behaviorHints.filename, stream.title, stream.description, stream.name).joinToString(" ")
++            val numberedTitle = sequelPattern?.find(label)
++            if (numberedTitle != null && numberedTitle.groupValues[1] != sequel?.groupValues?.get(2)) return false
++            if (requestedEdition != null) {
++                val edition = editionPattern.find(label)?.groupValues?.get(1)
++                if (edition != null && edition != requestedEdition) return false
++                val candidateNight = night(label)
++                if (candidateNight != null && requestedNight != null && candidateNight != requestedNight) return false
++            }
++            if (season != null && episode != null && requestedVideo?.imdbEpisode == null) {
++                val tag = episodePattern.find(label)
++                if (tag != null && !Regex("""(?i)E\d+(?:[ ._-]*(?:S\d+)?E\d+|[-–]\d+)""").containsMatchIn(label) &&
++                    (tag.groupValues[1].toInt() != season || tag.groupValues[2].toInt() != episode)) return false
++            }
++            return true
++        }
++
++        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId).filter(::compatible)
+         if (embeddedStreams.isNotEmpty()) {
+             log.d { "Using ${embeddedStreams.size} embedded streams for type=$type id=$videoId" }
+             val group = AddonStreamGroup(
+@@ -425,7 +458,7 @@ object StreamsRepository {
+ 
+             fun presentStreamGroup(group: AddonStreamGroup): AddonStreamGroup {
+                 // Results held from earlier predate releases tried since: label and arrange them again.
+-                val arrangedGroup = UsenetPlayback.arrangeOutcomes(group)
++                val arrangedGroup = UsenetPlayback.arrangeOutcomes(group.copy(streams = group.streams.filter(::compatible)))
+                 val badgeGroup = StreamBadgePresentation.apply(
+                     groups = listOf(arrangedGroup),
+                     rules = streamBadgeRules,
+@@ -537,7 +570,7 @@ object StreamsRepository {
+                                         val mergedStreams = if (completion.streams.isEmpty()) {
+                                             group.streams
+                                         } else {
+-                                            (group.streams + completion.streams).sortedForGroupedDisplay()
++                                            (group.streams + completion.streams.filter(::compatible)).sortedForGroupedDisplay()
+                                         }
+                                         val stillLoading = remaining > 0
+                                         val finalError = if (mergedStreams.isEmpty() && !stillLoading) {
