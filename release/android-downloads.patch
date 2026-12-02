@@ -939,7 +939,7 @@ index 1a47be1..f3c526a 100644
  
  object StreamLaunchStore {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
-index 3b3bf03..635ba19 100644
+index 3b3bf03..61f2cf4 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
 @@ -72,6 +72,7 @@ import com.nuvio.app.core.ui.dismissNuvioBottomSheet
@@ -1199,7 +1199,7 @@ index 3b3bf03..635ba19 100644
  ) {
      val cinematic = backgroundMode == StreamBackgroundMode.Cinematic && heroArtwork != null
      Box(modifier = modifier.fillMaxSize()) {
-@@ -464,6 +487,7 @@ private fun MobileStreamsLayout(
+@@ -464,22 +487,23 @@ private fun MobileStreamsLayout(
                          modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                      )
                  }
@@ -1207,6 +1207,28 @@ index 3b3bf03..635ba19 100644
                  ProviderFilterRow(
                      groups = uiState.groups,
                      selectedFilter = uiState.selectedFilter,
+                     onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
+                     onRefresh = onRefresh,
+                 )
+-                val smart = rememberSmartStreams(uiState, uiState, debridEnabled, isEpisode)
+-                SmartStreamControls(smart, onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) })
+-                if (smart.result?.emptyBecauseOfFilters == true) {
++                val smart = if (downloadMode) null else rememberSmartStreams(uiState, uiState, debridEnabled, isEpisode)
++                smart?.let { controls -> SmartStreamControls(controls, onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) }) }
++                if (smart?.result?.emptyBecauseOfFilters == true) {
+                     SmartFiltersEmptyBlock(modifier = Modifier.weight(1f))
+                     return@Column
+                 }
+                 StreamList(
+-                    smartStreams = smart.result?.sortedStreams,
+-                    bestStream = smart.result?.best?.stream,
+-                    uiState = smart.result?.listState ?: uiState,
++                    smartStreams = smart?.result?.sortedStreams,
++                    bestStream = smart?.result?.best?.stream,
++                    uiState = smart?.result?.listState ?: uiState,
+                     debridEnabled = debridEnabled,
+                     appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                     onStreamSelected = onStreamSelected,
 @@ -487,6 +511,7 @@ private fun MobileStreamsLayout(
                      resumePositionMs = resumePositionMs,
                      resumeProgressFraction = resumeProgressFraction,
@@ -1312,7 +1334,7 @@ index 3b3bf03..635ba19 100644
      }
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
-index 2b0f9e1..bdbd3bd 100644
+index 2b0f9e1..47977bc 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
 @@ -78,6 +78,7 @@ internal fun TabletStreamsLayout(
@@ -1331,6 +1353,29 @@ index 2b0f9e1..bdbd3bd 100644
                              ProviderFilterRow(
                                  groups = uiState.groups,
                                  selectedFilter = uiState.selectedFilter,
+@@ -219,16 +221,16 @@ internal fun TabletStreamsLayout(
+                                 modifier = Modifier.padding(bottom = 4.dp),
+                             )
+ 
+-                            val smart = rememberSmartStreams(uiState, uiState, debridEnabled, isEpisode)
+-                            SmartStreamControls(smart, onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) })
+-                            if (smart.result?.emptyBecauseOfFilters == true) {
++                            val smart = if (downloadMode) null else rememberSmartStreams(uiState, uiState, debridEnabled, isEpisode)
++                            smart?.let { controls -> SmartStreamControls(controls, onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) }) }
++                            if (smart?.result?.emptyBecauseOfFilters == true) {
+                                 SmartFiltersEmptyBlock(modifier = Modifier.weight(1f))
+                                 return@Column
+                             }
+                             StreamList(
+-                                smartStreams = smart.result?.sortedStreams,
+-                                bestStream = smart.result?.best?.stream,
+-                                uiState = smart.result?.listState ?: uiState,
++                                smartStreams = smart?.result?.sortedStreams,
++                                bestStream = smart?.result?.best?.stream,
++                                uiState = smart?.result?.listState ?: uiState,
+                                 debridEnabled = debridEnabled,
+                                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                                 onStreamSelected = onStreamSelected,
 @@ -236,6 +238,7 @@ internal fun TabletStreamsLayout(
                                  resumePositionMs = resumePositionMs,
                                  resumeProgressFraction = resumeProgressFraction,
