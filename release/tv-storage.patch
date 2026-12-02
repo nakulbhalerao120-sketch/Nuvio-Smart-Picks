@@ -1,0 +1,100 @@
+diff --git a/app/src/main/java/com/nuvio/tv/offline/OfflineVideos.kt b/app/src/main/java/com/nuvio/tv/offline/OfflineVideos.kt
+index a6fd90d..ee471be 100644
+--- a/app/src/main/java/com/nuvio/tv/offline/OfflineVideos.kt
++++ b/app/src/main/java/com/nuvio/tv/offline/OfflineVideos.kt
+@@ -13,6 +13,8 @@ import androidx.media3.common.MediaItem
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.ui.PlayerView
+ import com.nuvio.tv.domain.model.Stream
++import java.io.File
++import android.os.storage.StorageManager
+ import java.util.UUID
+ 
+ object OfflineVideos {
+@@ -25,6 +27,38 @@ object OfflineVideos {
+             .map { it.substringAfterLast('.', "").lowercase() }.firstOrNull { it in formats }
+     }
+ 
++    private fun folders(context: Context): List<File> =
++        context.getExternalFilesDirs(Environment.DIRECTORY_MOVIES).filterNotNull().filter {
++            Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED && it.canWrite()
++        }
++
++    private fun locations(context: Context) = context.getSharedPreferences("offline_storage", Context.MODE_PRIVATE)
++
++    private fun location(context: Context): File? {
++        val saved = locations(context).getString("path", null)
++        return if (saved == null) context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
++        else folders(context).firstOrNull { it.path == saved }
++    }
++
++    fun chooseLocation(context: Context) {
++        val drives = folders(context)
++        if (drives.isEmpty()) {
++            Toast.makeText(context, "No writable storage found", Toast.LENGTH_LONG).show()
++            return
++        }
++        val storage = context.getSystemService(StorageManager::class.java)
++        val labels = drives.map { dir ->
++            val name = if (android.os.Build.VERSION.SDK_INT >= 24) storage?.getStorageVolume(dir)?.getDescription(context) else null
++            (name ?: dir.path) + " · " + android.text.format.Formatter.formatFileSize(context, dir.usableSpace) + " free"
++        }
++        AlertDialog.Builder(context).setTitle("Storage for new downloads").setSingleChoiceItems(
++            labels.toTypedArray(), drives.indexOf(location(context))
++        ) { dialog, index ->
++            locations(context).edit().putString("path", drives[index].path).apply()
++            dialog.dismiss()
++        }.setNegativeButton("Close", null).show()
++    }
++
+     fun choose(context: Context, streams: List<Stream>) {
+         val sources = streams.filter { extension(it) != null }
+         if (sources.isEmpty()) {
+@@ -38,15 +72,15 @@ object OfflineVideos {
+             .setItems(labels.toTypedArray()) { _, i ->
+                 val source = sources[i]
+                 runCatching {
+-                    val folder = requireNotNull(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES))
++                    val folder = requireNotNull(location(context)) { "Reconnect the selected storage" }
+                     require((source.behaviorHints?.videoSize ?: 0L) <= folder.usableSpace) { "Insufficient free storage" }
+                     val req = DownloadManager.Request(Uri.parse(source.url))
+-                        .setTitle(labels[i]).setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES,
+-                            "offline-" + UUID.randomUUID() + "." + extension(source))
++                        .setTitle(labels[i]).setDestinationUri(Uri.fromFile(File(folder,
++                            "offline-" + UUID.randomUUID() + "." + extension(source))))
+                     source.behaviorHints?.proxyHeaders?.request.orEmpty().forEach { (key, value) -> req.addRequestHeader(key, value) }
+                     manager(context).enqueue(req)
+                 }.onSuccess { Toast.makeText(context, "Queued in Settings → Downloads", Toast.LENGTH_LONG).show() }
+-                    .onFailure { Toast.makeText(context, if (it is IllegalArgumentException && it.message == "Insufficient free storage") it.message else "Could not queue download", Toast.LENGTH_LONG).show() }
++                    .onFailure { Toast.makeText(context, if (it is IllegalArgumentException && it.message in setOf("Insufficient free storage", "Reconnect the selected storage")) it.message else "Could not queue download", Toast.LENGTH_LONG).show() }
+             }.setNegativeButton("Cancel", null).show()
+     }
+ 
+@@ -55,11 +89,11 @@ object OfflineVideos {
+     fun library(context: Context) {
+         val dm = manager(context)
+         val rows = mutableListOf<Entry>()
+-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: return
++        val mounted = folders(context).toSet()
+         dm.query(DownloadManager.Query())?.use { c ->
+             while (c.moveToNext()) {
+                 val path = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))?.let(Uri::parse)?.path ?: continue
+-                if (java.io.File(path).parentFile != dir || !java.io.File(path).name.startsWith("offline-")) continue
++                if (java.io.File(path).parentFile !in mounted || !java.io.File(path).name.startsWith("offline-")) continue
+                 rows += Entry(c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)),
+                     c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)).orEmpty(),
+                     c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)))
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
+index a53da38..aefcd12 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
+@@ -424,6 +424,9 @@ fun SettingsScreen(
+         SettingsActionRow(title = "Downloads", subtitle = "Watch saved movies and episodes offline", onClick = {
+             com.nuvio.tv.offline.OfflineVideos.library(settingsContext)
+         })
++        SettingsActionRow(title = "Download location", subtitle = "Choose storage for new downloads", onClick = {
++            com.nuvio.tv.offline.OfflineVideos.chooseLocation(settingsContext)
++        })
+         SettingsActionRow(title = "Search settings", subtitle = null, onClick = {
+             searchTvSettings(settingsContext, visibleSections.associate { it.category to it.title }) { category, tmdb ->
+                 selectedCategory = category
