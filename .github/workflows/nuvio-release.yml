@@ -35,7 +35,6 @@ jobs:
           git fetch --depth=1 https://github.com/NuvioMedia/NuvioMobile.git "$(jq -r .base ../release/recipe.json)"
           git checkout --detach FETCH_HEAD
           git apply ../release/phone.patch
-          git apply ../release/android-stream-identity.patch
           version=$(jq -r .version ../release/recipe.json)
           code=$(jq -r .build ../release/recipe.json)
           sed -i -E "s/^CURRENT_PROJECT_VERSION=.*/CURRENT_PROJECT_VERSION=$code/;s/^MARKETING_VERSION=.*/MARKETING_VERSION=$version/" iosApp/Configuration/Version.xcconfig
