@@ -1,0 +1,171 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index e7b02ab..c8991d1 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -210,6 +210,7 @@
+         </activity>
+ 
+         <profileable android:shell="true" />
++        <activity android:name=".offline.OfflinePlayer" android:exported="false" />
+     </application>
+ 
+ </manifest>
+diff --git a/app/src/main/java/com/nuvio/tv/offline/OfflineVideos.kt b/app/src/main/java/com/nuvio/tv/offline/OfflineVideos.kt
+new file mode 100644
+index 0000000..a6fd90d
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/offline/OfflineVideos.kt
+@@ -0,0 +1,125 @@
++package com.nuvio.tv.offline
++
++import android.app.Activity
++import android.app.AlertDialog
++import android.app.DownloadManager
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import android.os.Bundle
++import android.os.Environment
++import android.widget.Toast
++import androidx.media3.common.MediaItem
++import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.ui.PlayerView
++import com.nuvio.tv.domain.model.Stream
++import java.util.UUID
++
++object OfflineVideos {
++    private fun manager(context: Context) = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
++    private val formats = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts")
++    private fun extension(stream: Stream): String? {
++        val url = stream.url?.let(Uri::parse) ?: return null
++        if (url.scheme !in setOf("https", "http")) return null
++        return listOfNotNull(url.lastPathSegment, stream.behaviorHints?.filename)
++            .map { it.substringAfterLast('.', "").lowercase() }.firstOrNull { it in formats }
++    }
++
++    fun choose(context: Context, streams: List<Stream>) {
++        val sources = streams.filter { extension(it) != null }
++        if (sources.isEmpty()) {
++            Toast.makeText(context, "No downloadable video file in these sources", Toast.LENGTH_LONG).show()
++            return
++        }
++        val labels = sources.map { source ->
++            listOfNotNull(source.addonName, source.behaviorHints?.filename ?: source.description ?: source.title ?: source.name).joinToString(" · ")
++        }
++        AlertDialog.Builder(context).setTitle("Download a source")
++            .setItems(labels.toTypedArray()) { _, i ->
++                val source = sources[i]
++                runCatching {
++                    val folder = requireNotNull(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES))
++                    require((source.behaviorHints?.videoSize ?: 0L) <= folder.usableSpace) { "Insufficient free storage" }
++                    val req = DownloadManager.Request(Uri.parse(source.url))
++                        .setTitle(labels[i]).setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES,
++                            "offline-" + UUID.randomUUID() + "." + extension(source))
++                    source.behaviorHints?.proxyHeaders?.request.orEmpty().forEach { (key, value) -> req.addRequestHeader(key, value) }
++                    manager(context).enqueue(req)
++                }.onSuccess { Toast.makeText(context, "Queued in Settings → Downloads", Toast.LENGTH_LONG).show() }
++                    .onFailure { Toast.makeText(context, if (it is IllegalArgumentException && it.message == "Insufficient free storage") it.message else "Could not queue download", Toast.LENGTH_LONG).show() }
++            }.setNegativeButton("Cancel", null).show()
++    }
++
++    private data class Entry(val id: Long, val title: String, val state: Int)
++
++    fun library(context: Context) {
++        val dm = manager(context)
++        val rows = mutableListOf<Entry>()
++        val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: return
++        dm.query(DownloadManager.Query())?.use { c ->
++            while (c.moveToNext()) {
++                val path = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))?.let(Uri::parse)?.path ?: continue
++                if (java.io.File(path).parentFile != dir || !java.io.File(path).name.startsWith("offline-")) continue
++                rows += Entry(c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)),
++                    c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)).orEmpty(),
++                    c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)))
++            }
++        }
++        val dialog = AlertDialog.Builder(context).setTitle("Downloads").setNegativeButton("Close", null)
++        if (rows.isEmpty()) dialog.setMessage("Your downloaded movies and episodes appear here.")
++        else dialog.setItems(rows.map {
++            val status = when (it.state) {
++                DownloadManager.STATUS_SUCCESSFUL -> "Ready"
++                DownloadManager.STATUS_FAILED -> "Failed"
++                DownloadManager.STATUS_RUNNING -> "Downloading"
++                DownloadManager.STATUS_PAUSED -> "Paused"
++                else -> "Queued"
++            }
++            "$status · ${it.title}"
++        }.toTypedArray()) { _, i ->
++            val item = rows[i]
++            val actions = AlertDialog.Builder(context).setTitle(item.title).setNegativeButton("Back") { _, _ -> library(context) }
++                .setNeutralButton("Remove") { _, _ ->
++                    AlertDialog.Builder(context).setMessage("Remove this download?").setNegativeButton("Cancel", null)
++                        .setPositiveButton("Remove") { _, _ -> dm.remove(item.id); library(context) }.show()
++                }
++            dm.getUriForDownloadedFile(item.id)?.let { uri ->
++                actions.setPositiveButton("Play") { _, _ -> context.startActivity(Intent(context, OfflinePlayer::class.java).setData(uri)) }
++            }
++            actions.show()
++        }
++        dialog.show()
++    }
++}
++
++class OfflinePlayer : Activity() {
++    private var player: ExoPlayer? = null
++    private var position = 0L
++    override fun onCreate(state: Bundle?) {
++        super.onCreate(state)
++        position = state?.getLong("position") ?: 0L
++    }
++    override fun onStart() {
++        super.onStart()
++        val uri = intent.data ?: return finish()
++        val view = PlayerView(this)
++        setContentView(view)
++        player = ExoPlayer.Builder(this).build().also {
++            view.player = it
++            it.setMediaItem(MediaItem.fromUri(uri))
++            it.seekTo(position)
++            it.prepare()
++            it.play()
++        }
++        view.requestFocus()
++    }
++    override fun onSaveInstanceState(out: Bundle) {
++        out.putLong("position", player?.currentPosition ?: position)
++        super.onSaveInstanceState(out)
++    }
++    override fun onStop() {
++        player?.let { position = it.currentPosition; it.release() }
++        player = null
++        super.onStop()
++    }
++}
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/StreamSourcesSidePanel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/StreamSourcesSidePanel.kt
+index 6ae4585..3d1d0d6 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/StreamSourcesSidePanel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/StreamSourcesSidePanel.kt
+@@ -650,6 +650,9 @@ internal fun BestSourceActions(streams: List<Stream>, onSelect: (Stream) -> Unit
+             if (pick != null) onSelect(pick)
+             else android.widget.Toast.makeText(context, "No source matches your Play Best filters", android.widget.Toast.LENGTH_SHORT).show()
+         })
++        DialogButton(text = "Download", isPrimary = false, onClick = {
++            com.nuvio.tv.offline.OfflineVideos.choose(context, streams)
++        })
+         DialogButton(text = "Filters", isPrimary = false, onClick = {
+             com.nuvio.tv.core.player.BestFilters.show(context)
+         })
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
+index 71980a4..a53da38 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
+@@ -421,6 +421,9 @@ fun SettingsScreen(
+             )
+     ) {
+         val settingsContext = androidx.compose.ui.platform.LocalContext.current
++        SettingsActionRow(title = "Downloads", subtitle = "Watch saved movies and episodes offline", onClick = {
++            com.nuvio.tv.offline.OfflineVideos.library(settingsContext)
++        })
+         SettingsActionRow(title = "Search settings", subtitle = null, onClick = {
+             searchTvSettings(settingsContext, visibleSections.associate { it.category to it.title }) { category, tmdb ->
+                 selectedCategory = category
