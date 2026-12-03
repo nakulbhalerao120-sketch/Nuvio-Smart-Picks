@@ -25,6 +25,25 @@ class ChannelGuide : Activity() {
     private lateinit var query: EditText
     private lateinit var adapter: ArrayAdapter<String>
     private lateinit var status: TextView
+    private val syncWorker = Executors.newSingleThreadExecutor()
+    private val syncing = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val owner by lazy { GuideSync.current() }
+    private val preferences by lazy { GuideSync.prefs(this, owner, intent.getIntExtra("profile",0)) }
+    private fun sync() {
+        val session = owner ?: return
+        if (!preferences.getBoolean("setupSync",false) || GuideSync.endpoint.isEmpty() || !syncing.compareAndSet(false,true)) return
+        syncWorker.execute {
+            try { GuideSync.synchronize(this,session); runOnUiThread { if (!isDestroyed) render() } }
+            catch (_: Exception) { runOnUiThread { if (!isDestroyed) status.text = "Sync unavailable · changes saved on this device" } }
+            finally { syncing.set(false) }
+        }
+    }
+    private fun change(key: String, value: Boolean) {
+        synchronized(GuideSync) { preferences.edit().putBoolean(key,value).putBoolean("pending:" + key,value).apply() }
+        render(); sync()
+    }
+    private fun favorite(channel: Channel): String = "fav:" + java.security.MessageDigest.getInstance("SHA-256")
+        .digest(channel.key.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     private var failures = 0
     private var visible = emptyList<List<Channel>>()
     private var playback = false
@@ -33,7 +52,7 @@ class ChannelGuide : Activity() {
     private var video: VideoView? = null
     private val playbackWorker = Executors.newSingleThreadExecutor()
     private val refresh = object : Runnable {
-        override fun run() { render(); status.postDelayed(this, 60000) }
+        override fun run() { render(); sync(); status.postDelayed(this, 60000) }
     }
 
     override fun onCreate(state: Bundle?) {
@@ -46,6 +65,26 @@ class ChannelGuide : Activity() {
         list.adapter = adapter
         guideLayout = layout
         list.setOnItemClickListener { _, _, position, _ -> visible.getOrNull(position)?.let(::tune) }
+        list.setOnItemLongClickListener { _, _, i, _ ->
+            visible.getOrNull(i)?.firstOrNull()?.let { ch ->
+                val key = favorite(ch)
+                change(key,!preferences.getBoolean(key,false))
+            }
+            true
+        }
+        val settings = Button(this).apply { text = "Guide settings"; setOnClickListener {
+            val keys = listOf("groupDuplicates","hideMissingListings","favoritesOnly","setupSync")
+            val labels = arrayOf("Group duplicate channels","Hide channels without listings","Favorites only","Setup Sync")
+            android.app.AlertDialog.Builder(this@ChannelGuide).setTitle("Guide settings")
+                .setMultiChoiceItems(labels,keys.map { preferences.getBoolean(it,it=="groupDuplicates") }.toBooleanArray()) { _,i,on ->
+                    if (keys[i]=="setupSync") {
+                        if (on && (GuideSync.endpoint.isBlank() || owner==null)) {
+                            Toast.makeText(this@ChannelGuide,"Setup Sync needs sign-in and a configured sync server",Toast.LENGTH_LONG).show()
+                        } else { preferences.edit().putBoolean("setupSync",on).apply(); sync() }
+                    } else change(keys[i],on)
+                }.setPositiveButton("Done",null).show()
+        } }
+        layout.addView(settings)
         layout.addView(status); layout.addView(query); layout.addView(list); setContentView(layout)
         layout.requestFocus()
         query.addTextChangedListener(object : TextWatcher {
@@ -113,14 +152,17 @@ class ChannelGuide : Activity() {
         val now = System.currentTimeMillis()
         visible = channels.values.filter { it.name.contains(query.text, ignoreCase = true) }
             .groupBy { channel ->
-                if (channel.language.isBlank()) channel.key
+                if (!preferences.getBoolean("groupDuplicates",true) || channel.language.isBlank()) channel.key
                 else channel.name.lowercase(Locale.ROOT).trim() + "|" + channel.language
-            }.values.sortedBy { it.first().name.lowercase(Locale.ROOT) }
+            }.values.filter { group ->
+                (!preferences.getBoolean("favoritesOnly",false) || group.any { preferences.getBoolean(favorite(it),false) }) &&
+                (!preferences.getBoolean("hideMissingListings",false) || group.any { it.shows.any { show -> show.end > now } })
+            }.sortedBy { it.first().name.lowercase(Locale.ROOT) }
         val rows = visible.map { group ->
             val it = group.firstOrNull { channel -> channel.shows.isNotEmpty() } ?: group.first()
             val current = it.shows.lastOrNull { show -> now >= show.start && now < show.end }
             val next = it.shows.firstOrNull { show -> show.start >= (current?.end ?: now) }
-            it.name + "\nNow · " + (current?.title ?: "No listing") + "\nNext · " + (next?.title ?: "No listing")
+            (if (group.any { ch -> preferences.getBoolean(favorite(ch),false) }) "★ " else "") + it.name + "\nNow · " + (current?.title ?: "No listing") + "\nNext · " + (next?.title ?: "No listing")
         }
         status.text = "Live TV guide · " + channels.size + " channels" + if (failures > 0) " · Some listings unavailable" else ""
         adapter.setNotifyOnChange(false); adapter.clear(); adapter.addAll(rows); adapter.notifyDataSetChanged()
@@ -240,5 +282,5 @@ class ChannelGuide : Activity() {
         s.toLongOrNull()?.let { return if (it < 100000000000L) it * 1000L else it }
         return runCatching { java.time.Instant.parse(s).toEpochMilli() }.getOrNull()
     }
-    override fun onDestroy() { status.removeCallbacks(refresh); worker.shutdownNow(); playbackWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { status.removeCallbacks(refresh); worker.shutdownNow(); syncWorker.shutdownNow(); playbackWorker.shutdownNow(); super.onDestroy() }
 }

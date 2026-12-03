@@ -20,6 +20,7 @@ jobs:
       - name: Apply patches and compile
         env:
           TARGET: ${{ matrix.target }}
+          GUIDE_SYNC_URL: ${{ vars.GUIDE_SYNC_URL }}
         run: |
           set -euo pipefail
           git init -q upstream

@@ -1,0 +1,6 @@
+{
+  "name": "nuvio-guide-sync",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-01-01",
+  "d1_databases": [{ "binding": "GUIDE_DB", "database_name": "nuvio-guide-sync" }]
+}
