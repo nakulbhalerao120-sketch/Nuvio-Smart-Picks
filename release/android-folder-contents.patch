@@ -1,0 +1,125 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+index 1efbf34..5b6ed3e 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+@@ -1,5 +1,12 @@
+ package com.nuvio.app.features.downloads
+ 
++import androidx.compose.runtime.produceState
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.lazy.LazyRow
++import androidx.compose.foundation.lazy.items
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.withContext
+ import android.app.AlertDialog
+ import android.content.Context
+ import android.content.Intent
+@@ -64,3 +71,62 @@ internal actual fun DownloadLocationAction() {
+             }.show()
+     }) { Text("Location") }
+ }
++
++private fun scanVideos(context: Context, folder: DownloadFolder?, known: List<DownloadItem>): List<DownloadItem> {
++    val files = mutableListOf<Pair<String, String>>()
++    val formats = setOf("mp4", "mkv", "webm", "mov", "ts", "avi", "m4v")
++    if (folder == null) {
++        // Internal downloads are profile-specific in the repository but share a directory.
++        return known.filter { it.folder == null && it.isPlayable && DownloadsRepository.playableLocalFileUri(it) != null }
++    }
++    val tree = Uri.parse(folder.treeUri)
++    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
++    val fields = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
++        DocumentsContract.Document.COLUMN_MIME_TYPE)
++    context.contentResolver.query(children, fields, null, null, null)?.use { rows ->
++        while (rows.moveToNext()) {
++            val name = rows.getString(1) ?: continue
++            val mime = rows.getString(2).orEmpty()
++            if (name.endsWith(".part", true) || mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
++            if (mime.startsWith("video/") || name.substringAfterLast('.', "").lowercase() in formats) {
++                files += name to DocumentsContract.buildDocumentUriUsingTree(tree, rows.getString(0)).toString()
++            }
++        }
++    }
++    val indexed = known.associateBy { it.localFileUri }
++    return files.mapNotNull { (name, uri) ->
++        val saved = indexed[uri]
++        if (saved != null) saved.takeIf { it.isPlayable }
++        else DownloadItem(id = uri, contentType = "movie", parentMetaId = uri, parentMetaType = "movie",
++            videoId = uri, title = name, streamTitle = name, providerName = "Local folder", sourceUrl = uri,
++            localFileUri = uri, fileName = name, status = DownloadStatus.Completed, createdAtEpochMs = 0, updatedAtEpochMs = 0)
++    }.sortedBy { it.title.lowercase() }
++}
++
++@Composable
++internal actual fun DownloadedHomeRow() {
++    val context = LocalContext.current
++    val open = LocalOpenSavedVideo.current
++    val profile = ProfileRepository.activeProfileId
++    val files by produceState(initialValue = emptyList<DownloadItem>(), key1 = profile) {
++        DownloadsRepository.ensureLoaded()
++        while (true) {
++            val folder = selectedDownloadFolder()
++            val known = DownloadsRepository.uiState.value.items
++            value = withContext(Dispatchers.IO) {
++                try { scanVideos(context, folder, known) } catch (_: SecurityException) { emptyList() }
++                catch (_: java.io.FileNotFoundException) { emptyList() }
++            }
++            delay(10000)
++        }
++    }
++    if (files.isEmpty()) return
++    Column {
++        Text("Downloaded")
++        LazyRow {
++            items(files, key = { it.id }) { file ->
++                TextButton(onClick = { open(file) }) { Text(file.title, maxLines = 2) }
++            }
++        }
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
+index 9f1c592..c736b4e 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
+@@ -1396,6 +1396,7 @@ internal fun MainAppContent(
+             val drawsUnderVerticalBar = currentRoute.drawsUnderVerticalBar(selectedTab)
+             SharedTransitionLayout {
+                 CompositionLocalProvider(
++                    com.nuvio.app.features.downloads.LocalOpenSavedVideo provides ::openDownloadedItem,
+                     LocalPosterClickAnchor provides if (posterNavigationEnabled) posterNavigation::prepare else null,
+                     LocalUseNativeNavigation provides useNativeNavigation,
+                     LocalNativeNavigationBarHidden provides (currentRoute?.hidesNavigationBar == true),
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+index d0b65b8..aee2cfe 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+@@ -4,3 +4,6 @@ import androidx.compose.runtime.Composable
+ 
+ internal expect fun selectedDownloadFolder(): DownloadFolder?
+ @Composable internal expect fun DownloadLocationAction()
++
++internal val LocalOpenSavedVideo = androidx.compose.runtime.staticCompositionLocalOf<(DownloadItem) -> Unit> { {} }
++@Composable internal expect fun DownloadedHomeRow()
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
+index ced977c..7b5e8f7 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
+@@ -1038,6 +1038,7 @@ fun HomeScreen(
+                 }
+             }
+ 
++            item(key = "downloaded_videos") { com.nuvio.app.features.downloads.DownloadedHomeRow() }
+             when {
+                 isInitialHomeContentLoading -> {
+                     homeContinueWatchingSections(
+diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+index 0b2338f..809d6c4 100644
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+@@ -4,3 +4,5 @@ import androidx.compose.runtime.Composable
+ 
+ internal actual fun selectedDownloadFolder(): DownloadFolder? = null
+ @Composable internal actual fun DownloadLocationAction() {}
++
++@Composable internal actual fun DownloadedHomeRow() {}
