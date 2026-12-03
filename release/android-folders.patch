@@ -1,0 +1,902 @@
+diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/downloads/PlaylistFolderDownloadTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/downloads/PlaylistFolderDownloadTest.kt
+new file mode 100644
+index 0000000..21f9eee
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/downloads/PlaylistFolderDownloadTest.kt
+@@ -0,0 +1,200 @@
++package com.nuvio.app.features.downloads
++
++import android.content.pm.ProviderInfo
++import android.database.Cursor
++import android.database.MatrixCursor
++import android.net.Uri
++import android.os.CancellationSignal
++import android.os.ParcelFileDescriptor
++import android.provider.DocumentsContract
++import android.provider.DocumentsContract.Document
++import android.provider.DocumentsProvider
++import java.io.File
++import java.io.FileNotFoundException
++import java.util.concurrent.TimeUnit
++import kotlinx.coroutines.runBlocking
++import okhttp3.mockwebserver.MockResponse
++import okhttp3.mockwebserver.MockWebServer
++import okio.Buffer
++import org.junit.Before
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.RuntimeEnvironment
++import org.robolectric.annotation.Config
++import org.robolectric.shadows.ShadowContentResolver
++import kotlin.test.assertContentEquals
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertNotNull
++import kotlin.test.assertNull
++import kotlin.test.assertTrue
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class PlaylistFolderDownloadTest {
++    private val context get() = RuntimeEnvironment.getApplication()
++    private lateinit var provider: TestDriveProvider
++    private val folder = DownloadFolder(DocumentsContract.buildTreeDocumentUri(AUTHORITY, ROOT).toString(), "USB")
++    private val video get() = javaClass.getResourceAsStream("/autosync/video_tx3g.mp4")!!.use { it.readBytes() }
++
++    @Before fun mount() {
++        provider = TestDriveProvider()
++        provider.attachInfo(context, ProviderInfo().apply {
++            authority = AUTHORITY
++            exported = true
++            grantUriPermissions = true
++            readPermission = android.Manifest.permission.MANAGE_DOCUMENTS
++            writePermission = android.Manifest.permission.MANAGE_DOCUMENTS
++        })
++        ShadowContentResolver.registerProviderInternal(AUTHORITY, provider)
++    }
++
++    @Test fun documentOperationsWork() {
++        val docs = AndroidDownloadDocuments(context.contentResolver, folder)
++        val partial = docs.createPartial("source.mp4")
++        assertEquals(0L, docs.size(partial))
++        docs.open(partial, 0L).use { it.write(video) }
++        assertEquals(video.size.toLong(), docs.size(partial))
++        val final = docs.publish(partial, "source.mp4")
++        assertContentEquals(video, context.contentResolver.openInputStream(final)!!.use { it.readBytes() })
++    }
++
++    @Test fun movieAndEpisodeAreReadableOfflineAfterRestart(): Unit = runBlocking {
++        val scheduler = AndroidDownloadScheduler(context)
++        MockWebServer().use { server ->
++            for (episode in listOf(false, true)) {
++                server.enqueue(MockResponse().setBody(Buffer().write(video)))
++                val name = if (episode) "show-S01E02.mp4" else "movie.mp4"
++                val item = downloadItem(server.url("/${name}").toString(), name).copy(
++                    folder = folder, fileName = name, seasonNumber = if (episode) 1 else null,
++                    episodeNumber = if (episode) 2 else null,
++                )
++                assertFalse(scheduler.execute(scheduler.store.begin(item)) { })
++                val saved = assertNotNull(scheduler.store.get(name))
++                assertEquals(DownloadStatus.Completed, saved.item.status, saved.item.errorMessage)
++                // Android AtomicFile uses POSIX rename-to-replace. Robolectric calls the
++                // host File.renameTo, which cannot replace an existing file on Windows.
++                if (File.separatorChar == '\\') {
++                    File(context.filesDir, "download-transfers").listFiles().orEmpty()
++                        .filter { it.name.endsWith(".json.new") }.forEach { staged ->
++                            java.nio.file.Files.move(staged.toPath(), File(staged.path.removeSuffix(".new")).toPath(),
++                                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
++                        }
++                }
++                val restored = AndroidDownloadScheduler(context).restore(item)
++                assertEquals(DownloadStatus.Completed, restored.status, restored.errorMessage)
++                val uri = Uri.parse(assertNotNull(restored.localFileUri))
++                assertContentEquals(video, context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
++                assertFalse(File(scheduler.directory, name).exists())
++                assertFalse(File(provider.directory, "$name.part").exists())
++            }
++        }
++    }
++
++    @Test fun invalidBinaryIsNeverPublished(): Unit = runBlocking {
++        MockWebServer().use { server ->
++            server.enqueue(MockResponse().setHeader("Content-Type", "video/mp4").setBody(Buffer().write(ByteArray(2048))))
++            val scheduler = AndroidDownloadScheduler(context)
++            val item = downloadItem(server.url("/bad.mp4").toString()).copy(folder = folder)
++            assertFalse(scheduler.execute(scheduler.store.begin(item)) { })
++            val result = scheduler.store.get(item.fileName)!!.item
++            assertEquals(DownloadStatus.Failed, result.status)
++            assertNull(result.localFileUri)
++            assertFalse(File(provider.directory, item.fileName).exists())
++        }
++    }
++
++    @Test fun unrelatedExistingFileIsPreserved(): Unit = runBlocking {
++        MockWebServer().use { server ->
++            server.enqueue(MockResponse().setBody(Buffer().write(video)))
++            val scheduler = AndroidDownloadScheduler(context)
++            val item = downloadItem(server.url("/movie.mp4").toString()).copy(folder = folder)
++            val existing = File(provider.directory, item.fileName).apply { writeText("original") }
++            assertFalse(scheduler.execute(scheduler.store.begin(item)) { })
++            assertEquals(DownloadStatus.Failed, scheduler.store.get(item.fileName)!!.item.status)
++            assertEquals("original", existing.readText())
++        }
++    }
++
++    @Test fun disconnectedFolderFailsWithoutWritingToInternalStorage(): Unit = runBlocking {
++        val scheduler = AndroidDownloadScheduler(context)
++        provider.mounted = false
++        val item = downloadItem().copy(folder = folder)
++        assertFalse(scheduler.execute(scheduler.store.begin(item)) { })
++        val result = scheduler.store.get(item.fileName)!!.item
++        assertEquals(DownloadStatus.Failed, result.status)
++        assertTrue(result.errorMessage!!.contains("Reconnect"))
++        assertFalse(File(scheduler.directory, item.fileName).exists())
++    }
++
++    @Test fun redirectStripsCredentialsAndRejectsManifestBody(): Unit = runBlocking {
++        MockWebServer().use { playlist ->
++            MockWebServer().use { cdn ->
++                playlist.enqueue(MockResponse().setResponseCode(302).setHeader("Location", cdn.url("/delivery")))
++                cdn.enqueue(MockResponse().setBody("#EXTM3U\n#EXTINF:5,\nsegment.ts"))
++                val item = downloadItem(playlist.url("/movie.mp4").toString()).copy(
++                    folder = folder, sourceHeaders = mapOf("X-Provider-Key" to "test", "Cookie" to "secret"),
++                )
++                val scheduler = AndroidDownloadScheduler(context)
++                assertFalse(scheduler.execute(scheduler.store.begin(item)) { })
++                val result = scheduler.store.get(item.fileName)!!.item
++                assertEquals(DownloadStatus.Failed, result.status)
++                assertNull(result.localFileUri)
++                assertFalse(File(provider.directory, item.fileName).exists())
++                assertEquals("test", assertNotNull(playlist.takeRequest(2, TimeUnit.SECONDS), result.errorMessage).getHeader("X-Provider-Key"))
++                val redirected = assertNotNull(cdn.takeRequest(2, TimeUnit.SECONDS), result.errorMessage)
++                assertNull(redirected.getHeader("X-Provider-Key"))
++                assertNull(redirected.getHeader("Cookie"))
++            }
++        }
++    }
++}
++
++private const val AUTHORITY = "com.nuvio.test.playlistdrive"
++private const val ROOT = "drive"
++
++class TestDriveProvider : DocumentsProvider() {
++    val directory by lazy { File(context!!.cacheDir, "test-drive").apply { mkdirs() } }
++    var mounted = true
++    override fun onCreate() = true
++    private fun file(id: String): File {
++        if (!mounted) throw FileNotFoundException()
++        return if (id == ROOT) directory else File(directory, id.substringAfter('/'))
++    }
++    private fun id(file: File) = "$ROOT/${file.name}"
++
++    override fun queryRoots(projection: Array<out String>?) = MatrixCursor(projection ?: emptyArray())
++    override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
++        rows(listOf(file(documentId)).filter(File::exists), projection)
++    override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?) =
++        rows(file(parentDocumentId).listFiles().orEmpty().toList(), projection)
++    private fun rows(files: List<File>, projection: Array<out String>?): Cursor {
++        val columns = projection ?: arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE)
++        return MatrixCursor(columns).apply {
++            files.forEach { f -> addRow(columns.map {
++                when (it) {
++                    Document.COLUMN_DOCUMENT_ID -> if (f == directory) ROOT else id(f)
++                    Document.COLUMN_DISPLAY_NAME -> f.name
++                    Document.COLUMN_SIZE -> f.length()
++                    else -> null
++                }
++            }.toTypedArray<Any?>()) }
++        }
++    }
++    override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
++        ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
++    override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
++        val f = File(file(parentDocumentId), displayName)
++        check(f.createNewFile())
++        return id(f)
++    }
++    override fun renameDocument(documentId: String, displayName: String): String {
++        val dest = File(directory, displayName)
++        check(!dest.exists() && file(documentId).renameTo(dest))
++        return id(dest)
++    }
++    override fun deleteDocument(documentId: String) { check(file(documentId).delete()) }
++    override fun isChildDocument(parentDocumentId: String, documentId: String) =
++        parentDocumentId == ROOT && documentId.startsWith("$ROOT/")
++}
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadDocuments.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadDocuments.kt
+new file mode 100644
+index 0000000..1741fc8
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadDocuments.kt
+@@ -0,0 +1,92 @@
++package com.nuvio.app.features.downloads
++
++import android.content.ContentResolver
++import android.net.Uri
++import android.os.Build
++import android.os.ParcelFileDescriptor
++import android.provider.DocumentsContract
++import android.provider.DocumentsContract.Document
++import java.io.FileNotFoundException
++import java.io.FileOutputStream
++import java.io.IOException
++
++internal class DownloadFolderException(cause: Exception? = null) :
++    IOException("Download folder unavailable. Reconnect the drive and grant access to the same folder.", cause)
++
++internal class DownloadNameConflictException : IOException("A file with this name already exists in the download folder.")
++
++internal class DownloadFormatException :
++    IOException("This playlist entry did not return a downloadable video file.")
++
++/** Only document URIs created for this download are opened for writing or deletion. */
++internal class AndroidDownloadDocuments(private val resolver: ContentResolver, folder: DownloadFolder) {
++    private val tree = Uri.parse(folder.treeUri)
++    private val parent = access { DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)) }
++
++    fun createPartial(fileName: String): Uri = access {
++        DocumentsContract.createDocument(resolver, parent, "application/octet-stream", "$fileName.part")
++            ?: throw DownloadFolderException()
++    }
++
++    fun size(uri: Uri): Long = access {
++        resolver.openFileDescriptor(uri, "r")?.use { it.statSize.coerceAtLeast(0L) }
++            ?: throw FileNotFoundException()
++    }
++
++    fun open(uri: Uri, offset: Long): FileOutputStream = access {
++        val fd = resolver.openFileDescriptor(uri, if (offset == 0L) "rwt" else "rw")
++            ?: throw DownloadFolderException()
++        val stream = ParcelFileDescriptor.AutoCloseOutputStream(fd)
++        try {
++            if (offset > 0L) {
++                if (stream.channel.size() != offset) throw DownloadFolderException()
++                stream.channel.position(offset)
++            }
++            stream
++        } catch (error: Exception) {
++            stream.close()
++            throw error
++        }
++    }
++
++    fun checkNameAvailable(partial: Uri, fileName: String) = access {
++        if (children().any { it.second == fileName && it.first != partial }) throw DownloadNameConflictException()
++    }
++
++    fun publish(partial: Uri, fileName: String): Uri = access {
++        checkNameAvailable(partial, fileName)
++        DocumentsContract.renameDocument(resolver, partial, fileName) ?: throw DownloadFolderException()
++    }
++
++    /** A provider may retain an opaque ID across renames, or change it to the new path. */
++    fun publishedAfterRestart(partial: Uri, fileName: String, bytes: Long): Uri? = access {
++        val children = children()
++        if (children.any { it.first == partial && it.second != fileName }) return@access null
++        children.firstOrNull { it.second == fileName }?.first?.takeIf { size(it) == bytes }
++    }
++
++    private fun children(): List<Pair<Uri, String>> {
++        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
++        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
++        val result = if (Build.VERSION.SDK_INT >= 26) {
++            resolver.query(children, columns, null, null)
++        } else {
++            resolver.query(children, columns, null, null, null)
++        }
++        return result?.use { cursor ->
++            buildList {
++                while (cursor.moveToNext()) {
++                    add(DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)) to cursor.getString(1))
++                }
++            }
++        } ?: throw DownloadFolderException()
++    }
++
++    private inline fun <T> access(block: () -> T): T = try {
++        block()
++    } catch (conflict: DownloadNameConflictException) {
++        throw conflict
++    } catch (error: Exception) {
++        throw DownloadFolderException(error)
++    }
++}
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt
+index b4a6634..8c0cf98 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt
+@@ -4,11 +4,16 @@ import android.app.job.JobInfo
+ import android.app.job.JobScheduler
+ import android.content.ComponentName
+ import android.content.Context
++import android.media.MediaFormat
+ import android.net.Network
++import android.net.Uri
++import android.provider.DocumentsContract
+ import android.os.Build
+ import android.os.PersistableBundle
+ import android.os.SystemClock
+ import androidx.annotation.RequiresApi
++import androidx.media3.exoplayer.MediaExtractorCompat
++import androidx.media3.common.MimeTypes
+ import androidx.core.content.ContextCompat
+ import androidx.work.BackoffPolicy
+ import androidx.work.Constraints
+@@ -33,6 +38,7 @@ import kotlinx.coroutines.sync.Mutex
+ import kotlinx.coroutines.sync.withLock
+ import kotlinx.coroutines.withContext
+ import okhttp3.ConnectionPool
++import okhttp3.OkHttpClient
+ 
+ internal class AndroidDownloadScheduler(val context: Context) {
+     val store = AndroidDownloadStore(File(context.filesDir, "download-transfers"))
+@@ -123,6 +129,12 @@ internal class AndroidDownloadScheduler(val context: Context) {
+         cleanupScope.launch {
+             lock(fileName).withLock {
+                 if (store.get(fileName) == null) {
++                    if (transfer?.item?.folder != null) {
++                        transfer.partialDocumentUri?.let { uri ->
++                            runCatching { DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uri)) }
++                        }
++                        return@withLock
++                    }
+                     File(directory, "$fileName.part").delete()
+                     DownloadSubtitleStorage(File(directory, fileName).toURI().toString()).remove()
+                 }
+@@ -142,7 +154,6 @@ internal class AndroidDownloadScheduler(val context: Context) {
+     ): Boolean = lock(transfer.item.fileName).withLock {
+         val fileName = transfer.item.fileName
+         if (!isActive(transfer)) return@withLock false
+-        val destination = File(directory, fileName)
+         val client = if (network != null) {
+             downloadHttpClient.newBuilder()
+                 .socketFactory(network.socketFactory)
+@@ -151,27 +162,30 @@ internal class AndroidDownloadScheduler(val context: Context) {
+                 .build()
+         } else downloadHttpClient
+         try {
+-            DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
++            val destination = File(directory, fileName)
++            if (transfer.item.folder == null) DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+             currentCoroutineContext().ensureActive()
+             if (!isActive(transfer)) return@withLock false
+             var lastProgressAt = 0L
++            val onHeaders: (Long?, String?) -> Unit = { total, validator ->
++                updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
++            }
++            val progress: (Long, Long?) -> Unit = { bytes, total ->
++                val now = SystemClock.elapsedRealtime()
++                if (now - lastProgressAt >= 1_000L || bytes == total) {
++                    lastProgressAt = now
++                    updateActive(transfer) {
++                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
++                    }?.let(onProgress)
++                }
++            }
++            val folder = transfer.item.folder
++            if (folder != null) {
++                downloadToFolder(transfer, folder, client, onHeaders, progress)
++                return@withLock false
++            }
+             val partial = if (destination.isFile) destination else transferAndroidDownload(
+-                item = transfer.item,
+-                directory = directory,
+-                validator = transfer.validator,
+-                client = client,
+-                onHeaders = { total, validator ->
+-                    updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+-                },
+-                onProgress = { bytes, total ->
+-                    val now = SystemClock.elapsedRealtime()
+-                    if (now - lastProgressAt >= 1_000L || bytes == total) {
+-                        lastProgressAt = now
+-                        updateActive(transfer) {
+-                            it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
+-                        }?.let(onProgress)
+-                    }
+-                },
++                transfer.item, directory, transfer.validator, client, onHeaders, progress,
+             )
+             currentCoroutineContext().ensureActive()
+             updateActive(transfer) { current ->
+@@ -202,13 +216,76 @@ internal class AndroidDownloadScheduler(val context: Context) {
+         }
+     }
+ 
++    private suspend fun downloadToFolder(
++        transfer: AndroidDownloadTransfer,
++        folder: DownloadFolder,
++        client: OkHttpClient,
++        onHeaders: (Long?, String?) -> Unit,
++        progress: (Long, Long?) -> Unit,
++    ) {
++        val docs = AndroidDownloadDocuments(context.contentResolver, folder)
++        val name = transfer.item.fileName
++        val current = store.get(name) ?: return
++        val partial = current.partialDocumentUri?.let(Uri::parse) ?: updateActive(transfer) {
++            it.copy(partialDocumentUri = docs.createPartial(name).toString())
++        }?.partialDocumentUri?.let(Uri::parse) ?: return
++        val verified = current.readyToPublishBytes
++        val recovered = verified?.let { docs.publishedAfterRestart(partial, name, it) }
++        val bytes = verified ?: transferDownloadBytes(
++            transfer.item, docs.size(partial), current.validator, client, { docs.open(partial, it) }, onHeaders, progress,
++        )
++        currentCoroutineContext().ensureActive()
++        if (verified == null) {
++            validateLocalVideo(partial)
++            docs.checkNameAvailable(partial, name)
++            updateActive(transfer) { it.copy(readyToPublishBytes = bytes) }
++        }
++        updateActive(transfer) {
++            val completed = recovered ?: docs.publish(partial, name)
++            it.copy(
++                partialDocumentUri = null, readyToPublishBytes = null,
++                item = it.item.copy(status = DownloadStatus.Completed, localFileUri = completed.toString(),
++                    downloadedBytes = bytes, totalBytes = bytes, errorMessage = null),
++            )
++        }
++    }
++
++    private fun validateLocalVideo(uri: Uri) {
++        val extractor = MediaExtractorCompat(context)
++        try {
++            extractor.setDataSource(uri, 0L)
++            val videoIndex = (0 until extractor.trackCount).firstOrNull {
++                MimeTypes.isVideo(extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME))
++            } ?: throw DownloadFormatException()
++            extractor.selectTrack(videoIndex)
++            if (extractor.drmInitData != null || extractor.sampleTrackIndex < 0 ||
++                extractor.sampleFlags and android.media.MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0) {
++                throw DownloadFormatException()
++            }
++        } catch (_: SecurityException) {
++            throw DownloadFolderException()
++        } catch (_: java.io.FileNotFoundException) {
++            throw DownloadFolderException()
++        } catch (_: Exception) {
++            throw DownloadFormatException()
++        } finally {
++            extractor.release()
++        }
++    }
++
+     fun isActive(transfer: AndroidDownloadTransfer): Boolean = store.get(transfer.item.fileName)?.let {
+         it.generation == transfer.generation && it.item.status == DownloadStatus.Downloading
+     } == true
+ 
+     fun fail(transfer: AndroidDownloadTransfer, error: Exception) {
+         updateActive(transfer) {
+-            it.copy(item = it.item.copy(status = DownloadStatus.Failed, errorMessage = error.message ?: "Download failed"))
++            val message = when {
++                it.item.folder == null -> error.message
++                error is DownloadHttpException || error is DownloadFormatException || error is DownloadFolderException ||
++                    error is DownloadNameConflictException -> error.message
++                else -> "Download interrupted. Check the connection and available space, then retry."
++            }
++            it.copy(item = it.item.copy(status = DownloadStatus.Failed, errorMessage = message ?: "Download failed"))
+         }
+     }
+ 
+@@ -237,6 +314,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
+ 
+ internal fun shouldRetryAndroidDownload(error: Exception, retries: Int): Boolean =
+     retries < 4 && when (error) {
++        is DownloadFolderException, is DownloadFormatException, is DownloadNameConflictException -> false
+         is DownloadHttpException -> error.statusCode == 408 || error.statusCode == 429 || error.statusCode in 500..599
+         is IOException -> true
+         else -> false
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadStore.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadStore.kt
+index 94c77c1..0526dd8 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadStore.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadStore.kt
+@@ -17,6 +17,8 @@ internal data class AndroidDownloadTransfer(
+     val generation: String,
+     val validator: String? = null,
+     val retryCount: Int = 0,
++    val partialDocumentUri: String? = null,
++    val readyToPublishBytes: Long? = null,
+ )
+ 
+ internal class AndroidDownloadStore(private val directory: File) {
+@@ -35,6 +37,8 @@ internal class AndroidDownloadStore(private val directory: File) {
+             jobId = previous?.jobId ?: ((state.value.values.maxOfOrNull { it.jobId } ?: 0) + 1),
+             generation = UUID.randomUUID().toString(),
+             validator = previous?.validator,
++            partialDocumentUri = previous?.partialDocumentUri,
++            readyToPublishBytes = previous?.readyToPublishBytes,
+         )
+         save(transfer)
+         transfer
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransfer.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransfer.kt
+index 9c2dd19..498b38e 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransfer.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransfer.kt
+@@ -12,6 +12,8 @@ import kotlinx.coroutines.ensureActive
+ import okhttp3.Call
+ import okhttp3.OkHttpClient
+ import okhttp3.Request
++import okhttp3.Response
++import okhttp3.HttpUrl.Companion.toHttpUrl
+ 
+ internal val downloadHttpClient = OkHttpClient.Builder()
+     .connectTimeout(60, TimeUnit.SECONDS)
+@@ -30,14 +32,33 @@ internal suspend fun transferAndroidDownload(
+     client: OkHttpClient = downloadHttpClient,
+     onHeaders: (totalBytes: Long?, validator: String?) -> Unit,
+     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+-): File = coroutineScope {
++): File {
++    require(File(item.fileName).name == item.fileName && item.fileName.isNotBlank())
++    check(directory.isDirectory || directory.mkdirs()) { "Cannot create downloads directory" }
++    val partial = File(directory, "${item.fileName}.part")
++    transferDownloadBytes(
++        item, partial.takeIf(File::isFile)?.length() ?: 0L, validator, client,
++        { offset -> FileOutputStream(partial, offset > 0L) }, onHeaders, onProgress,
++    )
++    return partial
++}
++
++internal suspend fun transferDownloadBytes(
++    item: DownloadItem,
++    existingBytes: Long,
++    validator: String?,
++    client: OkHttpClient,
++    openOutput: (offset: Long) -> FileOutputStream,
++    onHeaders: (totalBytes: Long?, validator: String?) -> Unit,
++    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
++): Long = coroutineScope {
+     val activeCall = AtomicReference<Call?>()
+     val transfer = async(Dispatchers.IO) {
+         try {
+-            require(File(item.fileName).name == item.fileName && item.fileName.isNotBlank())
+-            check(directory.isDirectory || directory.mkdirs()) { "Cannot create downloads directory" }
+-            val partial = File(directory, "${item.fileName}.part")
+-            var offset = partial.takeIf(File::isFile)?.length() ?: 0L
++            val http: Call.Factory = if (item.folder != null) {
++                playlistDownloadClient(client, item)
++            } else client
++            var offset = if (item.folder != null && validator == null) 0L else existingBytes
+             var restarted = false
+ 
+             while (true) {
+@@ -53,7 +74,7 @@ internal suspend fun transferAndroidDownload(
+                         validator?.let { header("If-Range", it) }
+                     }
+                 }.build()
+-                val call = client.newCall(request)
++                val call = http.newCall(request)
+                 activeCall.set(call)
+                 ensureActive()
+                 call.execute().use { response ->
+@@ -70,6 +91,7 @@ internal suspend fun transferAndroidDownload(
+                     }
+                     val startingBytes = if (resumed) offset else 0L
+                     val body = response.body ?: throw IOException("Download response is empty")
++                    if (item.folder != null) validatePlaylistResponse(response, startingBytes)
+                     val contentLength = body.contentLength().takeIf { it >= 0L }
+                     val totalBytes = range?.second ?: contentLength?.let { startingBytes + it }
+                     val responseValidator = response.header("ETag")?.takeUnless { it.startsWith("W/") }
+@@ -78,7 +100,7 @@ internal suspend fun transferAndroidDownload(
+                     var downloaded = startingBytes
+                     onProgress(downloaded, totalBytes)
+                     body.byteStream().use { input ->
+-                        FileOutputStream(partial, resumed && offset > 0L).use { output ->
++                        openOutput(startingBytes).use { output ->
+                             val buffer = ByteArray(64 * 1024)
+                             while (true) {
+                                 ensureActive()
+@@ -95,11 +117,11 @@ internal suspend fun transferAndroidDownload(
+                     if (totalBytes != null && downloaded != totalBytes) {
+                         throw IOException("Download ended before all bytes were received")
+                     }
+-                    return@async partial
++                    return@async downloaded
+                 }
+             }
+             @Suppress("UNREACHABLE_CODE")
+-            partial
++            0L
+         } catch (error: Exception) {
+             // Closing a cancelled HTTP call throws IOException from its blocking read.
+             ensureActive()
+@@ -121,3 +143,36 @@ internal fun parseDownloadContentRange(value: String): Pair<Long, Long?>? {
+     if (end < start || (total != null && end >= total)) return null
+     return start to total
+ }
++
++// Playlist credentials may be carried in custom headers, which OkHttp normally keeps on redirects.
++private fun playlistDownloadClient(client: OkHttpClient, item: DownloadItem): OkHttpClient {
++    val origin = item.sourceUrl.toHttpUrl()
++    return client.newBuilder().addNetworkInterceptor { chain ->
++        val request = chain.request()
++        val url = request.url
++        if (origin.isHttps && !url.isHttps) throw DownloadFormatException()
++        val sameOrigin = origin.scheme == url.scheme && origin.host == url.host && origin.port == url.port
++        val forwarded = if (sameOrigin) request else request.newBuilder().apply {
++            item.sourceHeaders.keys.forEach { removeHeader(it) }
++        }.build()
++        chain.proceed(forwarded)
++    }.build()
++}
++
++private fun validatePlaylistResponse(response: Response, offset: Long) {
++    val path = response.request.url.encodedPath.lowercase()
++    val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
++    if (listOf(".m3u", ".m3u8", ".mpd", ".torrent").any(path::endsWith) ||
++        type.startsWith("text/") || "mpegurl" in type || "dash+xml" in type ||
++        "json" in type || "xml" in type || "bittorrent" in type || type.startsWith("image/")) {
++        throw DownloadFormatException()
++    }
++    if (offset == 0L) {
++        val prefix = response.peekBody(512).bytes()
++        val text = prefix.decodeToString().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
++        if (prefix.isEmpty() || text.startsWith("#EXT", true) || text.startsWith("<") ||
++            text.startsWith("{") || text.startsWith("[") || prefix.all { it in 9..13 || it in 32..126 }) {
++            throw DownloadFormatException()
++        }
++    }
++}
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+new file mode 100644
+index 0000000..1efbf34
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+@@ -0,0 +1,66 @@
++package com.nuvio.app.features.downloads
++
++import android.app.AlertDialog
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import android.provider.DocumentsContract
++import android.widget.Toast
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalContext
++import com.nuvio.app.features.profiles.ProfileRepository
++
++private fun Context.folderPrefs() = getSharedPreferences("offline_locations", Context.MODE_PRIVATE)
++private fun key() = "folder_" + ProfileRepository.activeProfileId
++
++internal actual fun selectedDownloadFolder(): DownloadFolder? {
++    val prefs = DownloadsPlatformDownloader.appContext?.folderPrefs() ?: return null
++    val profile = key()
++    return prefs.getString(profile, null)?.let { DownloadFolder(it, prefs.getString(profile + "_label", null) ?: "Selected folder") }
++}
++
++@Composable
++internal actual fun DownloadLocationAction() {
++    val context = LocalContext.current
++    var requested by rememberSaveable { mutableStateOf<String?>(null) }
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
++        val profile = requested
++        requested = null
++        if (uri != null && profile != null && profile == key()) {
++            runCatching {
++                val doc = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
++                val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_FLAGS)
++                val label = context.contentResolver.query(doc, columns, null, null, null)?.use { cursor ->
++                    check(cursor.moveToFirst() && cursor.getInt(1) and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE != 0)
++                    cursor.getString(0)
++                } ?: error("Unreadable directory")
++                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
++                context.folderPrefs().edit().putString(profile, uri.toString()).putString(profile + "_label", label).apply()
++            }.onFailure { Toast.makeText(context, "Could not use that folder. Try another folder.", Toast.LENGTH_LONG).show() }
++        }
++    }
++    TextButton(onClick = {
++        val current = selectedDownloadFolder()
++        AlertDialog.Builder(context).setTitle("Download location")
++            .setMessage("New downloads: " + (current?.label ?: "App storage"))
++            .setNegativeButton("Close", null)
++            .setNeutralButton("App storage") { _, _ ->
++                val profile = key()
++                context.folderPrefs().edit().remove(profile).remove(profile + "_label").apply()
++            }.setPositiveButton("Choose folder") { _, _ ->
++                requested = key()
++                runCatching { picker.launch(current?.treeUri?.let(Uri::parse)) }.onFailure {
++                    requested = null
++                    Toast.makeText(context, "No folder picker is available", Toast.LENGTH_LONG).show()
++                }
++            }.show()
++    }) { Text("Location") }
++}
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt
+index 1f6484c..524693f 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt
+@@ -2,6 +2,8 @@ package com.nuvio.app.features.downloads
+ 
+ import android.content.Context
+ import android.content.Intent
++import android.net.Uri
++import android.provider.DocumentsContract
+ import androidx.core.content.FileProvider
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+@@ -15,7 +17,8 @@ import java.io.File
+ import java.net.URI
+ 
+ internal actual object DownloadsPlatformDownloader {
+-    private var appContext: Context? = null
++    internal var appContext: Context? = null
++        private set
+     private var downloadScheduler: AndroidDownloadScheduler? = null
+     private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+ 
+@@ -71,6 +74,10 @@ internal actual object DownloadsPlatformDownloader {
+ 
+     actual fun removeFile(localFileUri: String?): Boolean {
+         if (localFileUri.isNullOrBlank()) return false
++        if (localFileUri.startsWith("content://")) {
++            val resolver = appContext?.contentResolver ?: return false
++            return runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(localFileUri)) }.getOrDefault(false)
++        }
+         val file = localFileUri.toLocalFileOrNull() ?: return false
+         return runCatching { file.delete() }.getOrDefault(false)
+     }
+@@ -82,6 +89,12 @@ internal actual object DownloadsPlatformDownloader {
+     }
+ 
+     actual fun resolveLocalFileUri(localFileUri: String?, destinationFileName: String): String? {
++        if (localFileUri?.startsWith("content://") == true) {
++            val resolver = appContext?.contentResolver ?: return null
++            return runCatching {
++                resolver.openFileDescriptor(Uri.parse(localFileUri), "r")?.use { localFileUri }
++            }.getOrNull()
++        }
+         localFileUri
+             ?.toLocalFileOrNull()
+             ?.takeIf { it.exists() }
+diff --git a/composeApp/src/commonMain/composeResources/values/offline_folder.xml b/composeApp/src/commonMain/composeResources/values/offline_folder.xml
+new file mode 100644
+index 0000000..0ff1608
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values/offline_folder.xml
+@@ -0,0 +1 @@
++<resources><string name="downloads_playlist_already_saved">This title already has a download. Remove it before choosing another copy.</string></resources>
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+new file mode 100644
+index 0000000..d0b65b8
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+@@ -0,0 +1,6 @@
++package com.nuvio.app.features.downloads
++
++import androidx.compose.runtime.Composable
++
++internal expect fun selectedDownloadFolder(): DownloadFolder?
++@Composable internal expect fun DownloadLocationAction()
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsModels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsModels.kt
+index e952d75..36a8f32 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsModels.kt
+@@ -9,6 +9,7 @@ import nuvio.composeapp.generated.resources.downloads_enqueue_missing_url
+ import nuvio.composeapp.generated.resources.downloads_enqueue_replaced
+ import nuvio.composeapp.generated.resources.downloads_enqueue_started
+ import nuvio.composeapp.generated.resources.downloads_enqueue_unsupported_format
++import nuvio.composeapp.generated.resources.downloads_playlist_already_saved
+ import org.jetbrains.compose.resources.getString
+ 
+ @Serializable
+@@ -19,6 +20,9 @@ enum class DownloadStatus {
+     Failed,
+ }
+ 
++@Serializable
++data class DownloadFolder(val treeUri: String, val label: String)
++
+ @Serializable
+ data class DownloadItem(
+     val id: String,
+@@ -51,6 +55,7 @@ data class DownloadItem(
+     val errorMessage: String? = null,
+     val createdAtEpochMs: Long,
+     val updatedAtEpochMs: Long,
++    val folder: DownloadFolder? = null,
+ ) {
+     val isEpisode: Boolean
+         get() = seasonNumber != null && episodeNumber != null
+@@ -91,6 +96,7 @@ enum class DownloadEnqueueResult {
+     Started,
+     Replaced,
+     MissingUrl,
++    AlreadySaved,
+     UnsupportedFormat;
+ 
+     fun toastMessage(): String = runBlocking {
+@@ -98,6 +104,7 @@ enum class DownloadEnqueueResult {
+             Started -> getString(Res.string.downloads_enqueue_started)
+             Replaced -> getString(Res.string.downloads_enqueue_replaced)
+             MissingUrl -> getString(Res.string.downloads_enqueue_missing_url)
++            AlreadySaved -> getString(Res.string.downloads_playlist_already_saved)
+             UnsupportedFormat -> getString(Res.string.downloads_enqueue_unsupported_format)
+         }
+     }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt
+index 45a4282..e69f1aa 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt
+@@ -124,6 +124,7 @@ object DownloadsRepository {
+         episodeTitle: String?,
+         episodeThumbnail: String?,
+         stream: StreamItem,
++        folder: DownloadFolder? = selectedDownloadFolder(),
+     ): DownloadEnqueueResult {
+         ensureLoaded()
+ 
+@@ -147,6 +148,7 @@ object DownloadsRepository {
+         val currentItems = _uiState.value.items.toMutableList()
+         val existing = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
+         if (existing != null) {
++            if (folder != null || existing.folder != null) return DownloadEnqueueResult.AlreadySaved
+             replacedExisting = true
+             activeHandles.remove(existing.id)?.cancel()
+             DownloadsPlatformDownloader.removeFile(playableLocalFileUri(existing) ?: existing.localFileUri)
+@@ -160,7 +162,7 @@ object DownloadsRepository {
+             seasonNumber = seasonNumber,
+             episodeNumber = episodeNumber,
+             episodeTitle = episodeTitle,
+-            fallbackTitle = stream.streamLabel,
++            fallbackTitle = if (folder == null) stream.streamLabel else "download",
+             sourceUrl = sourceUrl,
+             downloadId = downloadId,
+         )
+@@ -186,7 +188,7 @@ object DownloadsRepository {
+             sourceUrl = sourceUrl,
+             sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
+             sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+-            subtitleRequests = addonSubtitleRequests(
++            subtitleRequests = if (folder != null) emptyList() else addonSubtitleRequests(
+                 type = contentType,
+                 videoId = videoId,
+                 extras = SubtitleRequestExtras.from(stream.behaviorHints, sourceUrl),
+@@ -200,6 +202,7 @@ object DownloadsRepository {
+             errorMessage = null,
+             createdAtEpochMs = now,
+             updatedAtEpochMs = now,
++            folder = folder,
+         )
+ 
+         currentItems.add(0, item)
+@@ -439,7 +442,7 @@ object DownloadsRepository {
+     }
+ 
+     private fun normalizeCompletedLocalFileUri(item: DownloadItem): DownloadItem {
+-        if (item.status != DownloadStatus.Completed) return item
++        if (item.status != DownloadStatus.Completed || item.folder != null) return item
+         val resolvedUri = DownloadsPlatformDownloader.resolveLocalFileUri(
+             localFileUri = item.localFileUri,
+             destinationFileName = item.fileName,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+index 173037b..5deebe1 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+@@ -125,6 +125,7 @@ fun DownloadsScreen(
+                     }
+                 },
+                 actions = {
++                    DownloadLocationAction()
+                     IconButton(
+                         onClick = {
+                             if (!DownloadsPlatformDownloader.openDownloadsDirectory()) {
+diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+new file mode 100644
+index 0000000..0b2338f
+--- /dev/null
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+@@ -0,0 +1,6 @@
++package com.nuvio.app.features.downloads
++
++import androidx.compose.runtime.Composable
++
++internal actual fun selectedDownloadFolder(): DownloadFolder? = null
++@Composable internal actual fun DownloadLocationAction() {}

@@ -1,0 +1,43 @@
+name: Verify downloaded Home rows
+on:
+  push:
+    branches: [review/downloaded-home-folders]
+permissions:
+  contents: read
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [android, tv]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - name: Apply patches and compile
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          git init -q upstream
+          cd upstream
+          if [[ "$TARGET" == android ]]; then
+            repo=NuvioMobile
+            base=$(jq -r .base ../release/recipe.json)
+            patches=(phone android-downloads android-folders android-folder-contents)
+            sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
+            tasks=(:androidApp:assembleFullDebug :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' -Pnuvio.android.distribution=full)
+          else
+            repo=NuvioTV
+            base=1.2.0-beta.4
+            patches=(tv-custom tv-live tv-downloads tv-storage tv-folder-contents)
+            tasks=(:app:assembleFullDebug)
+          fi
+          git fetch --depth=1 "https://github.com/NuvioMedia/$repo.git" "$base"
+          git checkout --detach FETCH_HEAD
+          for p in "${patches[@]}"; do git apply "../release/$p.patch"; done
+          bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
