@@ -14,12 +14,18 @@ export default {
       if (!["GET","PATCH"].includes(req.method)) return reply(405,{error:"unsupported method"});
       const token = req.headers.get("Authorization");
       if (!token || !/^Bearer [^\s]{1,8192}$/.test(token)) return reply(401,{error:"sign in"});
-      if (!env.NUVIO_PUBLISHABLE_KEY) return reply(503,{error:"auth unavailable"});
+      if (!env.NUVIO_PUBLISHABLE_KEY?.trim()) return reply(503,{error:"auth unavailable", stage:"key_missing"});
       const auth = await fetch("https://api.nuvio.tv/auth/v1/user", {
-        headers:{Authorization:token,apikey:env.NUVIO_PUBLISHABLE_KEY},redirect:"error"
-      });
-      if (!auth.ok) return reply([401,403].includes(auth.status)?401:503,{error:"auth unavailable"});
-      const {id} = await auth.json();
+        headers:{Authorization:token,apikey:env.NUVIO_PUBLISHABLE_KEY.trim()},redirect:"manual"
+      }).catch(() => null);
+      if (!auth) return reply(503,{error:"auth unavailable",stage:"auth_connection"});
+      if (!auth.ok) {
+        if ([401,403].includes(auth.status)) return reply(401,{error:"auth unavailable"});
+        return reply(503,{error:"auth unavailable",stage:"auth_response",status:auth.status});
+      }
+      const identity = await auth.json().catch(() => null);
+      if (!identity) return reply(503,{error:"auth unavailable",stage:"auth_format"});
+      const {id} = identity;
       if (typeof id !== "string" || !uuid.test(id)) return reply(401,{error:"invalid account"});
       const profile = path[1];
       if (req.method === "PATCH") {
