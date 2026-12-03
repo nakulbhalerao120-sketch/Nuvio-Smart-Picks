@@ -17,6 +17,11 @@ jobs:
           [[ "${GUIDE_SYNC_URL%/}" == "$origin" ]] || { echo "::error::GUIDE_SYNC_URL missing or different"; exit 1; }
           response=$(curl --max-time 30 -sS -o response.json -w '%{http_code}' "$origin/v1/guide/1")
           [[ "$response" == 401 ]] && jq -e '.error == "sign in"' response.json >/dev/null || { echo "::error::Unexpected guide response HTTP $response"; exit 1; }
+          cfg=$(curl -fsS --max-time 30 https://api.nuvio.tv/.well-known/nuvio)
+          key=$(jq -er '.publishable_key' <<<"$cfg")
+          upstream=$(curl --max-time 30 -sS -o upstream.json -w '%{http_code}' -H "apikey: $key" -H 'Authorization: Bearer intentionally-invalid' https://api.nuvio.tv/auth/v1/user)
+          echo "Official auth HTTP $upstream"
+          jq -c '{error_code,code}' upstream.json || true
           response=$(curl --max-time 30 -sS -H 'Authorization: Bearer intentionally-invalid' -o response.json -w '%{http_code}' "$origin/v1/guide/1")
           [[ "$response" == 401 ]] && jq -e '.error == "auth unavailable"' response.json >/dev/null || { echo "::error::Unexpected auth response HTTP $response"; exit 1; }
   compile:
