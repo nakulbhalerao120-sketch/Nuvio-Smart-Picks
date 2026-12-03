@@ -5,6 +5,20 @@ on:
 permissions:
   contents: read
 jobs:
+  guide-preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check repository address and deployed Worker
+        env:
+          GUIDE_SYNC_URL: ${{ vars.GUIDE_SYNC_URL }}
+        run: |
+          set -eu
+          origin="https://nuvio-guide-sync.nakulbhalerao120.workers.dev"
+          [[ "${GUIDE_SYNC_URL%/}" == "$origin" ]] || { echo "::error::GUIDE_SYNC_URL missing or different"; exit 1; }
+          response=$(curl --max-time 30 -sS -o response.json -w '%{http_code}' "$origin/v1/guide/1")
+          [[ "$response" == 401 ]] && jq -e '.error == "sign in"' response.json >/dev/null || { echo "::error::Unexpected guide response HTTP $response"; exit 1; }
+          response=$(curl --max-time 30 -sS -H 'Authorization: Bearer intentionally-invalid' -o response.json -w '%{http_code}' "$origin/v1/guide/1")
+          [[ "$response" == 401 ]] && jq -e '.error == "auth unavailable"' response.json >/dev/null || { echo "::error::Unexpected auth response HTTP $response"; exit 1; }
   compile:
     strategy:
       fail-fast: false
@@ -44,4 +58,5 @@ jobs:
           curl -fsSL --retry 3 https://api.nuvio.tv/.well-known/nuvio > "$RUNNER_TEMP/service.json"
           key=$(jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(length>0 and (test("[\\r\\n]")|not))' "$RUNNER_TEMP/service.json")
           printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
+          sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
           bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
