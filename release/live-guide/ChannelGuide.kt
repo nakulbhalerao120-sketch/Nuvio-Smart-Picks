@@ -1,0 +1,135 @@
+package com.nakul.nuvio.guide
+
+import android.app.Activity
+import android.os.Bundle
+import android.net.Uri
+import android.widget.*
+import android.text.Editable
+import android.text.TextWatcher
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.Executors
+
+private data class Programme(val title: String, val start: Long, val end: Long)
+private data class Channel(val key: String, val name: String, val shows: List<Programme>)
+
+class ChannelGuide : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val channels = linkedMapOf<String, Channel>()
+    private lateinit var query: EditText
+    private lateinit var adapter: ArrayAdapter<String>
+    private lateinit var status: TextView
+    private var failures = 0
+    private val refresh = object : Runnable {
+        override fun run() { render(); status.postDelayed(this, 60000) }
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; isFocusableInTouchMode = true }
+        status = TextView(this)
+        query = EditText(this).apply { hint = "Search channels"; setSingleLine() }
+        val list = ListView(this)
+        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList<String>())
+        list.adapter = adapter
+        layout.addView(status); layout.addView(query); layout.addView(list); setContentView(layout)
+        layout.requestFocus()
+        query.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) = render()
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+        status.text = "Loading channel guide…"
+        val sources = intent.getStringArrayListExtra("sources").orEmpty().distinct()
+        worker.execute {
+            sources.forEach { source ->
+                try { load(source) } catch (_: Exception) { runOnUiThread { failures++; render() } }
+            }
+            runOnUiThread { if (!isDestroyed) refresh.run() }
+        }
+    }
+
+    private fun load(source: String) {
+        val uri = Uri.parse(source)
+        require(uri.scheme in setOf("http", "https"))
+        val base = uri.buildUpon().clearQuery().fragment(null).build().toString().removeSuffix("/manifest.json").trimEnd('/')
+        fun endpoint(path: String) = base + "/" + path + (uri.encodedQuery?.let { "?" + it } ?: "")
+        val manifest = read(endpoint("manifest.json"))
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+        val catalogs = manifest.optJSONArray("catalogs") ?: return
+        for (catalog in objects(catalogs)) {
+            val type = catalog.optString("type")
+            if (type.lowercase() !in setOf("tv","channel","channels","live")) continue
+            val extras = objects(catalog.optJSONArray("extra")).map { it.optString("name") }.toMutableSet()
+            val supported = catalog.optJSONArray("extraSupported")
+            if (supported != null) for (i in 0 until supported.length()) extras.add(supported.optString(i))
+            val path = "catalog/" + Uri.encode(type) + "/" + Uri.encode(catalog.optString("id"))
+            var skip = 0
+            val seen = HashSet<String>()
+            for (page in 0 until 150) {
+                if (Thread.currentThread().isInterrupted) return
+                val params = mutableListOf<String>()
+                if ("date" in extras) params.add("date=" + date)
+                if (skip > 0) params.add("skip=" + skip)
+                val payload = read(endpoint(path + (if (params.isEmpty()) "" else "/" + params.joinToString("&")) + ".json"))
+                val entries = payload.optJSONArray("metasDetailed") ?: payload.optJSONArray("metas") ?: break
+                val batch = objects(entries).mapNotNull { meta ->
+                    val id = meta.optString("id")
+                    val name = meta.optString("name")
+                    if (name.isBlank() || id.isBlank() || !seen.add(id)) return@mapNotNull null
+                    val shows = objects(meta.optJSONArray("videos")).mapNotNull { video ->
+                        val start = timestamp(video.optString("startTime")) ?: return@mapNotNull null
+                        val end = timestamp(video.optString("endTime")) ?: return@mapNotNull null
+                        val title = video.optString("title").ifBlank { video.optString("name") }
+                        if (end > start && title.isNotBlank()) Programme(title,start,end) else null
+                    }.sortedBy { it.start }
+                    Channel(manifest.optString("id") + "|" + type + "|" + id, name, shows)
+                }
+                if (batch.isEmpty()) break
+                runOnUiThread { if (!isDestroyed) { batch.forEach { channels[it.key] = it }; render() } }
+                if ("skip" !in extras || entries.length() == 0) break
+                skip += entries.length()
+                Thread.sleep(5000)
+            }
+        }
+    }
+    private fun render() {
+        val now = System.currentTimeMillis()
+        val rows = channels.values.filter { it.name.contains(query.text, ignoreCase = true) }.sortedBy { it.name.lowercase() }.map {
+            val current = it.shows.lastOrNull { show -> now >= show.start && now < show.end }
+            val next = it.shows.firstOrNull { show -> show.start >= (current?.end ?: now) }
+            it.name + "\nNow · " + (current?.title ?: "No listing") + "\nNext · " + (next?.title ?: "No listing")
+        }
+        status.text = "Live TV guide · " + channels.size + " channels" + if (failures > 0) " · Some listings unavailable" else ""
+        adapter.setNotifyOnChange(false); adapter.clear(); adapter.addAll(rows); adapter.notifyDataSetChanged()
+    }
+    private fun read(url: String): JSONObject {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 10000; c.readTimeout = 15000
+            return c.inputStream.bufferedReader().use { reader ->
+                val chars = CharArray(8192)
+                val data = StringBuilder()
+                while (true) {
+                    val n = reader.read(chars)
+                    if (n < 0) break
+                    require(data.length + n <= 8 * 1024 * 1024)
+                    data.append(chars, 0, n)
+                }
+                JSONObject(data.toString())
+            }
+        } finally { c.disconnect() }
+    }
+    private fun objects(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
+    private fun timestamp(s: String): Long? {
+        s.toLongOrNull()?.let { return if (it < 100000000000L) it * 1000L else it }
+        return runCatching { java.time.Instant.parse(s).toEpochMilli() }.getOrNull()
+    }
+    override fun onDestroy() { status.removeCallbacks(refresh); worker.shutdownNow(); super.onDestroy() }
+}

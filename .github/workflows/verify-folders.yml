@@ -39,6 +39,7 @@ jobs:
           git fetch --depth=1 "https://github.com/NuvioMedia/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
           for p in "${patches[@]}"; do git apply "../release/$p.patch"; done
+          python3 ../release/live-guide/install.py "$TARGET"
           curl -fsSL --retry 3 https://api.nuvio.tv/.well-known/nuvio > "$RUNNER_TEMP/service.json"
           key=$(jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(length>0 and (test("[\\r\\n]")|not))' "$RUNNER_TEMP/service.json")
           printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
