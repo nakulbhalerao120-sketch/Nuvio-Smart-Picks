@@ -17,7 +17,7 @@ import java.util.TimeZone
 import java.util.concurrent.Executors
 
 private data class Programme(val title: String, val start: Long, val end: Long)
-private data class Channel(val key: String, val name: String, val shows: List<Programme>)
+private data class Channel(val key: String, val name: String, val shows: List<Programme>, val streams: String, val language: String)
 
 class ChannelGuide : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -26,6 +26,12 @@ class ChannelGuide : Activity() {
     private lateinit var adapter: ArrayAdapter<String>
     private lateinit var status: TextView
     private var failures = 0
+    private var visible = emptyList<List<Channel>>()
+    private var playback = false
+    private var session = 0
+    private lateinit var guideLayout: LinearLayout
+    private var video: VideoView? = null
+    private val playbackWorker = Executors.newSingleThreadExecutor()
     private val refresh = object : Runnable {
         override fun run() { render(); status.postDelayed(this, 60000) }
     }
@@ -38,6 +44,8 @@ class ChannelGuide : Activity() {
         val list = ListView(this)
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList<String>())
         list.adapter = adapter
+        guideLayout = layout
+        list.setOnItemClickListener { _, _, position, _ -> visible.getOrNull(position)?.let(::tune) }
         layout.addView(status); layout.addView(query); layout.addView(list); setContentView(layout)
         layout.requestFocus()
         query.addTextChangedListener(object : TextWatcher {
@@ -89,7 +97,9 @@ class ChannelGuide : Activity() {
                         val title = video.optString("title").ifBlank { video.optString("name") }
                         if (end > start && title.isNotBlank()) Programme(title,start,end) else null
                     }.sortedBy { it.start }
-                    Channel(manifest.optString("id") + "|" + type + "|" + id, name, shows)
+                    Channel(manifest.optString("id") + "|" + type + "|" + id, name, shows,
+                        endpoint("stream/" + Uri.encode(type) + "/" + Uri.encode(id) + ".json"),
+                        meta.optString("language").trim().lowercase(Locale.ROOT))
                 }
                 if (batch.isEmpty()) break
                 runOnUiThread { if (!isDestroyed) { batch.forEach { channels[it.key] = it }; render() } }
@@ -101,7 +111,13 @@ class ChannelGuide : Activity() {
     }
     private fun render() {
         val now = System.currentTimeMillis()
-        val rows = channels.values.filter { it.name.contains(query.text, ignoreCase = true) }.sortedBy { it.name.lowercase() }.map {
+        visible = channels.values.filter { it.name.contains(query.text, ignoreCase = true) }
+            .groupBy { channel ->
+                if (channel.language.isBlank()) channel.key
+                else channel.name.lowercase(Locale.ROOT).trim() + "|" + channel.language
+            }.values.sortedBy { it.first().name.lowercase(Locale.ROOT) }
+        val rows = visible.map { group ->
+            val it = group.firstOrNull { channel -> channel.shows.isNotEmpty() } ?: group.first()
             val current = it.shows.lastOrNull { show -> now >= show.start && now < show.end }
             val next = it.shows.firstOrNull { show -> show.start >= (current?.end ?: now) }
             it.name + "\nNow · " + (current?.title ?: "No listing") + "\nNext · " + (next?.title ?: "No listing")
@@ -109,6 +125,99 @@ class ChannelGuide : Activity() {
         status.text = "Live TV guide · " + channels.size + " channels" + if (failures > 0) " · Some listings unavailable" else ""
         adapter.setNotifyOnChange(false); adapter.clear(); adapter.addAll(rows); adapter.notifyDataSetChanged()
     }
+    private data class Feed(val uri: Uri, val headers: Map<String, String>)
+
+    private fun tune(group: List<Channel>) {
+        val request = ++session
+        status.text = "Opening " + group.first().name
+        playbackWorker.execute {
+            val feeds = group.flatMap { channel ->
+                try {
+                    objects(read(channel.streams).optJSONArray("streams")).mapNotNull { stream ->
+                        val uri = Uri.parse(stream.optString("url"))
+                        if (uri.scheme !in setOf("http","https")) return@mapNotNull null
+                        val requestHeaders = stream.optJSONObject("behaviorHints")?.optJSONObject("proxyHeaders")?.optJSONObject("request")
+                        val headers = requestHeaders?.keys()?.asSequence()?.associateWith { requestHeaders.getString(it) }.orEmpty()
+                        Feed(uri, headers)
+                    }
+                } catch (_: Exception) { emptyList() }
+            }.distinct()
+            runOnUiThread {
+                if (request != session || isFinishing || isDestroyed) return@runOnUiThread
+                if (feeds.isEmpty()) { status.text = "No playable source for " + group.first().name; return@runOnUiThread }
+                playback = true
+                play(feeds, 0, request)
+            }
+        }
+    }
+
+    private fun play(feeds: List<Feed>, index: Int, request: Int) {
+        if (session != request) return
+        video?.stopPlayback()
+        if (index >= feeds.size) {
+            closePlayer()
+            Toast.makeText(this, "All available sources failed", Toast.LENGTH_LONG).show()
+            return
+        }
+        val view = VideoView(this)
+        video = view
+        setContentView(view)
+        val started = android.os.SystemClock.elapsedRealtime()
+        var lastProgress = started
+        var previous = -1
+        var advanced = false
+        fun next() {
+            if (!advanced && session == request && video === view) {
+                advanced = true
+                view.post { if (video === view && session == request) play(feeds, index + 1, request) }
+            }
+        }
+        var prepared = false
+        var buffering = true
+        view.setOnPreparedListener {
+            prepared = true
+            buffering = false
+            lastProgress = android.os.SystemClock.elapsedRealtime()
+            view.start()
+        }
+        view.setOnInfoListener { _, info, _ ->
+            when (info) {
+                android.media.MediaPlayer.MEDIA_INFO_BUFFERING_START -> { buffering = true; lastProgress = android.os.SystemClock.elapsedRealtime() }
+                android.media.MediaPlayer.MEDIA_INFO_BUFFERING_END -> { buffering = false; lastProgress = android.os.SystemClock.elapsedRealtime() }
+            }
+            false
+        }
+        view.setOnErrorListener { _, _, _ -> next(); true }
+        view.setOnCompletionListener { next() }
+        try { view.setVideoURI(feeds[index].uri, feeds[index].headers); view.start() }
+        catch (_: RuntimeException) { next() }
+        view.postDelayed(object : Runnable {
+            override fun run() {
+                if (request != session || video !== view || advanced) return
+                val now = android.os.SystemClock.elapsedRealtime()
+                val position = view.currentPosition
+                if (position != previous) { previous = position; lastProgress = now }
+                if ((!prepared || buffering || position > 0) && now - lastProgress >= 20000) next()
+                else view.postDelayed(this, 1000)
+            }
+        }, 1000)
+    }
+
+    private fun closePlayer() {
+        session++
+        val old = video
+        video = null
+        old?.stopPlayback()
+        playback = false
+        setContentView(guideLayout)
+        render()
+    }
+
+    override fun onBackPressed() {
+        if (playback) closePlayer() else { session++; super.onBackPressed() }
+    }
+    override fun onStop() { if (playback) closePlayer() else session++; super.onStop() }
+
     private fun read(url: String): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
@@ -131,5 +240,5 @@ class ChannelGuide : Activity() {
         s.toLongOrNull()?.let { return if (it < 100000000000L) it * 1000L else it }
         return runCatching { java.time.Instant.parse(s).toEpochMilli() }.getOrNull()
     }
-    override fun onDestroy() { status.removeCallbacks(refresh); worker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { status.removeCallbacks(refresh); worker.shutdownNow(); playbackWorker.shutdownNow(); super.onDestroy() }
 }
