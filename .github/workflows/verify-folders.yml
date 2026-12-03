@@ -17,7 +17,6 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
-      - uses: android-actions/setup-android@v3
       - name: Apply patches and compile
         env:
           TARGET: ${{ matrix.target }}
@@ -29,7 +28,7 @@ jobs:
             repo=NuvioMobile
             base=$(jq -r .base ../release/recipe.json)
             patches=(phone android-downloads android-folders android-folder-contents)
-            sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
             tasks=(:androidApp:assembleFullDebug :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' -Pnuvio.android.distribution=full)
           else
             repo=NuvioTV
