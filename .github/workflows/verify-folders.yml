@@ -23,6 +23,7 @@ jobs:
           echo "Official auth HTTP $upstream"
           jq -c '{error_code,code}' upstream.json || true
           response=$(curl --max-time 30 -sS -H 'Authorization: Bearer intentionally-invalid' -o response.json -w '%{http_code}' "$origin/v1/guide/1")
+          jq -c '{stage,status}' response.json || true
           [[ "$response" == 401 ]] && jq -e '.error == "auth unavailable"' response.json >/dev/null || { echo "::error::Unexpected auth response HTTP $response"; exit 1; }
   compile:
     strategy:
