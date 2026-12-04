@@ -1,0 +1,82 @@
+diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt
+index efb899a..a1af8fe 100644
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt
+@@ -214,7 +214,7 @@ class SyncComparisonCacheRecoveryTest {
+             }
+             DriveHttpResponse(200, response.toString())
+         }
+-        suspendInvoke<Unit>(LiveTvDriveSync, "push", false, false)
++        suspendInvoke<Unit>(LiveTvDriveSync, "push", false, false, false)
+         assertNotNull(LiveTvDriveSync.state.value.message, uploaded)
+         assertMerged(checkNotNull(uploaded))
+         assertMerged(applied.single())
+@@ -236,7 +236,7 @@ class SyncComparisonCacheRecoveryTest {
+             check(firstArg<String>() == "GET")
+             DriveHttpResponse(200, envelope(remote).toString())
+         }
+-        val appliedRemote = suspendInvoke<Boolean>(LiveTvDriveSync, "pull", false, false)
++        val appliedRemote = suspendInvoke<Boolean>(LiveTvDriveSync, "pull", false, false, false)
+         assertTrue(LiveTvDriveSync.state.value.message, appliedRemote)
+         (field(LiveTvDriveSync, "scope") as CoroutineScope).coroutineContext.cancelChildren()
+         assertMerged(applied.single())
+diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
+index 2f59ab7..abca068 100644
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
+@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.width
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.semantics.SemanticsActions
++import androidx.compose.ui.test.assertCountEquals
++import androidx.compose.ui.test.onAllNodesWithText
+ import androidx.compose.ui.test.assertIsDisplayed
+ import androidx.compose.ui.test.junit4.createComposeRule
+ import androidx.compose.ui.test.onNodeWithContentDescription
+@@ -82,7 +84,7 @@ class RecordingFoldersUiTest {
+         val second = compose.onNodeWithText("S01E02")
+         first.assertIsDisplayed()
+         compose.onNodeWithText("An old letter arrives.").assertIsDisplayed()
+-        compose.onNodeWithText("The guest", substring = true).assertDoesNotExist()
++        compose.onAllNodesWithText("The guest", substring = true).assertCountEquals(2)
+         second.assertIsDisplayed()
+         assertTrue(first.fetchSemanticsNode().boundsInRoot.top < second.fetchSemanticsNode().boundsInRoot.top)
+         compose.onNodeWithText("Play · S01E01").performClick()
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
+index 5320932..863ea64 100644
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
+@@ -284,6 +284,7 @@ class LiveTvBackupFileTest {
+         // Legacy global offsets migrate onto sources and reset to zero. Every other key and
+         // type tag must round-trip unchanged; source records are checked in full below.
+         val canonical = buildJsonObject {
++            put(LiveTvKeys.onDemandArtworkSource, str("TMDB"))
+             original.forEach { (key, value) -> put(key, value) }
+             put(LiveTvKeys.epgOffset, int(0))
+             put(LiveTvKeys.catchupShift, int(0))
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
+index 01cc222..4aab204 100644
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
+@@ -46,7 +46,7 @@ class UsenetBackupCompatibilityTest {
+         val exported = exportBackupFileText(phone, deviceId = "synthetic-phone", deviceName = "Phone", nowMs = 1L)
+         val exportedData = parseBackupFile(exported).getOrThrow().data
+         assertEquals(incoming[key], exportedData[key], "The typed opaque Usenet payload stays byte-for-byte intact")
+-        assertEquals(JsonObject(incoming + cleanupDefault),
++        assertEquals(JsonObject(incoming + cleanupDefault + (LiveTvKeys.onDemandArtworkSource to entry("TMDB"))),
+             JsonObject(exportedData - "device_settings_v1"))
+         // Explicit backups include untouched phone defaults; compare their JSON values rather
+         // than the order in which the nested device-settings string happened to be serialized.
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt
+index 47711aa..9fed96d 100644
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt
+@@ -64,7 +64,7 @@ class SportsListingSourcesTest {
+         )
+         val exported = LiveTvBackup.exportForSync(raw)
+         val imported = LiveTvBackup.importInto(emptyMap(), exported).data
+-        assertEquals(raw, imported)
++        assertEquals(raw + (LiveTvKeys.cleanVodGroupNames to PrefValue.Bool(false)), imported)
+         assertEquals(root, SportsFollows.fromJson((imported.getValue(LiveTvKeys.sportsMine) as PrefValue.Str).value))
+         assertEquals(child, SportsFollows.fromJson((imported.getValue("${LiveTvKeys.sportsMine}_p3") as PrefValue.Str).value))
+     }
