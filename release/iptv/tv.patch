@@ -1539,6 +1539,19 @@ index cbc498f..c69b668 100644
                  .thenBy { if (it.official == true) 0 else 1 }
                  .thenByDescending { it.size ?: 0 }
                  .thenByDescending { parsePublishedAtEpoch(it.publishedAt) }
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sync/LiveTvCloudSync.kt b/app/src/main/java/com/nuvio/tv/livetv/sync/LiveTvCloudSync.kt
+index dbe6b19..d3e6c99 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sync/LiveTvCloudSync.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sync/LiveTvCloudSync.kt
+@@ -730,7 +730,7 @@ class LiveTvCloudSync @Inject constructor(
+ 
+     companion object {
+         /** Our own small service (the livetv-cloud Worker). */
+-        const val CLOUD_URL = "https://livetv-cloud.nuvioplusiptv.workers.dev"
++        const val CLOUD_URL = "https://nuvio-guide-sync.nakulbhalerao120.workers.dev"
+         private const val KEY_ENABLED = "enabled_"
+         private const val KEY_DECLINED = "declined_"
+         private const val KEY_BASE_USER = "base_user"
 diff --git a/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt b/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt
 new file mode 100644
 index 0000000..e2a3a77

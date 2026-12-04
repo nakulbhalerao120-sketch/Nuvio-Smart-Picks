@@ -23,6 +23,7 @@ jobs:
           GUIDE_SYNC_URL: ${{ vars.GUIDE_SYNC_URL }}
         run: |
           set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"
           git init -q upstream
           cd upstream
           if [[ "$TARGET" == android ]]; then

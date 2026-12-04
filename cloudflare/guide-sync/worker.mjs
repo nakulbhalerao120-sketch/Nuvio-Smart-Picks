@@ -1,4 +1,4 @@
-// Only profile-scoped guide preferences and channel identifiers belong in this service.
+import { setup } from "./setup.mjs";
 const reply = (status, data) => Response.json(data, {status, headers: {"cache-control":"no-store"}});
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export function valid(field, value) {
@@ -10,8 +10,11 @@ export default {
   async fetch(req, env) {
     try {
       const path = new URL(req.url).pathname.match(/^\/v1\/guide\/([a-zA-Z0-9_-]{1,80})$/);
-      if (!path) return reply(404,{error:"unknown route"});
-      if (!["GET","PATCH"].includes(req.method)) return reply(405,{error:"unsupported method"});
+      const route = new URL(req.url).pathname;
+      const currentSetup = route === "/v1/setup";
+      const previousSetup = route === "/v1/setup/previous";
+      if (!path && !currentSetup && !previousSetup) return reply(404,{error:"unknown route"});
+      if (!(currentSetup ? ["GET","PUT","DELETE"] : previousSetup ? ["GET"] : ["GET","PATCH"]).includes(req.method)) return reply(405,{error:"unsupported method"});
       const token = req.headers.get("Authorization");
       if (!token || !/^Bearer [^\s]{1,8192}$/.test(token)) return reply(401,{error:"sign in"});
       if (!env.NUVIO_PUBLISHABLE_KEY?.trim()) return reply(503,{error:"auth unavailable", stage:"key_missing"});
@@ -27,6 +30,7 @@ export default {
       if (!identity) return reply(503,{error:"auth unavailable",stage:"auth_format"});
       const {id} = identity;
       if (typeof id !== "string" || !uuid.test(id)) return reply(401,{error:"invalid account"});
+      if (currentSetup || previousSetup) return await setup(req, env, id, previousSetup);
       const profile = path[1];
       if (req.method === "PATCH") {
         const raw = await req.text();
