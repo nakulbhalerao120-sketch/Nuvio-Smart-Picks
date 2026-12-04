@@ -1,0 +1,41 @@
+name: Deploy playlist sync
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['cloudflare/guide-sync/**', '.github/workflows/deploy-playlist-sync.yml']
+permissions:
+  contents: read
+concurrency: deploy-nuvio-guide-sync
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/guide-sync
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: node --test setup.test.mjs
+      - name: Apply database migration and deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 2037dbe98ad9237aa0c6a643f1bdd5e4
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare deployment token}"
+          cf() { npx --yes wrangler@4.45.0 "$@"; }
+          names=$(cf secret list)
+          jq -e 'any(.[]; .name == "NUVIO_PUBLISHABLE_KEY")' <<<"$names" >/dev/null
+          cf d1 migrations apply nuvio-guide-sync --remote
+          if ! jq -e 'any(.[]; .name == "SETUP_KEY")' <<<"$names" >/dev/null; then
+            rows=$(cf d1 execute nuvio-guide-sync --remote --json --command "SELECT COUNT(*) AS n FROM playlist_setups")
+            jq -e '.[0].results[0].n == 0' <<<"$rows" >/dev/null
+            openssl rand -base64 32 | cf secret put SETUP_KEY
+          fi
+          cf deploy
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 https://nuvio-guide-sync.nakulbhalerao120.workers.dev/v1/setup)
+          [[ "$code" == 401 ]]

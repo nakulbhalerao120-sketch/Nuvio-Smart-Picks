@@ -1,0 +1,152 @@
+name: Compile native IPTV integrations
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/full-iptv, main]
+    paths: [release/iptv/**, .github/workflows/native-iptv.yml]
+permissions:
+  contents: read
+jobs:
+  database-access:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify access to the existing D1 database
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -eu
+          if [[ -z "$CF_TOKEN" ]]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is unavailable to this workflow"
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts/2037dbe98ad9237aa0c6a643f1bdd5e4/d1/database/7a17f8b4-cf0e-42e3-b503-56faee4586cd \
+            | jq -e '.success and (.result.uuid == "7a17f8b4-cf0e-42e3-b503-56faee4586cd")'
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [android, tv]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply patches and compile
+        env:
+          TARGET: ${{ matrix.target }}
+          GUIDE_SYNC_URL: ${{ vars.GUIDE_SYNC_URL }}
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"
+          git init -q upstream
+          cd upstream
+          if [[ "$TARGET" == android ]]; then
+            repo=NuvioPlusIPTV-Mobile
+            base=468eb76494b32a69fd46362e370abf84224489cf
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
+            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=176 -Pnuvio.app.versionName=1.1.0-beta.19 :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
+          else
+            repo=NuvioPlusIPTV
+            base=29b32cc16d801f38aa75a8cb9743775a3208df1e
+            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1096 -PlivetvVersionName=1.2.0-beta.4.tv.1096)
+          fi
+          git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
+          git checkout --detach FETCH_HEAD
+          git apply "../release/iptv/$TARGET.patch"
+          if [[ "$TARGET" == android ]]; then
+            git apply ../release/iptv/android-host-tests.patch
+            export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
+          fi
+          curl -fsSL --retry 3 https://api.nuvio.tv/.well-known/nuvio > "$RUNNER_TEMP/service.json"
+          key=$(jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(length>0 and (test("[\\r\\n]")|not))' "$RUNNER_TEMP/service.json")
+          printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
+          sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
+          bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
+
+          if [[ "$TARGET" == android ]]; then
+            apk_dir=androidApp/build/outputs/apk/full/debug
+            package=com.nakul.nuvio.smart.auto
+            code=176
+          else
+            apk_dir=app/build/outputs/apk/full/release
+            package=com.nakul.nuvio.smart.auto.tv
+            code=1096
+          fi
+          mapfile -t apks < <(find "$apk_dir" -name '*.apk')
+          [[ ${#apks[@]} -eq 1 ]]
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "${apks[0]}" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='$package' versionCode='$code'" "$RUNNER_TEMP/badging"
+          if [[ "$TARGET" == tv ]]; then grep -Fx "native-code: 'armeabi-v7a'" "$RUNNER_TEMP/badging"; fi
+          cp "${apks[0]}" "../$TARGET-candidate.apk"
+          python3 vpn-android/ci/package-openvpn2-sources.py --output "../$TARGET-openvpn2-source.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}-candidate
+          path: |
+            ${{ matrix.target }}-candidate.apk
+            ${{ matrix.target }}-openvpn2-source.tar.gz
+          retention-days: 5
+
+      - name: Preserve failing test reports
+        if: failure() && matrix.target == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-host-test-results
+          path: upstream/composeApp/build/test-results/**/TEST-*.xml
+          retention-days: 3
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [compile, database-access]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-candidate'
+          merge-multiple: true
+      - name: Sign and verify both upgrade packages
+        env:
+          STORE: ${{ secrets.NUVIO_STORE_B64 }}
+          STOREPASS: ${{ secrets.NUVIO_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/nuvio.p12"
+          trap 'rm -f "$key"' EXIT
+          printf %s "$STORE" | base64 -d > "$key"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          for target in android tv; do
+            apk=Nuvio-v2.apk
+            [[ "$target" != tv ]] || apk=Nuvio-v2-TV-armeabi-v7a.apk
+            "$signer" sign --ks "$key" --ks-pass env:STOREPASS --out "$apk" "$target-candidate.apk"
+            "$signer" verify --print-certs "$apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: ed8bbd033a867b7f43b5f19c11fb7658272819ef0195962d320466db6bb70745'
+          done
+      - name: Publish upgrade packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' https://nuvio-guide-sync.nakulbhalerao120.workers.dev/v1/setup)
+          [[ "$status" == 401 ]]
+          for target in android tv; do
+            if [[ "$target" == android ]]; then
+              tag=auto-1.1.0-beta.19
+              apk=Nuvio-v2.apk
+              title="Nuvio v2 Android · build 176"
+            else
+              tag=tv-v1.2.0-beta.4.tv.1096
+              apk=Nuvio-v2-TV-armeabi-v7a.apk
+              title="Nuvio v2 Fire Stick · build 1096"
+            fi
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" --arg apk "$apk" '.targetCommitish == $sha and any(.assets[]; .name == $apk)'
+            else
+              gh release create "$tag" "$apk" "$target-openvpn2-source.tar.gz" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$title" --notes "Native Live TV guide, Sports, M3U, Xtream and Stalker playlists, and encrypted setup sync."
+            fi
+          done
