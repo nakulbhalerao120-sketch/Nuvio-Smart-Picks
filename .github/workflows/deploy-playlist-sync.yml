@@ -29,13 +29,17 @@ jobs:
           : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare deployment token}"
           cf() { npx --yes wrangler@4.45.0 "$@"; }
           names=$(cf secret list)
-          jq -e 'any(.[]; .name == "NUVIO_PUBLISHABLE_KEY")' <<<"$names" >/dev/null
+          deploy_args=(--keep-vars)
+          if ! jq -e 'any(.[]; .name == "NUVIO_PUBLISHABLE_KEY")' <<<"$names" >/dev/null; then
+            public_key=$(curl -fsS --retry 3 https://api.nuvio.tv/.well-known/nuvio | jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(type=="string" and length>0)')
+            deploy_args+=(--var "NUVIO_PUBLISHABLE_KEY:$public_key")
+          fi
           cf d1 migrations apply nuvio-guide-sync --remote
           if ! jq -e 'any(.[]; .name == "SETUP_KEY")' <<<"$names" >/dev/null; then
             rows=$(cf d1 execute nuvio-guide-sync --remote --json --command "SELECT COUNT(*) AS n FROM playlist_setups")
             jq -e '.[0].results[0].n == 0' <<<"$rows" >/dev/null
             openssl rand -base64 32 | cf secret put SETUP_KEY
           fi
-          cf deploy
+          cf deploy "${deploy_args[@]}"
           code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 https://nuvio-guide-sync.nakulbhalerao120.workers.dev/v1/setup)
           [[ "$code" == 401 ]]
