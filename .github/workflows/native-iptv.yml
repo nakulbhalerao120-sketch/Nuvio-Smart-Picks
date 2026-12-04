@@ -1,0 +1,45 @@
+name: Compile native IPTV integrations
+on:
+  push:
+    branches: [feature/full-iptv]
+permissions:
+  contents: read
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [android, tv]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply patches and compile
+        env:
+          TARGET: ${{ matrix.target }}
+          GUIDE_SYNC_URL: ${{ vars.GUIDE_SYNC_URL }}
+        run: |
+          set -euo pipefail
+          git init -q upstream
+          cd upstream
+          if [[ "$TARGET" == android ]]; then
+            repo=NuvioPlusIPTV-Mobile
+            base=468eb76494b32a69fd46362e370abf84224489cf
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
+            tasks=(:composeApp:compileAndroidMain :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
+          else
+            repo=NuvioPlusIPTV
+            base=29b32cc16d801f38aa75a8cb9743775a3208df1e
+            tasks=(:app:compileFullReleaseKotlin)
+          fi
+          git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
+          git checkout --detach FETCH_HEAD
+          git apply "../release/iptv/$TARGET.patch"
+          curl -fsSL --retry 3 https://api.nuvio.tv/.well-known/nuvio > "$RUNNER_TEMP/service.json"
+          key=$(jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(length>0 and (test("[\\r\\n]")|not))' "$RUNNER_TEMP/service.json")
+          printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
+          sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
+          bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
