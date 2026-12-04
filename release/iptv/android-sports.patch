@@ -110,3 +110,21 @@ index d191c34..0455a53 100644
      }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
  
      // ---- games from the sports addons you have installed (see SportsAddonSource)
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt
+index 5e13930..40d09b4 100644
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt
+@@ -40,8 +40,11 @@ class SportsCatalogTest {
+         // Taken off in its own region; added from outside it.
+         assertFalse(SportsCatalog.shown(nfl, us.copy(hiddenLeagues = setOf("football/nfl"))))
+         assertTrue(SportsCatalog.shown(nfl, uk.copy(hiddenLeagues = setOf("+football/nfl"))))
+-        assertEquals(Sport.FOOTBALL, SportsCatalog.sportsOrder(uk).first())
+-        assertEquals(Sport.AMERICAN_FOOTBALL, SportsCatalog.sportsOrder(us).first())
++        assertEquals("guide/wwe", SportsCatalog.ordered(uk).first().id)
++        assertEquals(Sport.WRESTLING, SportsCatalog.sportsOrder(uk).first())
++        assertEquals(Sport.FOOTBALL, SportsCatalog.sportsOrder(uk)[1])
++        assertEquals("guide/wwe", SportsCatalog.ordered(us).first().id)
++        assertEquals(Sport.AMERICAN_FOOTBALL, SportsCatalog.sportsOrder(us)[1])
+     }
+ 
+     @Test
