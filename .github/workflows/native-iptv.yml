@@ -46,11 +46,11 @@ jobs:
             repo=NuvioPlusIPTV-Mobile
             base=468eb76494b32a69fd46362e370abf84224489cf
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
-            tasks=(:composeApp:compileAndroidMain :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
+            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=176 -Pnuvio.app.versionName=1.1.0-beta.19 :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
           else
             repo=NuvioPlusIPTV
             base=29b32cc16d801f38aa75a8cb9743775a3208df1e
-            tasks=(:app:compileFullReleaseKotlin)
+            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1096 -PlivetvVersionName=1.2.0-beta.4.tv.1096)
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
@@ -64,6 +64,27 @@ jobs:
           printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
           sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
           bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
+
+          if [[ "$TARGET" == android ]]; then
+            apk_dir=androidApp/build/outputs/apk/full/debug
+            package=com.nakul.nuvio.smart.auto
+            code=176
+          else
+            apk_dir=app/build/outputs/apk/full/release
+            package=com.nakul.nuvio.smart.auto.tv
+            code=1096
+          fi
+          mapfile -t apks < <(find "$apk_dir" -name '*.apk')
+          [[ ${#apks[@]} -eq 1 ]]
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "${apks[0]}" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='$package' versionCode='$code'" "$RUNNER_TEMP/badging"
+          if [[ "$TARGET" == tv ]]; then grep -Fx "native-code: 'armeabi-v7a'" "$RUNNER_TEMP/badging"; fi
+          cp "${apks[0]}" "../$TARGET-candidate.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}-candidate
+          path: ${{ matrix.target }}-candidate.apk
+          retention-days: 5
 
       - name: Preserve failing test reports
         if: failure() && matrix.target == 'android'
