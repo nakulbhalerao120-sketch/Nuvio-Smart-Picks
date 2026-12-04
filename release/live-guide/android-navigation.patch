@@ -1,0 +1,110 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+index bdd5478..93d98f3 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+@@ -55,19 +55,6 @@ internal actual fun DownloadLocationAction() {
+             }.onFailure { Toast.makeText(context, "Could not use that folder. Try another folder.", Toast.LENGTH_LONG).show() }
+         }
+     }
+-    TextButton(onClick = {
+-        val urls = com.nuvio.app.features.addons.AddonRepository.uiState.value.addons.filter {
+-            val name = it.manifest?.name.orEmpty()
+-            it.enabled && (name.contains("cncverse", true) || name.contains("pengu", true))
+-        }.map { it.manifestUrl }
+-        com.nakul.nuvio.guide.GuideSync.current = {
+-            com.nuvio.app.core.network.SupabaseProvider.client.auth.currentSessionOrNull()?.let { s ->
+-                s.user?.id?.let { com.nakul.nuvio.guide.GuideSync.Session(it,s.accessToken,ProfileRepository.activeProfileId) }
+-            }
+-        }
+-        context.startActivity(Intent(context, com.nakul.nuvio.guide.ChannelGuide::class.java)
+-            .putExtra("profile", ProfileRepository.activeProfileId).putStringArrayListExtra("sources", ArrayList(urls)))
+-    }) { Text("Live TV guide") }
+     TextButton(onClick = {
+         val current = selectedDownloadFolder()
+         AlertDialog.Builder(context).setTitle("Download location")
+@@ -144,3 +131,22 @@ internal actual fun DownloadedHomeRow() {
+         }
+     }
+ }
++
++
++@Composable
++internal actual fun guideLauncher(): (() -> Unit)? {
++    val context = LocalContext.current
++    return {
++        val urls = com.nuvio.app.features.addons.AddonRepository.uiState.value.addons.filter {
++            val name = it.manifest?.name.orEmpty()
++            it.enabled && (name.contains("cncverse", true) || name.contains("pengu", true))
++        }.map { it.manifestUrl }
++        com.nakul.nuvio.guide.GuideSync.current = {
++            com.nuvio.app.core.network.SupabaseProvider.client.auth.currentSessionOrNull()?.let { s ->
++                s.user?.id?.let { com.nakul.nuvio.guide.GuideSync.Session(it,s.accessToken,ProfileRepository.activeProfileId) }
++            }
++        }
++        context.startActivity(Intent(context, com.nakul.nuvio.guide.ChannelGuide::class.java)
++            .putExtra("profile", ProfileRepository.activeProfileId).putStringArrayListExtra("sources", ArrayList(urls)))
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainTabsDestination.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainTabsDestination.kt
+index 1032903..2cffa74 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainTabsDestination.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainTabsDestination.kt
+@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.statusBars
+ import androidx.compose.foundation.layout.widthIn
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.PlayArrow
++import com.nuvio.app.features.downloads.guideLauncher
+ import androidx.compose.material.icons.filled.Home
+ import androidx.compose.material3.Scaffold
+ import androidx.compose.runtime.Composable
+@@ -79,7 +81,8 @@ internal fun MainTabsDestination(
+         val navBarHazeState = rememberHazeState()
+         val navBarStyleSetting by remember { ThemeSettingsRepository.navBarStyle }.collectAsStateWithLifecycle()
+         val navBarGlowEnabled by ThemeSettingsRepository.navBarGlowEnabled.collectAsStateWithLifecycle()
+-        val floatingNavigationItems = listOf(
++        val openGuide = guideLauncher()
++        val floatingNavigationItems = listOfNotNull(
+             FloatingNavigationItem(
+                 selected = selectedTab == AppScreenTab.Home,
+                 onClick = { onTabSelected(AppScreenTab.Home) },
+@@ -98,6 +101,9 @@ internal fun MainTabsDestination(
+                 drawable = Res.drawable.sidebar_library,
+                 label = stringResource(Res.string.compose_nav_library),
+             ),
++            openGuide?.let {
++                FloatingNavigationItem(selected = false, onClick = it, icon = Icons.Filled.PlayArrow, label = "Live TV")
++            },
+             FloatingNavigationItem(
+                 selected = selectedTab == AppScreenTab.Settings,
+                 onClick = { onTabSelected(AppScreenTab.Settings) },
+@@ -142,6 +148,9 @@ internal fun MainTabsDestination(
+                             icon = Res.drawable.sidebar_library,
+                             contentDescription = stringResource(Res.string.compose_nav_library),
+                         )
++                        if (openGuide != null) {
++                            NavItem(selected = false, onClick = openGuide, icon = Icons.Filled.PlayArrow, contentDescription = "Live TV")
++                        }
+                         NavItem(
+                             selected = selectedTab == AppScreenTab.Settings,
+                             onClick = { onTabSelected(AppScreenTab.Settings) },
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+index aee2cfe..c558795 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+@@ -7,3 +7,5 @@ internal expect fun selectedDownloadFolder(): DownloadFolder?
+ 
+ internal val LocalOpenSavedVideo = androidx.compose.runtime.staticCompositionLocalOf<(DownloadItem) -> Unit> { {} }
+ @Composable internal expect fun DownloadedHomeRow()
++
++@Composable internal expect fun guideLauncher(): (() -> Unit)?
+diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+index 809d6c4..188cdb1 100644
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+@@ -6,3 +6,5 @@ internal actual fun selectedDownloadFolder(): DownloadFolder? = null
+ @Composable internal actual fun DownloadLocationAction() {}
+ 
+ @Composable internal actual fun DownloadedHomeRow() {}
++
++@Composable internal actual fun guideLauncher(): (() -> Unit)? = null
