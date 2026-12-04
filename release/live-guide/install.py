@@ -3,7 +3,6 @@ from pathlib import Path
 from shutil import copyfile
 import sys
 import os
-import re
 
 root = Path.cwd()
 tv = sys.argv[1] == "tv"
@@ -19,8 +18,8 @@ target = module / ("java" if tv else "kotlin") / "com/nakul/nuvio/guide/ChannelG
 target.parent.mkdir(parents=True, exist_ok=True)
 copyfile(Path(__file__).with_name("ChannelGuide.kt"), target)
 endpoint = os.getenv("GUIDE_SYNC_URL", "").rstrip("/")
-if endpoint and not re.fullmatch(r"https://[a-z0-9-]+(?:\.[a-z0-9-]+)+", endpoint):
-    raise ValueError("GUIDE_SYNC_URL must be an HTTPS origin")
+if endpoint != "https://nuvio-guide-sync.nakulbhalerao120.workers.dev":
+    raise ValueError("GUIDE_SYNC_URL must match the deployed guide Worker")
 target.with_name("GuideSync.kt").write_text(Path(__file__).with_name("GuideSync.kt").read_text().replace("__GUIDE_ENDPOINT__", endpoint))
 manifest = module / "AndroidManifest.xml"
 src = manifest.read_text()

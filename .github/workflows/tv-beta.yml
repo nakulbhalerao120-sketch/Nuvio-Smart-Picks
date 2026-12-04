@@ -4,6 +4,7 @@ on:
     - cron: '37 */6 * * *'
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['.github/workflows/tv-beta.yml', 'release/tv-custom.patch', 'release/tv-sync.py']
 permissions:
   contents: read
@@ -29,6 +30,7 @@ jobs:
     if: needs.select.outputs.tag != ''
     runs-on: ubuntu-latest
     env:
+      GUIDE_SYNC_URL: ${{ vars.GUIDE_SYNC_URL }}
       TAG: ${{ needs.select.outputs.tag }}
       CODE: ${{ needs.select.outputs.code }}
       VERSION: ${{ needs.select.outputs.version }}
@@ -50,6 +52,8 @@ jobs:
           git apply ../release/tv-live.patch
           git apply ../release/tv-downloads.patch
           git apply ../release/tv-storage.patch
+          git apply ../release/tv-folder-contents.patch
+          python3 ../release/live-guide/install.py tv
           sed -Ei "s/^([[:space:]]*versionCode = )[0-9]+/\1$CODE/;s/^([[:space:]]*versionName = ).*/\1\"$VERSION\"/" app/build.gradle.kts
           curl -fsSL --retry 3 https://api.nuvio.tv/.well-known/nuvio > "$RUNNER_TEMP/service.json"
           key=$(jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(length>0 and (test("[\\r\\n]")|not))' "$RUNNER_TEMP/service.json")
@@ -101,4 +105,4 @@ jobs:
         run: |
           set -euo pipefail
           zip -q -0 "Nuvio_v2_TV_$CODE.zip" "$APK"
-          gh release create "tv-v$VERSION" "$APK" "Nuvio_v2_TV_$CODE.zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Nuvio v2 TV • $UPSTREAM_TAG • Fire Stick build $CODE" --notes "Based on official NuvioTV $UPSTREAM_TAG. Signed 32-bit ARM update for Nuvio v2 TV."
+          gh release create "tv-v$VERSION" "$APK" "Nuvio_v2_TV_$CODE.zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Nuvio v2 TV • $UPSTREAM_TAG • Fire Stick build $CODE" --notes "Based on official NuvioTV $UPSTREAM_TAG. Includes the Downloaded Home row, duplicate-channel backups, CNCVerse/PenguPlay Now and Next listings, and favorites and guide settings sync."
