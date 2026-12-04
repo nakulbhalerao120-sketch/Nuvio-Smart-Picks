@@ -5,6 +5,22 @@ on:
 permissions:
   contents: read
 jobs:
+  database-access:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify access to the existing D1 database
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -eu
+          if [[ -z "$CF_TOKEN" ]]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is unavailable to this workflow"
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts/2037dbe98ad9237aa0c6a643f1bdd5e4/d1/database/7a17f8b4-cf0e-42e3-b503-56faee4586cd \
+            | jq -e '.success and (.result.uuid == "7a17f8b4-cf0e-42e3-b503-56faee4586cd")'
   compile:
     strategy:
       fail-fast: false
@@ -44,3 +60,11 @@ jobs:
           printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
           sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
           bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
+
+      - name: Preserve failing test reports
+        if: failure() && matrix.target == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-host-test-results
+          path: upstream/composeApp/build/test-results/**/TEST-*.xml
+          retention-days: 3
