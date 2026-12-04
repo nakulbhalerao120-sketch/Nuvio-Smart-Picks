@@ -94,11 +94,13 @@ class ChannelGuide : Activity() {
         })
         status.text = "Loading channel guide…"
         val sources = intent.getStringArrayListExtra("sources").orEmpty().distinct()
+        sync()
+        status.postDelayed(refresh, 60000)
         worker.execute {
             sources.forEach { source ->
                 try { load(source) } catch (_: Exception) { runOnUiThread { failures++; render() } }
             }
-            runOnUiThread { if (!isDestroyed) refresh.run() }
+            runOnUiThread { if (!isDestroyed) render() }
         }
     }
 
