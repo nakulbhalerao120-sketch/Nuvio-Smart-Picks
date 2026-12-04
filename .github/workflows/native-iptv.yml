@@ -2,7 +2,7 @@ name: Compile native IPTV integrations
 on:
   workflow_dispatch:
   push:
-    branches: [feature/full-iptv, main]
+    branches: [feature/full-iptv, feature/sports-priority, main]
     paths: [release/iptv/**, .github/workflows/native-iptv.yml]
 permissions:
   contents: read
@@ -48,15 +48,16 @@ jobs:
             repo=NuvioPlusIPTV-Mobile
             base=468eb76494b32a69fd46362e370abf84224489cf
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
-            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=176 -Pnuvio.app.versionName=1.1.0-beta.19 :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
+            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=177 -Pnuvio.app.versionName=1.1.0-beta.20 :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
           else
             repo=NuvioPlusIPTV
             base=29b32cc16d801f38aa75a8cb9743775a3208df1e
-            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1096 -PlivetvVersionName=1.2.0-beta.4.tv.1096)
+            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1097 -PlivetvVersionName=1.2.0-beta.4.tv.1097)
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
           git apply "../release/iptv/$TARGET.patch"
+          git apply "../release/iptv/$TARGET-sports.patch"
           if [[ "$TARGET" == android ]]; then
             git apply ../release/iptv/android-host-tests.patch
             export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
@@ -70,11 +71,11 @@ jobs:
           if [[ "$TARGET" == android ]]; then
             apk_dir=androidApp/build/outputs/apk/full/debug
             package=com.nakul.nuvio.smart.auto
-            code=176
+            code=177
           else
             apk_dir=app/build/outputs/apk/full/release
             package=com.nakul.nuvio.smart.auto.tv
-            code=1096
+            code=1097
           fi
           mapfile -t apks < <(find "$apk_dir" -name '*.apk')
           [[ ${#apks[@]} -eq 1 ]]
@@ -136,13 +137,13 @@ jobs:
           [[ "$status" == 401 ]]
           for target in android tv; do
             if [[ "$target" == android ]]; then
-              tag=auto-1.1.0-beta.19
+              tag=auto-1.1.0-beta.20
               apk=Nuvio-v2.apk
-              title="Nuvio v2 Android · build 176"
+              title="Nuvio v2 Android · build 177"
             else
-              tag=tv-v1.2.0-beta.4.tv.1096
+              tag=tv-v1.2.0-beta.4.tv.1097
               apk=Nuvio-v2-TV-armeabi-v7a.apk
-              title="Nuvio v2 Fire Stick · build 1096"
+              title="Nuvio v2 Fire Stick · build 1097"
             fi
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" --arg apk "$apk" '.targetCommitish == $sha and any(.assets[]; .name == $apk)'

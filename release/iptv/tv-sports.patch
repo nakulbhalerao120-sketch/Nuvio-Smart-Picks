@@ -1,0 +1,112 @@
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
+index 5f81ff1..d7fea06 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
+@@ -104,7 +104,9 @@ object AddonChannels {
+     }
+ 
+     fun isChannelList(c: CatalogDescriptor): Boolean {
+-        if (c.apiType.lowercase(Locale.ROOT) !in TYPES) return false
++        val sportsChannelList = c.apiType.equals("sports", true) &&
++            (c.name.contains("channels", true) || c.name.contains("IPTV", true))
++        if (c.apiType.lowercase(Locale.ROOT) !in TYPES && !sportsChannelList) return false
+         if (c.extra.any { it.isRequired && !it.name.equals("genre", true) && !it.name.equals("skip", true) }) return false
+         val t = (c.id + " " + c.name).lowercase(Locale.ROOT)
+         return NOT_CHANNELS.none { t.contains(it) }
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
+index 604509b..70ad9b7 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
+@@ -151,6 +151,7 @@ class SportsAddonSource @Inject constructor(
+                 out += ChannelMatch(
+                     channel = channelFor(g, s, i, s.label),
+                     score = ADDON_SCORE,
++                    languagePriority = sportsLanguagePriority(s.info),
+                     how = "From ${a.displayName}",
+                     program = null,
+                     quality = SportsMatcher.nameQuality(s.info),
+@@ -158,7 +159,7 @@ class SportsAddonSource @Inject constructor(
+                 )
+             }
+         }
+-        out.take(MAX_STREAMS)
++        out.sortedBy { it.languagePriority }.take(MAX_STREAMS)
+     }
+ 
+     /** The game looked for by name in one list (both teams' names asked for at once). */
+@@ -329,7 +330,7 @@ class SportsAddonSource @Inject constructor(
+         if (isVodCatalog(c) || needsGenre(c)) return false
+         val t = (c.id + " " + c.name).lowercase(Locale.ROOT)
+         if (SKIP_WORDS.any { t.contains(it) }) return false
+-        return LIVE_WORDS.any { t.contains(it) }
++        return LIVE_WORDS.any { t.contains(it) } || c.name.contains("SmackDown", true) || c.name.contains("Raw (tv)", true)
+     }
+ 
+     private fun isVodCatalog(c: CatalogDescriptor): Boolean {
+@@ -418,7 +419,7 @@ class SportsAddonSource @Inject constructor(
+                     .map { it.trim() }.filter { it.isNotEmpty() }
+                     .joinToString(" · ").take(70)
+                 AddonStream(link, first.ifBlank { g.addon.displayName }, s.behaviorHints?.proxyHeaders?.request.orEmpty(), info)
+-            }.distinctBy { it.url }.take(MAX_STREAMS)
++            }.sortedBy { sportsLanguagePriority(it.info) }.distinctBy { it.url }.take(MAX_STREAMS)
+             else -> emptyList()
+         }
+     }
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+index a42df32..35554af 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+@@ -560,7 +560,9 @@ object SportsCatalog {
+             "CA" -> listOf(Sport.HOCKEY, Sport.AMERICAN_FOOTBALL, Sport.BASKETBALL, Sport.BASEBALL)
+             else -> listOf(Sport.AMERICAN_FOOTBALL, Sport.BASKETBALL, Sport.BASEBALL, Sport.HOCKEY, Sport.FOOTBALL)
+         }
+-        return all.sortedBy { l -> first.indexOf(l.sport).let { if (it < 0) 100 + l.sport.ordinal else it } }
++        return all.sortedWith(compareBy<League> { it.id != "guide/wwe" }.thenBy { league ->
++            first.indexOf(league.sport).let { if (it < 0) 100 + league.sport.ordinal else it }
++        })
+     }
+ 
+     /** The sports in the region's order. */
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsModels.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsModels.kt
+index 464fa6b..279a31b 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsModels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsModels.kt
+@@ -166,6 +166,15 @@ data class SportsEvent(
+ }
+ 
+ /** A channel that's showing (or probably showing) an event, and why we think so. */
++private val hindiLabel = Regex("""(?i)(?<![\p{L}\p{N}])(hindi|hin|hi|हिंदी|हिन्दी)(?![\p{L}\p{N}])""")
++private val englishLabel = Regex("""(?i)(?<![\p{L}\p{N}])(english|eng|en)(?![\p{L}\p{N}])""")
++
++internal fun sportsLanguagePriority(label: String): Int = when {
++    hindiLabel.containsMatchIn(label) -> 0
++    englishLabel.containsMatchIn(label) -> 1
++    else -> 2
++}
++
+ data class ChannelMatch(
+     val channel: LiveChannel,
+     val score: Int,
+@@ -174,7 +183,8 @@ data class ChannelMatch(
+     val quality: String?,
+     val catchup: Boolean,
+     /** Original guide title in the saved match list, which omits full programme details. */
+-    val cachedGuideTitle: String? = null
++    val cachedGuideTitle: String? = null,
++    val languagePriority: Int = sportsLanguagePriority(channel.name)
+ ) {
+     val sure: Boolean get() = score >= 80
+ }
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+index 38bae5c..46db8ef 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -619,6 +619,8 @@ class SportsRepository @Inject constructor(
+             for ((id, extra) in addon) if (extra.isNotEmpty()) out[id] = m[id].orEmpty() + extra
+             out
+         }
++    }.map { byEvent ->
++        byEvent.mapValues { (_, streams) -> streams.sortedBy { it.languagePriority } }
+     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+ 
+     private fun rankGameMatches(
