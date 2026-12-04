@@ -20,6 +20,31 @@ index efb899a..a1af8fe 100644
          assertTrue(LiveTvDriveSync.state.value.message, appliedRemote)
          (field(LiveTvDriveSync, "scope") as CoroutineScope).coroutineContext.cancelChildren()
          assertMerged(applied.single())
+diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt
+index aa74a37..5964485 100644
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt
+@@ -5,7 +5,7 @@ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.awaitCancellation
+-import kotlinx.coroutines.cancel
++import kotlinx.coroutines.cancelAndJoin
+ import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.runBlocking
+ import kotlinx.coroutines.withTimeout
+@@ -40,8 +40,9 @@ class OfflineRecordingStoreTest {
+     }
+ 
+     private fun testStore(block: suspend (CoroutineScope, File) -> Unit) = runBlocking {
+-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+-        try { withTimeout(10_000) { block(scope, temporary.newFolder()) } } finally { scope.cancel() }
++        val job = SupervisorJob()
++        val scope = CoroutineScope(job + Dispatchers.Default)
++        try { withTimeout(10_000) { block(scope, temporary.newFolder()) } } finally { job.cancelAndJoin() }
+     }
+ 
+     @Test fun verifiedDownloadSurvivesRestartAndRemovingItLeavesSourceUntouched() = testStore { scope, root ->
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
 index 2f59ab7..abca068 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
