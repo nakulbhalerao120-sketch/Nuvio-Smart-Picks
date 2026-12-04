@@ -45,7 +45,7 @@ if tv:
                 val profiles = host.profileManager
                 com.nakul.nuvio.guide.GuideSync.current = { auth.guideSession(profiles.activeProfileId.value) }
                 host.startActivity(android.content.Intent(host, com.nakul.nuvio.guide.ChannelGuide::class.java)
-                    .putExtra("profile", profiles.activeProfileId.value).putStringArrayListExtra("sources", ArrayList(urls)))
+                    .putExtra("tvGuide", true).putExtra("profile", profiles.activeProfileId.value).putStringArrayListExtra("sources", ArrayList(urls)))
             }
         })
 ''')
@@ -66,3 +66,6 @@ else:
             .putExtra("profile", ProfileRepository.activeProfileId).putStringArrayListExtra("sources", ArrayList(urls)))
     }) { Text("Live TV guide") }
 ''')
+
+    import subprocess
+    subprocess.run(["git", "apply", str(Path(__file__).resolve().with_name("android-navigation.patch"))], check=True)
