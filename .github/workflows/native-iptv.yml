@@ -1,7 +1,9 @@
 name: Compile native IPTV integrations
 on:
+  workflow_dispatch:
   push:
-    branches: [feature/full-iptv]
+    branches: [feature/full-iptv, main]
+    paths: [release/iptv/**, .github/workflows/native-iptv.yml]
 permissions:
   contents: read
 jobs:
@@ -80,10 +82,13 @@ jobs:
           grep -F "package: name='$package' versionCode='$code'" "$RUNNER_TEMP/badging"
           if [[ "$TARGET" == tv ]]; then grep -Fx "native-code: 'armeabi-v7a'" "$RUNNER_TEMP/badging"; fi
           cp "${apks[0]}" "../$TARGET-candidate.apk"
+          python3 vpn-android/ci/package-openvpn2-sources.py --output "../$TARGET-openvpn2-source.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}-candidate
-          path: ${{ matrix.target }}-candidate.apk
+          path: |
+            ${{ matrix.target }}-candidate.apk
+            ${{ matrix.target }}-openvpn2-source.tar.gz
           retention-days: 5
 
       - name: Preserve failing test reports
@@ -93,3 +98,55 @@ jobs:
           name: android-host-test-results
           path: upstream/composeApp/build/test-results/**/TEST-*.xml
           retention-days: 3
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [compile, database-access]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-candidate'
+          merge-multiple: true
+      - name: Sign and verify both upgrade packages
+        env:
+          STORE: ${{ secrets.NUVIO_STORE_B64 }}
+          STOREPASS: ${{ secrets.NUVIO_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/nuvio.p12"
+          trap 'rm -f "$key"' EXIT
+          printf %s "$STORE" | base64 -d > "$key"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          for target in android tv; do
+            apk=Nuvio-v2.apk
+            [[ "$target" != tv ]] || apk=Nuvio-v2-TV-armeabi-v7a.apk
+            "$signer" sign --ks "$key" --ks-pass env:STOREPASS --out "$apk" "$target-candidate.apk"
+            "$signer" verify --print-certs "$apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: ed8bbd033a867b7f43b5f19c11fb7658272819ef0195962d320466db6bb70745'
+          done
+      - name: Publish upgrade packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' https://nuvio-guide-sync.nakulbhalerao120.workers.dev/v1/setup)
+          [[ "$status" == 401 ]]
+          for target in android tv; do
+            if [[ "$target" == android ]]; then
+              tag=auto-1.1.0-beta.19
+              apk=Nuvio-v2.apk
+              title="Nuvio v2 Android · build 176"
+            else
+              tag=tv-v1.2.0-beta.4.tv.1096
+              apk=Nuvio-v2-TV-armeabi-v7a.apk
+              title="Nuvio v2 Fire Stick · build 1096"
+            fi
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" --arg apk "$apk" '.targetCommitish == $sha and any(.assets[]; .name == $apk)'
+            else
+              gh release create "$tag" "$apk" "$target-openvpn2-source.tar.gz" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$title" --notes "Native Live TV guide, Sports, M3U, Xtream and Stalker playlists, and encrypted setup sync."
+            fi
+          done
