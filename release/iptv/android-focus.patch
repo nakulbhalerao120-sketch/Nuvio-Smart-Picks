@@ -1,0 +1,146 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+index 465ef22..ab2cb90 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+@@ -517,6 +517,24 @@ object SportsCatalog {
+     private val indiaFixture = Regex("""\b(?:india|ind)\s+v(?:s|ersus)?\.?\s|\bv(?:s|ersus)?\.?\s+(?:india|ind)\b""", RegexOption.IGNORE_CASE)
+     private val iplName = Regex("""\b(?:ipl|indian premier league)\b""", RegexOption.IGNORE_CASE)
+ 
++    val hubSports = listOf(Sport.WRESTLING, Sport.CRICKET, Sport.FOOTBALL)
++    private val majorFootball = setOf(
++        "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bra.1", "arg.1", "usa.1", "ind.1",
++        "eng.w.1", "usa.nwsl", "esp.w.1", "fra.w.1", "uefa.champions", "uefa.wchampions", "uefa.europa",
++        "uefa.europa.conf", "uefa.super_cup", "conmebol.libertadores", "afc.champions", "caf.champions",
++        "concacaf.champions", "fifa.world", "fifa.wwc", "fifa.cwc", "uefa.euro", "uefa.weuro",
++        "conmebol.america", "afc.asian.cup", "caf.nations", "concacaf.gold", "eng.fa", "esp.copa_del_rey",
++        "ita.coppa_italia", "ger.dfb_pokal", "fra.coupe_de_france"
++    )
++    fun hubLeague(l: League): Boolean = when (l.sport) {
++        Sport.WRESTLING -> l.id == "guide/wwe" || l.id == "guide/aew"
++        Sport.CRICKET -> l.id in setOf("cricket/panel", "guide/cricket", "cricket/8048")
++        Sport.FOOTBALL -> l.id.startsWith("soccer/") && l.id.substringAfter('/') in majorFootball
++        else -> false
++    }
++    fun hubEvent(ev: SportsEvent): Boolean =
++        league(ev.leagueId)?.let(::hubLeague) == true && allowedCricket(ev)
++
+     fun allowedCricket(ev: SportsEvent): Boolean {
+         if (league(ev.leagueId)?.sport != Sport.CRICKET) return true
+         val sides = ev.sides.flatMap { listOf(it.team.fullName, it.team.name, it.team.abbr) }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+index 6b11549..2363e85 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+@@ -247,7 +247,7 @@ internal object SportsRepository {
+      * channels from the TV listings, and scores as late as Score Delay says.
+      */
+     val events: StateFlow<List<SportsEvent>> = combine(withChannels, scoreDelayMs, delayTick) { ev, delayMs, _ ->
+-        scoreDelay.apply(ev.filter(SportsCatalog::allowedCricket), delayMs, LiveTvClock.nowMs())
++        scoreDelay.apply(ev.filter(SportsCatalog::hubEvent), delayMs, LiveTvClock.nowMs())
+     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+ 
+     /**
+@@ -276,7 +276,7 @@ internal object SportsRepository {
+             val seen = HashSet<String>(ev.size * 2)
+             ev.forEach { seen += dedupeKey(it) }
+             val extra = (a.values.flatMap { it.events } + s.values.flatMap { it.events } + t.values.flatMap { it.events } + lu.values.flatMap { it.events })
+-                .filter { SportsCatalog.allowedCricket(it) && seen.add(dedupeKey(it)) }
++                .filter { SportsCatalog.hubEvent(it) && seen.add(dedupeKey(it)) }
+             ev + extra
+         },
+         TeamColors.version
+@@ -297,7 +297,7 @@ internal object SportsRepository {
+             val scheduled = selected.filterValues { it == SportsListingSource.SCHEDULE }.keys.flatMap { id ->
+                 if (tsdb[id]?.events?.isNotEmpty() == true) emptyList() else fixtures[id]?.events.orEmpty()
+             }
+-            scheduled + guide.values.flatten().filter { selected[it.leagueId] == SportsListingSource.GUIDE }
++            (scheduled + guide.values.flatten().filter { selected[it.leagueId] == SportsListingSource.GUIDE }).filter(SportsCatalog::hubEvent)
+         }
+     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+ 
+@@ -729,11 +729,11 @@ internal object SportsRepository {
+      */
+     fun activeLeagues(s: SportsSettings = settings.value, f: SportsFollows = follows.value): List<League> {
+         val mine = followedLeagueIds(f)
+-        return SportsCatalog.ordered(s).filter { SportsCatalog.shown(it, s) || it.id in mine }
++        return SportsCatalog.ordered(s).filter { SportsCatalog.hubLeague(it) && (it.id !in s.hiddenLeagues || it.id in mine) }
+     }
+ 
+     /** Every built-in league ESPN has data for, region and follows aside: the fetch scope. */
+-    fun allEspnLeagues(): List<League> = SportsCatalog.leagues.filter { it.espnPath != null }
++    fun allEspnLeagues(): List<League> = SportsCatalog.leagues.filter { it.espnPath != null && SportsCatalog.hubLeague(it) }
+ 
+     /** Leagues you follow something in: your teams' leagues and the competitions they play in, whole leagues, top-bar leagues. */
+     fun followedLeagueIds(f: SportsFollows = follows.value): Set<String> {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt
+index fbdddab..cf27c6c 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt
+@@ -125,7 +125,7 @@ internal fun SportsSearchTab(known: List<SportsEvent>, follows: SportsFollows, a
+     var pickingLeague by remember { mutableStateOf<League?>(null) }
+     val q = query.trim()
+     val leagues = remember(q) {
+-        if (q.length < 2) emptyList() else SportsCatalog.all.filter { l ->
++        if (q.length < 2) emptyList() else SportsCatalog.all.filter(SportsCatalog::hubLeague).filter { l ->
+             l.name.contains(q, true) || l.short.contains(q, true) || l.guideWords.any { it.contains(q, true) }
+         }.take(20)
+     }
+@@ -184,7 +184,7 @@ internal fun SportsSearchTab(known: List<SportsEvent>, follows: SportsFollows, a
+                 item(key = "browse") {
+                     Text(stringResource(Res.string.livetv_sports_browse), style = MaterialTheme.typography.titleSmall, color = tokens.colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = NuvioTokens.Space.s8))
+                 }
+-                items(Sport.entries.toList(), key = { "s:" + it.name }) { sport ->
++                items(SportsCatalog.hubSports, key = { "s:" + it.name }) { sport ->
+                     var open by remember { mutableStateOf(false) }
+                     Column {
+                         Row(
+@@ -192,10 +192,10 @@ internal fun SportsSearchTab(known: List<SportsEvent>, follows: SportsFollows, a
+                             verticalAlignment = Alignment.CenterVertically,
+                         ) {
+                             Text(sport.icon + "  " + sport.label, style = MaterialTheme.typography.bodyLarge, color = tokens.colors.textPrimary, modifier = Modifier.weight(1f))
+-                            Text(SportsCatalog.all.count { it.sport == sport }.toString(), style = MaterialTheme.typography.labelMedium, color = tokens.colors.textMuted)
++                            Text(SportsCatalog.all.filter(SportsCatalog::hubLeague).count { it.sport == sport }.toString(), style = MaterialTheme.typography.labelMedium, color = tokens.colors.textMuted)
+                         }
+                         if (open) {
+-                            SportsCatalog.all.filter { it.sport == sport }.forEach { l ->
++                            SportsCatalog.all.filter(SportsCatalog::hubLeague).filter { it.sport == sport }.forEach { l ->
+                                 val followed = l.id in follows.pins || l.id in follows.leagues
+                                 FollowRow(
+                                     title = l.name,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+index 625729b..73ad728 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+@@ -495,7 +495,7 @@ private fun AllEventsTab(
+     val active = remember(activeLeagues) { activeLeagues.map { it.id }.toSet() + SportsMatcher.OTHER_ID }
+     // The league row: the picked sport's leagues (not the guide-only ones), when it has more than one.
+     val sportLeagues = remember(activeLeagues, sportFilter) {
+-        if (sportFilter == null) emptyList() else activeLeagues.filter { it.sport.name == sportFilter && !it.guideOnly }
++        if (sportFilter == null) emptyList() else activeLeagues.filter { it.sport.name == sportFilter && (!it.guideOnly || it.sport == Sport.WRESTLING) }
+     }
+     val selectedSport = if (sportFilter == "guide/wwe") Sport.WRESTLING.name else sportFilter
+     val pick = if (sportFilter == "guide/wwe") "guide/wwe" else leaguePick?.takeIf { id -> sportLeagues.size > 1 && sportLeagues.any { it.id == id } }
+@@ -515,7 +515,7 @@ private fun AllEventsTab(
+     val ready = prepared?.forQuery(query)
+     val page = ready ?: emptySportsDayPage
+     // Keep the existing filter choices available while the newly selected page is prepared.
+-    val sports = ready?.sports ?: prepared?.page?.sports.orEmpty()
++    val sports = SportsCatalog.hubSports
+     val sections = page.sections
+     val all = remember(sections) { sections.live + sections.weekLong + sections.upcoming + sections.finished }
+     // The leagues in the order their games come (live ones first), each a folding group.
+@@ -545,12 +545,10 @@ private fun AllEventsTab(
+             contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4),
+             horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
+         ) {
+-            item { Chip("All", selected = sportFilter == null, onClick = { sportFilter = null; leaguePick = null }) }
+-            item { Chip("WWE", selected = sportFilter == "guide/wwe", onClick = { sportFilter = "guide/wwe"; leaguePick = null }) }
+             items(sports, key = { it.name }) { s ->
+                 Chip(s.icon + " " + s.label, selected = sportFilter == s.name, onClick = {
+-                    if (sportFilter != s.name) leaguePick = null
+-                    sportFilter = s.name
++                    leaguePick = null
++                    sportFilter = s.name.takeUnless { it == sportFilter }
+                 })
+             }
+         }

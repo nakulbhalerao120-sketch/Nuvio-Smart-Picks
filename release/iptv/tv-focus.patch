@@ -1,0 +1,156 @@
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+index 686721e41..53dfd437c 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+@@ -520,6 +520,24 @@ object SportsCatalog {
+     private val indiaFixture = Regex("""\b(?:india|ind)\s+v(?:s|ersus)?\.?\s|\bv(?:s|ersus)?\.?\s+(?:india|ind)\b""", RegexOption.IGNORE_CASE)
+     private val iplName = Regex("""\b(?:ipl|indian premier league)\b""", RegexOption.IGNORE_CASE)
+ 
++    val hubSports = listOf(Sport.WRESTLING, Sport.CRICKET, Sport.FOOTBALL)
++    private val majorFootball = setOf(
++        "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bra.1", "arg.1", "usa.1", "ind.1",
++        "eng.w.1", "usa.nwsl", "esp.w.1", "fra.w.1", "uefa.champions", "uefa.wchampions", "uefa.europa",
++        "uefa.europa.conf", "uefa.super_cup", "conmebol.libertadores", "afc.champions", "caf.champions",
++        "concacaf.champions", "fifa.world", "fifa.wwc", "fifa.cwc", "uefa.euro", "uefa.weuro",
++        "conmebol.america", "afc.asian.cup", "caf.nations", "concacaf.gold", "eng.fa", "esp.copa_del_rey",
++        "ita.coppa_italia", "ger.dfb_pokal", "fra.coupe_de_france"
++    )
++    fun hubLeague(l: League): Boolean = when (l.sport) {
++        Sport.WRESTLING -> l.id == "guide/wwe" || l.id == "guide/aew"
++        Sport.CRICKET -> l.id in setOf("cricket/panel", "guide/cricket", "cricket/8048")
++        Sport.FOOTBALL -> l.id.startsWith("soccer/") && l.id.substringAfter('/') in majorFootball
++        else -> false
++    }
++    fun hubEvent(ev: SportsEvent): Boolean =
++        league(ev.leagueId)?.let(::hubLeague) == true && allowedCricket(ev)
++
+     fun allowedCricket(ev: SportsEvent): Boolean {
+         if (league(ev.leagueId)?.sport != Sport.CRICKET) return true
+         val sides = ev.sides.flatMap { listOf(it.team.fullName, it.team.name, it.team.abbr) }
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt
+index cfbabe234..521495433 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt
+@@ -112,15 +112,13 @@ internal object SportsPageLists {
+             ev.leagueId == leagueView && ev.startMs < weekEnd && (ev.endMs ?: ev.startMs) >= weekStart
+         } else listings.filter { ev -> onDay(ev, dayStart, dayEnd) }
+         // All Events only: narrow the day to one sport (the sport row under the days).
+-        val order = SportsCatalog.sportsOrder(settings)
+-        val allSports = dayEvents.mapNotNull { SportsCatalog.league(it.leagueId)?.sport }.distinct()
+-            .sortedBy { order.indexOf(it).let { i -> if (i < 0) 99 else i } }
++        val allSports = SportsCatalog.hubSports
+         val allSport = q.allSportPick?.takeIf { p -> p == "guide/wwe" || allSports.any { it.name == p } }
+         // All Events with a sport picked: that sport's leagues for the league row (ones with games
+         // this day first, then the rest, each in your league order), and the one picked.
+         val sportLeagues = if (q.chip == CHIP_ALL && leagueView == null && allSport != null) {
+             val withGames = dayEvents.mapTo(HashSet()) { it.leagueId }
+-            repo.activeLeagues(settings, follows).filter { it.sport.name == allSport && !it.guideOnly }
++            repo.activeLeagues(settings, follows).filter { it.sport.name == allSport && (!it.guideOnly || it.sport == Sport.WRESTLING) }
+                 .sortedBy { if (it.id in withGames) 0 else 1 }
+         } else emptyList()
+         val league = if (allSport == "guide/wwe") "guide/wwe" else q.leaguePick?.takeIf { p -> sportLeagues.any { it.id == p } }
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPicker.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPicker.kt
+index 72b0c8324..c56813eab 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPicker.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPicker.kt
+@@ -81,10 +81,10 @@ fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
+     val colors = NuvioTheme.colors
+     fun hasListingChoice(l: League): Boolean = SportsEventListings.hasSourceChoice(l) ||
+         (l.guideOnly && l.id in listingSourceLeagues) || l.id in follows.listingSources
+-    val sports = remember(settings) { SportsCatalog.sportsOrder(settings) }
++    val sports = remember(settings) { SportsCatalog.hubSports }
+     var sport by rememberSaveable { mutableStateOf(sports.firstOrNull()?.name ?: Sport.FOOTBALL.name) }
+     val leagues = remember(sport, settings) {
+-        SportsCatalog.ordered(settings).filter { it.sport.name == sport }
++        SportsCatalog.ordered(settings).filter(SportsCatalog::hubLeague).filter { it.sport.name == sport }
+             .sortedByDescending { SportsCatalog.shown(it, settings) }
+     }
+     var leagueId by rememberSaveable(sport) { mutableStateOf(leagues.firstOrNull()?.id) }
+@@ -96,7 +96,7 @@ fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
+     val leagueResults = remember(query) {
+         val q = SportsCatalog.norm(query).trim()
+         if (q.length < 2) emptyList()
+-        else SportsCatalog.ordered(settings).filter { l ->
++        else SportsCatalog.ordered(settings).filter(SportsCatalog::hubLeague).filter { l ->
+             (listOf(l.name, l.short) + l.guideWords).any { SportsCatalog.norm(it).contains(q) }
+         }.sortedWith(compareByDescending<League> { SportsCatalog.norm(it.name).trim().startsWith(q) }
+             .thenByDescending { SportsCatalog.shown(it, settings) })
+@@ -148,7 +148,7 @@ fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
+         // League from the US…): a team can be found wherever it plays.
+         fun teamLeague(l: League) = l.espnPath != null && l.kind == LeagueKind.TEAMS && !l.national
+         val searchIn = (viewModel.repo.activeLeagues().filter(::teamLeague) +
+-            SportsCatalog.ordered(settings).filter(::teamLeague) +
++            SportsCatalog.ordered(settings).filter(SportsCatalog::hubLeague).filter(::teamLeague) +
+             SportsCatalog.leagues.filter { it.national }.distinctBy { it.nationalGroup } + SportsCatalog.extra).distinctBy { it.id }
+         // Filtering and duplicate removal stay on a worker after teams() returns from I/O.
+         teamPickerSearchResults(searchIn, q, viewModel::teams).collect { value = it }
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+index 373d0826b..cdf4a837d 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -196,7 +196,7 @@ class SportsRepository @Inject constructor(
+     internal val listingContext: Flow<List<SportsEvent>> = combine(
+         fixtureData, tsdbData, guideData,
+         follows.map { f -> f.listingSources.filterValues { it != SportsListingSource.BOTH } }.distinctUntilChanged()
+-    ) { fixtures, tsdb, guide, choices -> selectedListingContext(fixtures, tsdb, guide, choices) }
++    ) { fixtures, tsdb, guide, choices -> selectedListingContext(fixtures, tsdb, guide, choices).filter(SportsCatalog::hubEvent) }
+         .distinctUntilChanged().flowOn(Dispatchers.Default)
+ 
+     private fun selectedListingContext(
+@@ -299,7 +299,7 @@ class SportsRepository @Inject constructor(
+      * channels from the TV listings, and scores as late as Score Delay says.
+      */
+     val events: StateFlow<List<SportsEvent>> = combine(withChannels, scoreDelayMs, delayTick) { ev, delayMs, _ ->
+-        scoreDelay.apply(ev.filter(SportsCatalog::allowedCricket), delayMs, System.currentTimeMillis())
++        scoreDelay.apply(ev.filter(SportsCatalog::hubEvent), delayMs, System.currentTimeMillis())
+     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+ 
+     /** What [plainEvents] worked out for everything that isn't an ESPN game, and what it was worked out from. */
+@@ -487,7 +487,7 @@ class SportsRepository @Inject constructor(
+             val seen = HashSet<String>(ev.size * 2)
+             ev.forEach { seen += dedupeKey(it) }
+             val extra = (a.values.flatMap { it.events } + s.values.flatMap { it.events } + t.values.flatMap { it.events } + lu.values.flatMap { it.events })
+-                .filter { SportsCatalog.allowedCricket(it) && seen.add(dedupeKey(it)) }
++                .filter { SportsCatalog.hubEvent(it) && seen.add(dedupeKey(it)) }
+             KnownInputs(ev, extra)
+         },
+         TeamColors.version,
+@@ -1153,11 +1153,11 @@ class SportsRepository @Inject constructor(
+      */
+     fun activeLeagues(s: SportsSettings = settings.value, f: SportsFollows = follows.value): List<League> {
+         val mine = followedLeagueIds(f)
+-        return SportsCatalog.ordered(s).filter { SportsCatalog.shown(it, s) || it.id in mine }
++        return SportsCatalog.ordered(s).filter { SportsCatalog.hubLeague(it) && (it.id !in s.hiddenLeagues || it.id in mine) }
+     }
+ 
+     /** Every built-in league ESPN has data for, region and follows aside: the fetch scope. */
+-    fun allEspnLeagues(): List<League> = SportsCatalog.leagues.filter { it.espnPath != null }
++    fun allEspnLeagues(): List<League> = SportsCatalog.leagues.filter { it.espnPath != null && SportsCatalog.hubLeague(it) }
+ 
+     /**
+      * Leagues you follow something in: your teams' leagues and the other competitions they play
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+index 391d97cb5..efb16874a 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+@@ -950,7 +950,7 @@ private fun SportsHub(
+     val sportChoices = latestPage?.takeIf { it.query.copy(allSportPick = allSportPick, leaguePick = leaguePick) == pageQuery }
+     // The league row's buttons: kept attached while picking one of them (only the games wait).
+     val leagueChoices = latestPage?.takeIf { it.query.copy(leaguePick = leaguePick) == pageQuery }?.sportLeagues.orEmpty()
+-    val allSports = sportChoices?.allSports.orEmpty()
++    val allSports = SportsCatalog.hubSports
+     val allSport = allSportPick?.takeIf { p -> p == "guide/wwe" || allSports.any { it.name == p } }
+     val sections = pageData?.sections ?: remember {
+         DaySections(emptyList(), emptyList(), emptyList(), emptyList(), 0)
+@@ -1074,10 +1074,8 @@ private fun SportsHub(
+                 verticalAlignment = Alignment.CenterVertically,
+                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = SportsSpace.RowPad)
+             ) {
+-                item(key = "sport_all") { FilterIcon("▦", "All", allSport == null, withLabel = true) { onAllSportPick(null); contentJump++ } }
+-                item(key = "sport_wwe") { FilterIcon("★", "WWE", allSport == "guide/wwe", withLabel = true) { onAllSportPick("guide/wwe"); contentJump++ } }
+                 items(allSports, key = { "sport_" + it.name }) { sp ->
+-                    FilterIcon(sp.icon, sp.label, allSport == sp.name, withLabel = true) { onAllSportPick(sp.name); contentJump++ }
++                    FilterIcon(sp.icon, sp.label, allSport == sp.name, withLabel = true) { onAllSportPick(sp.name.takeUnless { it == allSport }); contentJump++ }
+                 }
+             }
+         }
