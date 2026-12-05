@@ -1,0 +1,64 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
+index 076433a..733a52d 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
+@@ -35,6 +35,22 @@ import kotlinx.serialization.json.jsonObject
+  * ask for the real link right before they open it ([pick]).
+  */
+ object AddonChannels {
++
++    private val profileUrl = Regex("""https://cncverse\.dpdns\.org/u/([A-Za-z0-9_-]+)(?:/manifest\.json)?/?""")
++    private val tvProviders = mapOf("cnc_JioTvPlus_tv" to "Jio TV+", "cnc_ClownIPTV_tv" to "Clown IPTV")
++
++    suspend fun enabledCncLists(url: String): Map<String, String> {
++        val rows = cncCatalogs(url)
++        return tvProviders.filterKeys { id -> rows.any { it.str("id") == id } }
++    }
++
++    private suspend fun cncCatalogs(url: String): List<JsonObject> {
++        val profile = profileUrl.matchEntire(url)?.groupValues?.get(1) ?: return emptyList()
++        val data = fetch("https://cncverse.dpdns.org/api/profile/$profile/catalogs")
++        return (data["catalogs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
++            .filter { it.str("sourceOff") == "false" && it.str("type") == "tv" }
++    }
++
+     private const val PREFIX = "addon-ref:"
+ 
+     /** At most this many channels from one list (a runaway add-on can't fill the phone's memory). */
+@@ -128,6 +144,13 @@ object AddonChannels {
+         }
+         val catalog = (manifest["catalogs"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+             .firstOrNull { it.str("id") == pl.addonCatalog && it.str("type").equals(pl.addonType, true) }
++            ?: tvProviders[pl.addonCatalog]?.let {
++                cncCatalogs(pl.url).firstOrNull { it.str("id") == pl.addonCatalog }?.let { row ->
++                    JsonObject(mapOf("extra" to JsonArray(listOf(JsonObject(mapOf(
++                        "name" to JsonPrimitive("genre"), "options" to (row["genres"] ?: JsonArray(emptyList()))
++                    ))))))
++                }
++            }
+             ?: throw AddonLinkException("The add-on no longer offers \"${pl.name}\". It may have been changed or removed.")
+         val genres = genreOptions(catalog)
+         val limit = pageLimit(catalog)
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
+index c1b4a0a..4c09620 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
+@@ -173,6 +173,18 @@ fun LiveTvScreen(
+     onOpenMultiview: () -> Unit = {},
+ ) {
+     val tokens = MaterialTheme.nuvio
++    val installed by com.nuvio.app.features.addons.AddonRepository.uiState.collectAsStateWithLifecycle()
++    val addonUrls = installed.addons.filter { it.isActive }.map { it.manifestUrl }.distinct()
++    LaunchedEffect(addonUrls) {
++        for (url in addonUrls) {
++            try {
++                com.nuvio.app.features.livetv.data.AddonChannels.enabledCncLists(url).forEach { (id, name) ->
++                    LiveTvRepository.addAddonList(name, url, "tv", id)
++                }
++            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
++            catch (_: Exception) { /* Retry when Live TV is reopened. */ }
++        }
++    }
+     // Restore the open groups and the scroll position when coming back from the player.
+     val listState = rememberLazyListState(
+         initialFirstVisibleItemIndex = LiveTvListMemory.scrollIndex,
