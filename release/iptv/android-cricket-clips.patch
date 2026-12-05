@@ -1,0 +1,134 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+index 5a4aafa..465ef22 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+@@ -512,8 +512,23 @@ object SportsCatalog {
+      * [SportsSettings.hiddenLeagues] holds a plain league id for one taken off that's normally
+      * shown in your region, and "+id" for one added from outside it.
+      */
++    private val excludedCricket = Regex("""\b(women(?:'s|s)?|ladies|girls|boys|youth|under[ -]?\d{2}|u[ -]?\d{2}|india[ -](?:a|b|w|emerging)|ind[ -]w|wpl)\b""", RegexOption.IGNORE_CASE)
++    private val indiaTeam = Regex("""^(?:india|ind)(?: men's?(?: cricket team)?)?$""", RegexOption.IGNORE_CASE)
++    private val indiaFixture = Regex("""\b(?:india|ind)\s+v(?:s|ersus)?\.?\s|\bv(?:s|ersus)?\.?\s+(?:india|ind)\b""", RegexOption.IGNORE_CASE)
++    private val iplName = Regex("""\b(?:ipl|indian premier league)\b""", RegexOption.IGNORE_CASE)
++
++    fun allowedCricket(ev: SportsEvent): Boolean {
++        if (league(ev.leagueId)?.sport != Sport.CRICKET) return true
++        val sides = ev.sides.flatMap { listOf(it.team.fullName, it.team.name, it.team.abbr) }
++        val text = (sides + listOfNotNull(ev.title, ev.subtitle, league(ev.leagueId)?.name)).joinToString(" ")
++        if (excludedCricket.containsMatchIn(text)) return false
++        if (ev.leagueId == "cricket/8048" || iplName.containsMatchIn(text)) return true
++        return if (sides.isEmpty()) indiaFixture.containsMatchIn(ev.title)
++            else sides.any { indiaTeam.matches(it.trim()) }
++    }
++
+     fun shown(league: League, s: SportsSettings): Boolean {
+-        val inRegion = regionOf(s) in league.regions
++        val inRegion = league.id in setOf("cricket/8048", "cricket/panel", "guide/cricket") || regionOf(s) in league.regions
+         return when {
+             inRegion && league.id in s.hiddenLeagues -> false
+             !inRegion && "+${league.id}" in s.hiddenLeagues -> true
+@@ -523,7 +538,7 @@ object SportsCatalog {
+ 
+     /** [s] with [league] turned on or off for All Events (see [shown] for how the choice is stored). */
+     fun toggleShown(league: League, s: SportsSettings): SportsSettings {
+-        val inRegion = regionOf(s) in league.regions
++        val inRegion = league.id in setOf("cricket/8048", "cricket/panel", "guide/cricket") || regionOf(s) in league.regions
+         val on = shown(league, s)
+         val h = s.hiddenLeagues.toMutableSet()
+         if (inRegion) {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt
+index 7690d68..72b6c35 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt
+@@ -52,7 +52,7 @@ internal object SportsEventListings {
+     fun withContext(known: List<SportsEvent>, context: List<SportsEvent>, now: Long): List<SportsEvent> {
+         if (context.isEmpty()) return known
+         val seen = known.mapTo(HashSet()) { it.id }
+-        val extra = context.filter { seen.add(it.id) }.map { at(it, now) }
++        val extra = context.filter { SportsCatalog.allowedCricket(it) && seen.add(it.id) }.map { at(it, now) }
+         return if (extra.isEmpty()) known else known + extra
+     }
+ 
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+index b60b282..6b11549 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+@@ -247,7 +247,7 @@ internal object SportsRepository {
+      * channels from the TV listings, and scores as late as Score Delay says.
+      */
+     val events: StateFlow<List<SportsEvent>> = combine(withChannels, scoreDelayMs, delayTick) { ev, delayMs, _ ->
+-        scoreDelay.apply(ev, delayMs, LiveTvClock.nowMs())
++        scoreDelay.apply(ev.filter(SportsCatalog::allowedCricket), delayMs, LiveTvClock.nowMs())
+     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+ 
+     /**
+@@ -276,7 +276,7 @@ internal object SportsRepository {
+             val seen = HashSet<String>(ev.size * 2)
+             ev.forEach { seen += dedupeKey(it) }
+             val extra = (a.values.flatMap { it.events } + s.values.flatMap { it.events } + t.values.flatMap { it.events } + lu.values.flatMap { it.events })
+-                .filter { seen.add(dedupeKey(it)) }
++                .filter { SportsCatalog.allowedCricket(it) && seen.add(dedupeKey(it)) }
+             ev + extra
+         },
+         TeamColors.version
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
+index d68a66b..b30eaf9 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
+@@ -185,7 +185,7 @@ internal class SportsVideos(
+     private suspend fun youTubeFor(ev: SportsEvent): List<Video> {
+         val cached = ytList
+         val root = if (cached != null && LiveTvClock.nowMs() - cached.first < YT_LIST_TTL) cached.second
+-        else JSONObject(dataGet(SportsFeeds.DATA_URL + "sportsdb/highlights.json")).also { ytList = LiveTvClock.nowMs() to it }
++        else JSONObject(get("https://raw.githubusercontent.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/main/sports/highlights.json")).also { ytList = LiveTvClock.nowMs() to it }
+         // An older game: its month(s) from the archive too (the file above only holds the last week).
+         val roots = listOf(root) + if (LiveTvClock.nowMs() - ev.startMs > ARCHIVE_AFTER_MS) {
+             listOf(utcDay(ev.startMs, -1), utcDay(maxOf(ev.endMs ?: ev.startMs, ev.startMs), 4))
+@@ -457,6 +457,15 @@ internal class SportsVideos(
+             return if (a != null && h != null) "${a.abbr} at ${h.abbr}" else ev.title
+         }
+ 
++        fun officialWweEpisode(ev: SportsEvent): String? {
++            if (ev.leagueId != "guide/wwe" || ev.state != GameState.POST) return null
++            val name = ev.title.lowercase()
++            val show = listOf("smackdown", "raw", "wwenxt").firstOrNull {
++                Regex("""\b${if (it == "wwenxt") "nxt" else it}\b""").containsMatchIn(name)
++            } ?: return null
++            return "https://www.wwe.com/shows/$show/${easternDay(ev.startMs, 0)}"
++        }
++
+         private fun easternDay(ms: Long, shiftDays: Int): String = day(CivilTime.at(ms + shiftDays * 86_400_000L, SportsDates.EASTERN))
+         private fun utcDay(ms: Long, shiftDays: Int): String = day(CivilTime.atUtc(ms + shiftDays * 86_400_000L))
+ 
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
+index c59bddd..31b4116 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
+@@ -680,6 +680,14 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
+         // ---- a finished game: replays and highlights first
+         if (ev.state == GameState.POST) {
+             item(key = "replays-h") { SectionHeading("Replays & highlights", if (replays.isNotEmpty()) replays.size.toString() else null) }
++            SportsVideos.officialWweEpisode(ev)?.let { url ->
++                item(key = "official-wwe") {
++                    val opener = androidx.compose.ui.platform.LocalUriHandler.current
++                    Chip(label = "Watch highlights on WWE.com", selected = false, onClick = {
++                        runCatching { opener.openUri(url) }.onFailure { NuvioToastController.show("A web browser is needed to open WWE.com") }
++                    })
++                }
++            }
+             if (replays.isNotEmpty()) {
+                 val shown = if (moreReplays) replays else replays.take(4)
+                 items(shown, key = { "r:" + it.channel.key }) { m -> ReplayRow(m, sides, onPlay = { playVideo(m) }) }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+index f537d62..625729b 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+@@ -522,7 +522,7 @@ private fun AllEventsTab(
+     val groups = remember(all) {
+         val byLeague = LinkedHashMap<String, MutableList<SportsEvent>>()
+         all.forEach { byLeague.getOrPut(it.leagueId) { ArrayList() } += it }
+-        byLeague.entries.sortedBy { when (it.key) { "guide/wwe" -> 0; "guide/aew" -> 1; else -> 2 } }.map { (id, games) -> LeagueGroup(id, SportsCatalog.league(id), games) }
++        byLeague.entries.sortedBy { when (it.key) { "guide/wwe" -> 0; "guide/aew" -> 1; "cricket/panel" -> 2; else -> if (SportsCatalog.league(it.key)?.sport == Sport.CRICKET && it.key != "cricket/8048" && it.value.any { game -> game.sides.any { side -> side.team.name.equals("India", true) } }) 2 else 3 } }.map { (id, games) -> LeagueGroup(id, SportsCatalog.league(id), games) }
+     }
+     var openAll by rememberSaveable { mutableStateOf(false) }
+     var toggled by remember { mutableStateOf(emptySet<String>()) }

@@ -1,0 +1,127 @@
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+index 35554af..686721e 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+@@ -515,8 +515,23 @@ object SportsCatalog {
+      * [SportsSettings.hiddenLeagues] holds a plain league id for one taken off that's normally
+      * shown in your region, and "+id" for one added from outside it.
+      */
++    private val excludedCricket = Regex("""\b(women(?:'s|s)?|ladies|girls|boys|youth|under[ -]?\d{2}|u[ -]?\d{2}|india[ -](?:a|b|w|emerging)|ind[ -]w|wpl)\b""", RegexOption.IGNORE_CASE)
++    private val indiaTeam = Regex("""^(?:india|ind)(?: men's?(?: cricket team)?)?$""", RegexOption.IGNORE_CASE)
++    private val indiaFixture = Regex("""\b(?:india|ind)\s+v(?:s|ersus)?\.?\s|\bv(?:s|ersus)?\.?\s+(?:india|ind)\b""", RegexOption.IGNORE_CASE)
++    private val iplName = Regex("""\b(?:ipl|indian premier league)\b""", RegexOption.IGNORE_CASE)
++
++    fun allowedCricket(ev: SportsEvent): Boolean {
++        if (league(ev.leagueId)?.sport != Sport.CRICKET) return true
++        val sides = ev.sides.flatMap { listOf(it.team.fullName, it.team.name, it.team.abbr) }
++        val text = (sides + listOfNotNull(ev.title, ev.subtitle, league(ev.leagueId)?.name)).joinToString(" ")
++        if (excludedCricket.containsMatchIn(text)) return false
++        if (ev.leagueId == "cricket/8048" || iplName.containsMatchIn(text)) return true
++        return if (sides.isEmpty()) indiaFixture.containsMatchIn(ev.title)
++            else sides.any { indiaTeam.matches(it.trim()) }
++    }
++
+     fun shown(league: League, s: SportsSettings): Boolean {
+-        val inRegion = regionOf(s) in league.regions
++        val inRegion = league.id in setOf("cricket/8048", "cricket/panel", "guide/cricket") || regionOf(s) in league.regions
+         return when {
+             inRegion && league.id in s.hiddenLeagues -> false
+             !inRegion && "+${league.id}" in s.hiddenLeagues -> true
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsEventListings.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsEventListings.kt
+index 6b77f5f..1cc9ff6 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsEventListings.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsEventListings.kt
+@@ -52,7 +52,7 @@ internal object SportsEventListings {
+     fun withContext(known: List<SportsEvent>, context: List<SportsEvent>, now: Long): List<SportsEvent> {
+         if (context.isEmpty()) return known
+         val seen = known.mapTo(HashSet()) { it.id }
+-        val extra = context.filter { seen.add(it.id) }.map { at(it, now) }
++        val extra = context.filter { SportsCatalog.allowedCricket(it) && seen.add(it.id) }.map { at(it, now) }
+         return if (extra.isEmpty()) known else known + extra
+     }
+ 
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt
+index 97547d9..cfbabe2 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPageLists.kt
+@@ -166,7 +166,8 @@ internal object SportsPageLists {
+         fun priority(event: SportsEvent) = when (event.leagueId) {
+             "guide/wwe" -> 0
+             "guide/aew" -> 1
+-            else -> 2
++            "cricket/panel" -> 2
++            else -> if (SportsCatalog.league(event.leagueId)?.sport == Sport.CRICKET && event.sides.any { it.team.name.equals("India", true) }) 2 else 3
+         }
+         val liveCount = dayEvents.count { it.state == GameState.LIVE && (it.hasTime || airingNow(it)) }
+         val rows = if (q.rowsPage) SportsRows.build(known, follows, now, q.rowsSport) { isMine(it, follows) } else null
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+index c15ebda..373d082 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -299,7 +299,7 @@ class SportsRepository @Inject constructor(
+      * channels from the TV listings, and scores as late as Score Delay says.
+      */
+     val events: StateFlow<List<SportsEvent>> = combine(withChannels, scoreDelayMs, delayTick) { ev, delayMs, _ ->
+-        scoreDelay.apply(ev, delayMs, System.currentTimeMillis())
++        scoreDelay.apply(ev.filter(SportsCatalog::allowedCricket), delayMs, System.currentTimeMillis())
+     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+ 
+     /** What [plainEvents] worked out for everything that isn't an ESPN game, and what it was worked out from. */
+@@ -487,7 +487,7 @@ class SportsRepository @Inject constructor(
+             val seen = HashSet<String>(ev.size * 2)
+             ev.forEach { seen += dedupeKey(it) }
+             val extra = (a.values.flatMap { it.events } + s.values.flatMap { it.events } + t.values.flatMap { it.events } + lu.values.flatMap { it.events })
+-                .filter { seen.add(dedupeKey(it)) }
++                .filter { SportsCatalog.allowedCricket(it) && seen.add(dedupeKey(it)) }
+             KnownInputs(ev, extra)
+         },
+         TeamColors.version,
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+index ab18dc6..391d97c 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+@@ -2075,6 +2075,15 @@ private fun GamePage(
+     // list goes first and says where they come from when there are none.
+     val replaysBlock: @Composable () -> Unit = {
+         SectionHeader("REPLAYS & HIGHLIGHTS")
++        SportsVideos.officialWweEpisode(ev)?.let { url ->
++            val opener = androidx.compose.ui.platform.LocalUriHandler.current
++            val context = androidx.compose.ui.platform.LocalContext.current
++            FilterIcon("▶", "Watch highlights on WWE.com", false, withLabel = true) {
++                runCatching { opener.openUri(url) }.onFailure {
++                    android.widget.Toast.makeText(context, "A web browser is needed to open WWE.com", android.widget.Toast.LENGTH_SHORT).show()
++                }
++            }
++        }
+         when {
+             replays.isNotEmpty() -> LazyColumn(
+                 Modifier.heightIn(max = 170.dp).keepFocusWhileHeld(horizontal = false),
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsVideos.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsVideos.kt
+index 26aa5a1..8a82e4b 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsVideos.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsVideos.kt
+@@ -200,7 +200,7 @@ internal class SportsVideos(
+     private fun youTubeFor(ev: SportsEvent): List<Video> {
+         val cached = ytList
+         val root = if (cached != null && System.currentTimeMillis() - cached.first < YT_LIST_TTL) cached.second
+-        else JSONObject(dataGet(SportsFeeds.DATA_URL + "sportsdb/highlights.json")).also { ytList = System.currentTimeMillis() to it }
++        else JSONObject(get("https://raw.githubusercontent.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/main/sports/highlights.json")).also { ytList = System.currentTimeMillis() to it }
+         // An older game: its month(s) from the archive too (the file above only holds the last week).
+         val roots = listOf(root) + if (System.currentTimeMillis() - ev.startMs > ARCHIVE_AFTER_MS) {
+             listOf(utcDay(ev.startMs, -1), utcDay(maxOf(ev.endMs ?: ev.startMs, ev.startMs), 4))
+@@ -468,6 +468,15 @@ internal class SportsVideos(
+             return if (a != null && h != null) "${a.abbr} at ${h.abbr}" else ev.title
+         }
+ 
++        fun officialWweEpisode(ev: SportsEvent): String? {
++            if (ev.leagueId != "guide/wwe" || ev.state != GameState.POST) return null
++            val name = ev.title.lowercase()
++            val show = listOf("smackdown", "raw", "wwenxt").firstOrNull {
++                Regex("""\b${if (it == "wwenxt") "nxt" else it}\b""").containsMatchIn(name)
++            } ?: return null
++            return "https://www.wwe.com/shows/$show/${easternDay(ev.startMs, 0)}"
++        }
++
+         private fun easternDay(ms: Long, shiftDays: Int): String = day(ms, shiftDays, "America/New_York")
+         private fun utcDay(ms: Long, shiftDays: Int): String = day(ms, shiftDays, "UTC")
+ 
