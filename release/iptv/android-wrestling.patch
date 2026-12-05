@@ -1,0 +1,110 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+index 0455a53..b60b282 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+@@ -178,7 +178,10 @@ internal object SportsRepository {
+         // already ended (a preview or early replay) while the fight is still on, the schedule's
+         // entry is the one kept, so the fight shows as live with its own channels.
+         val replacedGuide = HashSet<String>()
+-        val fixtures = (f.values.flatMap { it.events }.map { timed(it, now) }.filter { it.leagueId !in tsdbLeagues } + tsdbNamed).filter { fx ->
++        val fixtures = (f.values.flatMap { it.events }.map { timed(it, now) }.filter { fx ->
++            fx.leagueId !in tsdbLeagues || (SportsCatalog.league(fx.leagueId)?.sport == Sport.WRESTLING &&
++                tsdbAll.none { it.leagueId == fx.leagueId && sameShowShifted(it, fx) })
++        } + tsdbNamed).filter { fx ->
+             val same = guideByLeague[fx.leagueId].orEmpty()
+             if (fx.hasTime) {
+                 val near = same.filter { kotlin.math.abs(it.startMs - fx.startMs) <= 3 * HOUR || sameShowShifted(it, fx) }
+@@ -1364,17 +1367,8 @@ internal object SportsRepository {
+     }
+ 
+     private suspend fun updateFixtures() {
+-        val leagues = SportsCatalog.all.filter { it.fixtureSlug != null && it.id !in tsdbAlias }
+-        for (l in leagues) {
+-            val slug = l.fixtureSlug ?: continue
+-            val name = "fx_$slug.json"
+-            val raw = runCatching { feeds.fixturesRaw(slug) }.onSuccess { runCatching { LiveTvFiles.writeSmall(DIR, name, it) } }.getOrNull()
+-                ?: LiveTvFiles.readSmall(DIR, name) ?: continue
+-            val list = runCatching { SportsFeeds.parseFixtures(l, raw) }.getOrDefault(emptyList())
+-            fixtureData.update { it + (l.id to LeagueData(list, LiveTvClock.nowMs(), null)) }
+-        }
+         // Wrestling's schedule (and boxing's fight cards), one file for all of them.
+-        val wrestling = SportsCatalog.all.filter { (it.sport == Sport.WRESTLING || it.id == "guide/boxing") && it.id !in tsdbAlias }.map { it.id }.toSet()
++        val wrestling = SportsCatalog.all.filter { (it.sport == Sport.WRESTLING || (it.id == "guide/boxing" && it.id !in tsdbAlias)) }.map { it.id }.toSet()
+         if (wrestling.isNotEmpty()) {
+             val raw = runCatching { feeds.wrestlingRaw() }.onSuccess { runCatching { LiveTvFiles.writeSmall(DIR, "fx_wrestling.json", it) } }.getOrNull()
+                 ?: LiveTvFiles.readSmall(DIR, "fx_wrestling.json")
+@@ -1384,6 +1378,15 @@ internal object SportsRepository {
+                 fixtureData.update { cur -> cur + byLeague.filterKeys { it in wrestling }.mapValues { (_, list) -> LeagueData(list, at, null) } }
+             }
+         }
++        val leagues = SportsCatalog.all.filter { it.fixtureSlug != null && it.id !in tsdbAlias }
++        for (l in leagues) {
++            val slug = l.fixtureSlug ?: continue
++            val name = "fx_$slug.json"
++            val raw = runCatching { feeds.fixturesRaw(slug) }.onSuccess { runCatching { LiveTvFiles.writeSmall(DIR, name, it) } }.getOrNull()
++                ?: LiveTvFiles.readSmall(DIR, name) ?: continue
++            val list = runCatching { SportsFeeds.parseFixtures(l, raw) }.getOrDefault(emptyList())
++            fixtureData.update { it + (l.id to LeagueData(list, LiveTvClock.nowMs(), null)) }
++        }
+     }
+ 
+     /** The saved scores of [ids] (leagues read from their files; too old ones are left out). */
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+index 8f52b66..f537d62 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+@@ -497,11 +497,12 @@ private fun AllEventsTab(
+     val sportLeagues = remember(activeLeagues, sportFilter) {
+         if (sportFilter == null) emptyList() else activeLeagues.filter { it.sport.name == sportFilter && !it.guideOnly }
+     }
+-    val pick = leaguePick?.takeIf { id -> sportLeagues.size > 1 && sportLeagues.any { it.id == id } }
++    val selectedSport = if (sportFilter == "guide/wwe") Sport.WRESTLING.name else sportFilter
++    val pick = if (sportFilter == "guide/wwe") "guide/wwe" else leaguePick?.takeIf { id -> sportLeagues.size > 1 && sportLeagues.any { it.id == id } }
+     val hasChannels = LiveTvRepository.channels.collectAsStateWithLifecycle().value.isNotEmpty()
+     val filterToChannels = settings.onlyOnMyChannels && hasChannels && matches.isNotEmpty()
+-    val query = SportsDayQuery(day, sportFilter, dayStart, dayEnd, active, filterToChannels, follows, pick)
+-    androidx.compose.runtime.SideEffect { SportsWatchSelection.select(mine = false, day = day, sport = sportFilter) }
++    val query = SportsDayQuery(day, selectedSport, dayStart, dayEnd, active, filterToChannels, follows, pick)
++    androidx.compose.runtime.SideEffect { SportsWatchSelection.select(mine = false, day = day, sport = selectedSport) }
+     val inputs = remember(events, known, follows, settings, matches, active, filterToChannels, dayStart, dayEnd, query, now / 60_000L) {
+         SportsDayInputs(query, events, settings, matches, now, known)
+     }
+@@ -521,7 +522,7 @@ private fun AllEventsTab(
+     val groups = remember(all) {
+         val byLeague = LinkedHashMap<String, MutableList<SportsEvent>>()
+         all.forEach { byLeague.getOrPut(it.leagueId) { ArrayList() } += it }
+-        byLeague.map { (id, games) -> LeagueGroup(id, SportsCatalog.league(id), games) }
++        byLeague.entries.sortedBy { when (it.key) { "guide/wwe" -> 0; "guide/aew" -> 1; else -> 2 } }.map { (id, games) -> LeagueGroup(id, SportsCatalog.league(id), games) }
+     }
+     var openAll by rememberSaveable { mutableStateOf(false) }
+     var toggled by remember { mutableStateOf(emptySet<String>()) }
+@@ -540,18 +541,17 @@ private fun AllEventsTab(
+     }
+ 
+     Column(modifier = Modifier.fillMaxSize()) {
+-        if (sports.isNotEmpty()) {
+-            LazyRow(
+-                contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4),
+-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
+-            ) {
+-                item { Chip("All", selected = sportFilter == null, onClick = { sportFilter = null; leaguePick = null }) }
+-                items(sports, key = { it.name }) { s ->
+-                    Chip(s.icon + " " + s.label, selected = sportFilter == s.name, onClick = {
+-                        if (sportFilter != s.name) leaguePick = null
+-                        sportFilter = s.name
+-                    })
+-                }
++        LazyRow(
++            contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4),
++            horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
++        ) {
++            item { Chip("All", selected = sportFilter == null, onClick = { sportFilter = null; leaguePick = null }) }
++            item { Chip("WWE", selected = sportFilter == "guide/wwe", onClick = { sportFilter = "guide/wwe"; leaguePick = null }) }
++            items(sports, key = { it.name }) { s ->
++                Chip(s.icon + " " + s.label, selected = sportFilter == s.name, onClick = {
++                    if (sportFilter != s.name) leaguePick = null
++                    sportFilter = s.name
++                })
+             }
+         }
+         LazyRow(
