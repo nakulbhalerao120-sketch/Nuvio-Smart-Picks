@@ -1,0 +1,130 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
+@@ -152,7 +152,8 @@
+                 }
+             }
+             ?: throw AddonLinkException("The add-on no longer offers \"${pl.name}\". It may have been changed or removed.")
+-        val genres = genreOptions(catalog)
++        // Jio returns its complete lineup for every genre, including repeated channel IDs.
++        val genres = if (pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url)) emptyList() else genreOptions(catalog)
+         val limit = pageLimit(catalog)
+         val totalLock = Mutex()
+         var seenTotal = HashSet<String>()
+@@ -202,8 +203,10 @@
+         val order = ArrayList<String>()
+         var count = 0
+         emit("#EXTM3U")
++        val emittedIds = HashSet<String>()
+         for ((genre, metas) in groups) {
+             for (m in metas) {
++                if (!emittedIds.add(m.id)) continue
+                 val group = genre.ifBlank { m.genre ?: pl.name }
+                 if (group !in order) order += group
+                 val line = StringBuilder("#EXTINF:-1 tvg-name=\"").append(attr(m.name)).append('"')
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
+@@ -103,7 +103,6 @@
+ import com.nuvio.app.features.livetv.data.NowNext
+ import com.nuvio.app.features.livetv.model.ChannelGroup
+ import com.nuvio.app.features.livetv.model.LiveChannel
+-import com.nuvio.app.features.livetv.multiview.isMultiviewSupported
+ import com.nuvio.app.features.livetv.model.EpgProgram
+ import com.nuvio.app.features.livetv.model.LiveTvClock
+ import com.nuvio.app.features.livetv.ondemand.OnDemandRepository
+@@ -209,8 +208,6 @@
+     val showRecordings = recordings.isNotEmpty() || schedules.isNotEmpty() || seriesRules.isNotEmpty() ||
+         networkFolderSetUp || offline.ready.isNotEmpty()
+     var manualRecording by remember { mutableStateOf<Pair<LiveChannel, Boolean>?>(null) }
+-    val sportsSettings by remember { SportsRepository.start(); SportsRepository.settings }.collectAsStateWithLifecycle()
+-    val sportsOn = sportsSettings.showInSidebar
+     val state by remember {
+         LiveTvRepository.ensureLoaded()
+         LiveTvViewState.list
+@@ -310,10 +307,8 @@
+                     val headerActions = buildList {
+                         add(HeaderAction(Icons.Filled.Search, stringResource(Res.string.livetv_search_hint), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_header_search), showClose = searching) { searching = !searching; if (!searching) query = "" })
+                         add(HeaderAction(Icons.Filled.CalendarViewDay, stringResource(Res.string.livetv_guide), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_header_guide)) { onOpenGuide() })
+-                        if (isMultiviewSupported) add(HeaderAction(Icons.Filled.GridView, "Multiview", tokens.colors.textPrimary, short = "Multiview") { onOpenMultiview() })
+                         add(HeaderAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_calendar)) { onOpenCalendar() })
+                         if (showOnDemand) add(HeaderAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_on_demand)) { onOpenOnDemand() })
+-                        if (sportsOn) add(HeaderAction(Icons.Filled.SportsSoccer, stringResource(Res.string.livetv_sports), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_sports)) { onOpenSports() })
+                         if (showRecordings) add(HeaderAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), if (recordings.any { it.isRecording }) tokens.colors.danger else tokens.colors.textPrimary, short = stringResource(Res.string.livetv_recordings)) { onOpenRecordings() })
+                         add(HeaderAction(Icons.Filled.Settings, stringResource(Res.string.livetv_settings), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_header_settings)) { onOpenSettings() })
+                     }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
+@@ -258,7 +258,7 @@
+             tiers[c.key] = if (c.number.toString() == q) 0 else nameMatchTier(c.name, q)
+             clean[c.key] = cleanChannelName(c.name)
+         }
+-        return matched.sortedWith(compareBy<LiveChannel>({ tiers[it.key] ?: 3 }, { clean[it.key].orEmpty() }, { qualityRank(it.name) }))
++        return matched.sortedWith(compareBy<LiveChannel>({ tiers[it.key] ?: 3 }, { clean[it.key].orEmpty() }, { qualityRank(it.name) })).distinctBy { it.sourceId to it.name.trim().lowercase() }
+     }
+ 
+     /** Words after a channel's name that only say which copy it is (its quality). */
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+@@ -7,3 +7,5 @@
+ 
+ internal val LocalOpenSavedVideo = androidx.compose.runtime.staticCompositionLocalOf<(DownloadItem) -> Unit> { {} }
+ @Composable internal expect fun DownloadedHomeRow()
++
++@Composable internal expect fun selectedFolderVideos(folder: DownloadFolder?): List<DownloadItem>
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+@@ -6,3 +6,5 @@
+ @Composable internal actual fun DownloadLocationAction() {}
+ 
+ @Composable internal actual fun DownloadedHomeRow() {}
++
++@Composable internal actual fun selectedFolderVideos(folder: DownloadFolder?): List<DownloadItem> = emptyList()
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+@@ -130,3 +130,21 @@
+         }
+     }
+ }
++
++@Composable
++internal actual fun selectedFolderVideos(folder: DownloadFolder?): List<DownloadItem> {
++    val context = LocalContext.current
++    if (folder == null) return emptyList()
++    val files by produceState(initialValue = emptyList<DownloadItem>(), key1 = folder.treeUri) {
++        value = emptyList()
++        while (true) {
++            value = withContext(Dispatchers.IO) {
++                try { scanVideos(context, folder, DownloadsRepository.uiState.value.items) }
++                catch (_: SecurityException) { emptyList() }
++                catch (_: java.io.FileNotFoundException) { emptyList() }
++            }
++            delay(10000)
++        }
++    }
++    return files
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+@@ -100,6 +100,11 @@
+     var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
+     val speeds = rememberDownloadSpeeds(uiState.items)
+     val picker = rememberPlaylistDownloadFolderPicker(ProfileRepository.activeProfileId)
++    val folderVideos = selectedFolderVideos(picker?.folder ?: selectedDownloadFolder())
++    val externalFiles = remember(folderVideos, uiState.items) {
++        val saved = uiState.items.mapNotNull { it.localFileUri }.toSet()
++        folderVideos.filter { it.localFileUri !in saved }
++    }
+     val watchStatusOf = remember(watchProgressState, watchedState) {
+         { item: DownloadItem -> item.watchStatus(watchProgressState) }
+     }
+@@ -159,7 +164,10 @@
+                     }
+                 }
+             }
+-            downloadsRootContent(
++            items(externalFiles, key = { "folder:" + it.id }) { file ->
++                TextButton(onClick = { onOpenDownload(file) }) { Text(file.title) }
++            }
++            if (externalFiles.isEmpty() || uiState.items.isNotEmpty()) downloadsRootContent(
+                 items = uiState.items,
+                 speeds = speeds,
+                 watchStatusOf = watchStatusOf,

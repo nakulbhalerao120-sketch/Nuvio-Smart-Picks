@@ -1,0 +1,34 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
+@@ -161,7 +161,8 @@
+                 }
+             }
+             ?: throw AddonLinkException("The add-on no longer offers \"${pl.name}\". It may have been changed or removed.")
+-        val genres = genreOptions(catalog)
++        // Jio returns its complete lineup for every genre, including repeated channel IDs.
++        val genres = if (pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url)) emptyList() else genreOptions(catalog)
+         val limit = pageLimit(catalog)
+         val listName = pl.name
+         var seenTotal = ConcurrentHashMap.newKeySet<String>()
+@@ -203,8 +204,10 @@
+         val order = ArrayList<String>()
+         var count = 0
+         out.append("#EXTM3U\n")
++        val emittedIds = HashSet<String>()
+         for ((genre, metas) in groups) {
+             for (m in metas) {
++                if (!emittedIds.add(m.id)) continue
+                 val group = genre.ifBlank { m.genre ?: listName }
+                 if (group !in order) order += group
+                 out.append("#EXTINF:-1 tvg-name=\"").append(attr(m.name)).append('"')
+--- a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvSearch.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvSearch.kt
+@@ -197,7 +197,7 @@
+                     compareBy<LiveChannel>({ tiers[it.key] ?: 3 }, { cleanChannelName(it.name) }, { qualityRank(it.name) })
+                 )
+             }
+-            for (c in ranked) {
++            for (c in ranked.distinctBy { it.sourceId to it.name.trim().lowercase() }) {
+                 if (out.size >= MAX_HITS) break
+                 val current = programs[c.key]?.firstOrNull { now >= it.startMs && now < it.stopMs }
+                 out += LiveSearchHit(c, current, matchedProgram = false)
