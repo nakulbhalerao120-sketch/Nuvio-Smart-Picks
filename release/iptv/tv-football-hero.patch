@@ -1,0 +1,121 @@
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/MatchAgenda.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/MatchAgenda.kt
+index 5dd07e10a..51e226094 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/MatchAgenda.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/MatchAgenda.kt
+@@ -34,9 +34,9 @@ private fun AgendaText(value: String, size: Int, color: Color = ink, bold: Boole
+ }
+ 
+ @Composable
+-internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use24h: Boolean,
++internal fun MatchAgenda(events: List<SportsEvent>, channels: Map<String, List<ChannelMatch>>, follows: SportsFollows, sport: Sport, now: Long, use24h: Boolean,
+     loading: Boolean, hideScores: Boolean, showClips: Boolean, selectClips: (Boolean) -> Unit, select: (Sport) -> Unit, open: (SportsEvent) -> Unit) {
+-    Column(Modifier.fillMaxSize().padding(horizontal = 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
++    Column(Modifier.fillMaxSize().padding(bottom = SportsSpace.Bottom).padding(horizontal = 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+             SportsCatalog.hubSports.forEach { choice ->
+                 FilterIcon(choice.icon, choice.label, sport == choice, withLabel = true) { select(choice) }
+@@ -59,23 +59,63 @@ internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use
+                         when (it.state) { GameState.LIVE -> 0; GameState.PRE -> 1; GameState.OFF -> 2; GameState.POST -> 3 }
+                     }.thenBy { if (it.state == GameState.POST) -it.startMs else it.startMs }.thenBy { it.leagueId != "guide/wwe" })
+             }
+-            var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
++            var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+             val groups = remember(games, sport) {
+                 if (sport == Sport.FOOTBALL) games.groupBy { it.leagueId }.entries.sortedWith(
+-                    compareByDescending<Map.Entry<String, List<SportsEvent>>> { group -> group.value.any { it.state == GameState.LIVE } }
++                    compareByDescending<Map.Entry<String, List<SportsEvent>>> { group -> group.value.count { it.state == GameState.LIVE } }
+                         .thenBy { SportsCatalog.league(it.key)?.name }
+                 ).map { it.key to it.value } else listOf("" to games)
+             }
+-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
++            val featured = remember(games, sport, showClips) {
++                if (sport != Sport.FOOTBALL || showClips) emptyList() else games.filter { it.state == GameState.LIVE }.take(6)
++                    .ifEmpty { games.filter { it.state == GameState.PRE }.take(5) }
++            }
++            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+                 if (games.isEmpty()) item { AgendaText(if (loading) "Loading fixtures…" else if (showClips) "No finished events in the last five days." else "No scheduled events in this window.", 15, muted) }
++                if (featured.isNotEmpty()) item(key = "featured") {
++                    var index by remember { mutableIntStateOf(0) }
++                    val page = index.coerceIn(featured.indices)
++                    val ev = featured[page]
++                    SportsFeaturedCard(ev, page, featured.size, follows, now, use24h, hideScores,
++                        channels[ev.id]?.firstOrNull()?.channel?.name ?: ev.broadcasts.firstOrNull(), false,
++                        follows.reminders.any { it.eventId == ev.id }, Modifier.fillMaxWidth().height(170.dp),
++                        { step -> index = (page + step + featured.size) % featured.size }, { open(ev) }, { open(ev) })
++                }
++                if (sport == Sport.FOOTBALL && groups.isNotEmpty()) item(key = "league-controls") {
++                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                        Column(Modifier.weight(1f)) {
++                            AgendaText("Leagues", 17, bold = true)
++                            AgendaText("Showing ${groups.size} leagues", 12, muted)
++                        }
++                        val allOpen = groups.all { it.first in expanded }
++                        val label = if (allOpen) "Close all" else "Open all"
++                        FilterIcon("", label, allOpen, withLabel = true, onClick = { expanded = if (allOpen) arrayListOf() else ArrayList(groups.map { it.first }) })
++                    }
++                }
+                 groups.forEach { (id, matches) ->
+                     if (sport == Sport.FOOTBALL) {
+                         item(key = "group:$id") {
+-                            val label = (SportsCatalog.league(id)?.name ?: id) + " (" + matches.size + ")"
+-                            FilterIcon("", label, expanded == id, withLabel = true) { expanded = if (expanded == id) null else id }
++                            val league = SportsCatalog.league(id)
++                            val live = matches.count { it.state == GameState.LIVE }
++                            val available = matches.count { channels[it.id]?.isNotEmpty() == true }
++                            val isOpen = id in expanded
++                            val toggle = { expanded = ArrayList(if (isOpen) expanded - id else expanded + id) }
++                            var focused by remember { mutableStateOf(false) }
++                            val shape = RoundedCornerShape(12.dp)
++                            Row(Modifier.fillMaxWidth().clip(shape).background(Color(0xff181a20))
++                                .onFocusChanged { focused = it.isFocused }.border(2.dp, if (focused) ink else Color.Transparent, shape)
++                                .clickable(onClick = toggle).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
++                                verticalAlignment = Alignment.CenterVertically) {
++                                AgendaText(if (isOpen) "⌄" else "›", 20)
++                                LeagueMark(league, 30.dp)
++                                Box(Modifier.weight(1f)) { AgendaText(league?.name ?: id, 16, bold = true) }
++                                if (live > 0) AgendaText("$live live", 14, red, true)
++                                if (available > 0) AgendaText("$available on TV", 13, muted)
++                                AgendaText(matches.size.toString(), 14, muted)
++                            }
+                         }
+                     }
+-                    if (sport != Sport.FOOTBALL || expanded == id) {
++                    if (sport != Sport.FOOTBALL || id in expanded) {
+                         items(matches, key = { it.id }) { ev ->
+                             var focused by remember { mutableStateOf(false) }
+                             val shape = RoundedCornerShape(12.dp)
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt
+index 777ab8671..5c3a7beda 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt
+@@ -265,7 +265,7 @@ internal fun MyTeamsRows(
+                 }
+             } else if (hero != null && shownEv != null) {
+                 val previewing = preview != null
+-                HeroCard(
++                SportsFeaturedCard(
+                     ev = shownEv,
+                     index = if (previewing) 0 else heroAt,
+                     count = if (previewing) 1 else heroes.size,
+@@ -557,7 +557,7 @@ private fun OutlineBadge(text: String, color: Color) {
+  */
+ @OptIn(ExperimentalFoundationApi::class)
+ @Composable
+-private fun HeroCard(
++internal fun SportsFeaturedCard(
+     ev: SportsEvent,
+     index: Int,
+     count: Int,
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+index 9c7e4ae99..14c081e98 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+@@ -657,7 +657,7 @@ fun SportsScreen(
+                 BackHandler(enabled = !com.nuvio.tv.LocalSidebarExpanded.current) { openSidebar() }
+                 LiveText("My Sports", color = Color.White, size = 26.sp)
+                 Spacer(Modifier.height(8.dp))
+-                MatchAgenda(events, agendaSport, now, use24h, loading, settings.hideScores, showClips, { showClips = it }, { agendaSport = it }) { ev ->
++                MatchAgenda(events, matches, follows, agendaSport, now, use24h, loading, settings.hideScores, showClips, { showClips = it }, { agendaSport = it }) { ev ->
+                     fromRoute = null; fromLabel = null; openId = ev.id
+                 }
+             }
