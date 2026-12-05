@@ -1,0 +1,420 @@
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/MatchAgenda.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/MatchAgenda.kt
+new file mode 100644
+index 000000000..f918979f7
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/MatchAgenda.kt
+@@ -0,0 +1,114 @@
++package com.nuvio.tv.livetv.sports
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import coil3.compose.AsyncImage
++
++
++private val ink = Color.White
++private val muted = Color(0xffc4cbd4)
++private val red = Color(0xffff545e)
++
++@Composable
++private fun AgendaText(value: String, size: Int, color: Color = ink, bold: Boolean = false) {
++    BasicText(value, style = TextStyle(color = color, fontSize = size.sp,
++        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
++}
++
++@Composable
++internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use24h: Boolean,
++    loading: Boolean, hideScores: Boolean, select: (Sport) -> Unit, open: (SportsEvent) -> Unit) {
++    Column(Modifier.fillMaxSize().padding(horizontal = 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
++        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            SportsCatalog.hubSports.forEach { choice ->
++                FilterIcon(choice.icon, choice.label, sport == choice, withLabel = true) { select(choice) }
++            }
++        }
++        key(sport) {
++            val day = (now + 19_800_000L) / 86_400_000L
++            val games = remember(events, sport, day) {
++                events.filter { ev -> SportsCatalog.hubEvent(ev) && SportsCatalog.league(ev.leagueId)?.sport == sport }
++                    .distinctBy { it.id }
++                    .sortedWith(compareBy<SportsEvent> {
++                        when (it.state) { GameState.LIVE -> 0; GameState.PRE -> 1; GameState.OFF -> 2; GameState.POST -> 3 }
++                    }.thenBy { if (it.state == GameState.POST) -it.startMs else it.startMs }.thenBy { it.leagueId != "guide/wwe" })
++            }
++            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
++                if (games.isEmpty()) item { AgendaText(if (loading) "Loading fixtures…" else "No scheduled events in this window.", 15, muted) }
++                items(games, key = { it.id }) { ev ->
++                    var focused by remember { mutableStateOf(false) }
++                    val shape = RoundedCornerShape(12.dp)
++                    Row(Modifier.fillMaxWidth().clip(shape).background(Color(0xff1a212b))
++                        .onFocusChanged { focused = it.isFocused }
++                        .border(2.dp, if (focused) ink else Color.Transparent, shape)
++                        .clickable { open(ev) }.padding(10.dp),
++                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                        MatchCover(ev)
++                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
++                            if (ev.state == GameState.LIVE) AgendaText("● LIVE", 13, red, true)
++                            AgendaText(SportsCatalog.league(ev.leagueId)?.name.orEmpty(), 12, muted)
++                            AgendaText(ev.title, 17, bold = true)
++                            AgendaText(indiaDate(ev.startMs) + " · " + if (ev.hasTime) indiaClock(ev.startMs, use24h) + " IST" else "Time to be confirmed", 13)
++                            ev.subtitle?.takeIf { it.isNotBlank() }?.let { AgendaText(it, 13, muted) }
++                            if (!hideScores && ev.hasScore) AgendaText(ev.ordered(sport).joinToString("  ·  ") { "${it.team.abbr} ${it.score}" }, 13)
++                            if (ev.state == GameState.POST || ev.state == GameState.OFF) AgendaText(ev.status ?: if (ev.state == GameState.POST) "Finished" else "Postponed", 12, muted)
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun MatchCover(ev: SportsEvent) {
++    val league = SportsCatalog.league(ev.leagueId)
++    val sides = ev.sides
++    val colors = listOf(teamColor(sides.firstOrNull()?.team), leagueColor(league), teamColor(sides.getOrNull(1)?.team))
++    Box(Modifier.width(160.dp).aspectRatio(1.5f).clip(RoundedCornerShape(8.dp))
++        .background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) {
++        if (sides.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
++            sides.take(2).forEach { TeamLogo(it.team, 52.dp) }
++        } else {
++            LeagueMark(league, 48.dp)
++            val art = showArt.entries.firstOrNull { ev.leagueId == "guide/wwe" && ev.title.contains(it.key, ignoreCase = true) }?.value
++            val brand = SportsFeeds.brandLogo(ev.leagueId, ev.title)
++            (art ?: brand)?.let {
++                AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxSize(),
++                    contentScale = if (art != null) ContentScale.Crop else ContentScale.Fit)
++            }
++        }
++    }
++}
++
++private val showArt = mapOf(
++    "SmackDown" to "https://www.wwe.com/f/styles/og_image/public/all/2024/09/20240913_SD_ShowHub_clean--134655bf5cc180059b4af519a5e1e708.jpg",
++    "Raw" to "https://www.wwe.com/f/styles/og_image/public/all/2025/02/20250102_RAW_Netflix_ShowHub--7b447bacd3984e5269da2eda2f4d247c.jpg",
++    "NXT" to "https://www.wwe.com/f/styles/og_image/public/all/2024/10/20240930_NXTonCW_ShowHub--cac7cda26a1367a5672f0fbca5f84550.jpg"
++)
++
++private val indiaZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
++internal fun indiaClock(ms: Long, use24h: Boolean): String =
++    java.text.SimpleDateFormat(if (use24h) "HH:mm" else "h:mm a", java.util.Locale.ENGLISH)
++        .apply { timeZone = indiaZone }.format(java.util.Date(ms))
++private fun indiaDate(ms: Long): String =
++    java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH)
++        .apply { timeZone = indiaZone }.format(java.util.Date(ms))
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+index 53dfd437c..4c10a4790 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsCatalog.kt
+@@ -523,16 +523,16 @@ object SportsCatalog {
+     val hubSports = listOf(Sport.WRESTLING, Sport.CRICKET, Sport.FOOTBALL)
+     private val majorFootball = setOf(
+         "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bra.1", "arg.1", "usa.1", "ind.1",
+-        "eng.w.1", "usa.nwsl", "esp.w.1", "fra.w.1", "uefa.champions", "uefa.wchampions", "uefa.europa",
++        "uefa.champions", "uefa.europa",
+         "uefa.europa.conf", "uefa.super_cup", "conmebol.libertadores", "afc.champions", "caf.champions",
+-        "concacaf.champions", "fifa.world", "fifa.wwc", "fifa.cwc", "uefa.euro", "uefa.weuro",
++        "concacaf.champions", "fifa.world", "fifa.cwc", "uefa.euro",
+         "conmebol.america", "afc.asian.cup", "caf.nations", "concacaf.gold", "eng.fa", "esp.copa_del_rey",
+         "ita.coppa_italia", "ger.dfb_pokal", "fra.coupe_de_france"
+     )
+     fun hubLeague(l: League): Boolean = when (l.sport) {
+         Sport.WRESTLING -> l.id == "guide/wwe" || l.id == "guide/aew"
+         Sport.CRICKET -> l.id in setOf("cricket/panel", "guide/cricket", "cricket/8048")
+-        Sport.FOOTBALL -> l.id.startsWith("soccer/") && l.id.substringAfter('/') in majorFootball
++        Sport.FOOTBALL -> !l.women && l.id.startsWith("soccer/") && l.id.substringAfter('/') in majorFootball
+         else -> false
+     }
+     fun hubEvent(ev: SportsEvent): Boolean =
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsDesign.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsDesign.kt
+index 6c5a23453..55ae249b7 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsDesign.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsDesign.kt
+@@ -70,7 +70,7 @@ import androidx.tv.material3.Icon
+ import coil3.compose.AsyncImage
+ import com.nuvio.tv.livetv.ui.ChannelLogo
+ import com.nuvio.tv.livetv.ui.LiveText
+-import com.nuvio.tv.livetv.ui.formatClock
++import com.nuvio.tv.livetv.sports.indiaClock as formatClock
+ import com.nuvio.tv.livetv.sports.probe.SportsProbeResult
+ import com.nuvio.tv.livetv.sports.probe.SportsProbeStatusLine
+ import com.nuvio.tv.livetv.sports.probe.sportsRowQuality
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameExtras.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameExtras.kt
+index bfbcc9256..7db9f7aed 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameExtras.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameExtras.kt
+@@ -191,7 +191,7 @@ private fun PanelTitle(text: String) {
+ 
+ // ------------------------------------------------------------------ before it starts
+ 
+-private val meetingDate = SimpleDateFormat("MMM yyyy", Locale.getDefault())
++private val meetingDate = SimpleDateFormat("MMM yyyy", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }
+ 
+ @Composable
+ private fun FormPanel(x: GameExtras) {
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameParts.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameParts.kt
+index 71532b17d..8059d75a5 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameParts.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsGameParts.kt
+@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.nuvio.tv.livetv.model.EpgProgram
+ import com.nuvio.tv.livetv.ui.LiveText
+-import com.nuvio.tv.livetv.ui.formatClock
++import com.nuvio.tv.livetv.sports.indiaClock as formatClock
+ import com.nuvio.tv.ui.theme.NuvioTheme
+ 
+ /*
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt
+index 6a0a69394..777ab8671 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsMyTeams.kt
+@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.nuvio.tv.livetv.ui.LiveText
+-import com.nuvio.tv.livetv.ui.formatClock
++import com.nuvio.tv.livetv.sports.indiaClock as formatClock
+ import com.nuvio.tv.ui.theme.NuvioTheme
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.first
+@@ -72,7 +72,7 @@ import java.util.Locale
+ 
+ /** "Today", "Tomorrow", "Yesterday", or "Sat 24 Oct". */
+ internal fun dayWord(ms: Long, now: Long): String {
+-    fun day(t: Long) = Calendar.getInstance().apply {
++    fun day(t: Long) = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply {
+         timeInMillis = t; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+     }.timeInMillis
+     val diff = Math.round((day(ms) - day(now)) / 86_400_000.0).toInt()
+@@ -80,7 +80,7 @@ internal fun dayWord(ms: Long, now: Long): String {
+         0 -> "Today"
+         1 -> "Tomorrow"
+         -1 -> "Yesterday"
+-        else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(ms))
++        else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date(ms))
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPreGame.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPreGame.kt
+index 65a991970..606d59534 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPreGame.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsPreGame.kt
+@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.nuvio.tv.livetv.ui.LiveText
+-import com.nuvio.tv.livetv.ui.formatClock
++import com.nuvio.tv.livetv.sports.indiaClock as formatClock
+ import java.text.SimpleDateFormat
+ import java.util.Date
+ import java.util.Locale
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRecord.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRecord.kt
+index c55b8a501..8c4c98293 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRecord.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRecord.kt
+@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.nuvio.tv.livetv.record.RecordingSchedule
+ import com.nuvio.tv.livetv.ui.LiveText
+-import com.nuvio.tv.livetv.ui.formatClock
++import com.nuvio.tv.livetv.sports.indiaClock as formatClock
+ import com.nuvio.tv.ui.theme.NuvioTheme
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.MutableStateFlow
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+index cdf4a837d..44380a17f 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -3633,7 +3633,7 @@ class SportsRepository @Inject constructor(
+ 
+     // ------------------------------------------------------------------ days
+ 
+-    fun dayStart(offset: Int): Long = Calendar.getInstance().apply {
++    fun dayStart(offset: Int): Long = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply {
+         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+         add(Calendar.DAY_OF_MONTH, offset)
+     }.timeInMillis
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+index efb16874a..16135d734 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+@@ -113,7 +113,7 @@ import com.nuvio.tv.livetv.ui.drawGuideBackdrop
+ import com.nuvio.tv.livetv.ui.LiveTextField
+ import com.nuvio.tv.livetv.ui.ThemeGlow
+ import com.nuvio.tv.livetv.ui.drawThemeGlow
+-import com.nuvio.tv.livetv.ui.formatClock
++import com.nuvio.tv.livetv.sports.indiaClock as formatClock
+ import com.nuvio.tv.ui.theme.NuvioTheme
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.ensureActive
+@@ -240,6 +240,7 @@ fun SportsScreen(
+     viewModel: SportsViewModel = hiltViewModel(),
+     onOpenMultiview: (String?) -> Unit = {}
+ ) {
++    var agendaSport by rememberSaveable { mutableStateOf(Sport.WRESTLING) }
+     val events by viewModel.events.collectAsStateWithLifecycle()
+     val known by viewModel.known.collectAsStateWithLifecycle()
+     val matches by viewModel.matches.collectAsStateWithLifecycle()
+@@ -325,7 +326,7 @@ fun SportsScreen(
+     val openSidebar = com.nuvio.tv.LocalOpenSidebar.current
+ 
+     // ---- the video window: the shared player, shown where the page puts its slot
+-    val videoOn = settings.videoWindow && hasChannels
++    val videoOn = openId != null && settings.videoWindow && hasChannels
+     var playerRef by remember { mutableStateOf<androidx.media3.common.Player?>(null) }
+     val lifecycleOwner = LocalLifecycleOwner.current
+     DisposableEffect(videoOn, lifecycleOwner) {
+@@ -624,12 +625,12 @@ fun SportsScreen(
+                 onQuickWatch = ::quickWatch,
+                 backLabel = fromLabel ?: "Sports",
+                 others = remember(known, opened.id, opened.startMs) {
+-                    val day = java.util.Calendar.getInstance().apply {
++                    val day = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply {
+                         timeInMillis = opened.startMs
+                         set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                         set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                     }.timeInMillis
+-                    val next = java.util.Calendar.getInstance().apply { timeInMillis = day; add(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis
++                    val next = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply { timeInMillis = day; add(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+                     stripGames(opened, known, day, next)
+                 },
+                 windowInUse = windowInUse,
+@@ -651,62 +652,14 @@ fun SportsScreen(
+             // Left at the start of a row stays put (Back is the way up to the top), so paging back
+             // through past games doesn't throw you up to the top bar or open the menu. From the top
+             // bar, Left still opens Nuvio's menu.
+-            else -> Box(
+-                Modifier.fillMaxSize().onKeyEvent { e ->
+-                    if (e.key != Key.DirectionLeft || e.type != KeyEventType.KeyDown || topBarFocused) {
+-                        return@onKeyEvent false
+-                    }
+-                    hubFocusManager.moveFocus(FocusDirection.Left)
+-                    true
++            else -> Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 32.dp, top = 18.dp)) {
++                BackHandler(enabled = !com.nuvio.tv.LocalSidebarExpanded.current) { openSidebar() }
++                LiveText("My Sports", color = Color.White, size = 26.sp)
++                Spacer(Modifier.height(8.dp))
++                MatchAgenda(events, agendaSport, now, use24h, loading, settings.hideScores, { agendaSport = it }) { ev ->
++                    fromRoute = null; fromLabel = null; openId = ev.id
+                 }
+-            ) { SportsHub(
+-                firstChip = sportsFirstChip,
+-                pageChip = sportsPageChip,
+-                topBarFocused = topBarFocused,
+-                onBackToTop = { hubToTop(toPage = true) },
+-                onTopBarFocus = { topBarFocused = it },
+-                events = events,
+-                known = known,
+-                rowsState = rowsState,
+-                rowState = { key, start -> rowStates.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState(start) } },
+-                lastRowFocus = rowFocus[0],
+-                onRowFocus = { rowFocus[0] = it },
+-                rowsReturning = rowsReturning,
+-                onRowsReturned = { rowsReturning = false },
+-                matches = matches,
+-                follows = follows,
+-                settings = settings,
+-                now = now,
+-                use24h = use24h,
+-                loading = loading,
+-                matching = matching,
+-                problem = problem,
+-                updateNote = updateNote,
+-                hasChannels = hasChannels,
+-                videoOn = videoOn,
+-                playingKey = playingKey,
+-                day = day,
+-                onDay = { day = it },
+-                chip = chip,
+-                onChip = { chip = it },
+-                allSportPick = allSportPick,
+-                onAllSportPick = { allSportPick = it; leaguePick = null },
+-                leaguePick = leaguePick,
+-                onLeaguePick = { leaguePick = it },
+-                hubFocus = hubFocus,
+-                listState = listState,
+-                requesterFor = ::requesterFor,
+-                returnTo = returnTo,
+-                onReturned = { returnTo = null; rowsReturning = false },
+-                videoSlot = videoSlot,
+-                viewModel = viewModel,
+-                // Opened here: Back comes back here.
+-                onOpen = { ev -> fromRoute = null; fromLabel = null; openId = ev.id },
+-                onQuickWatch = ::quickWatch,
+-                onPick = { picker = true },
+-                onOpenMultiview = { onOpenMultiview(viewModel.prepareMultiview()) },
+-                onWatchChannel = { ch -> SportsLaunch.openedFromSports(); viewModel.watchChannel(ch); onOpenLive() }
+-            ) }
++            }
+         }
+         // The picture, on top of the page where its slot is (one view for every page, so it
+         // never restarts), then the rounded corners and the "nothing playing" note over it.
+@@ -1038,7 +991,7 @@ private fun SportsHub(
+             LiveText("${lv.name} · the next 7 days", color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold, modifier = dm.padding(start = 4.dp, top = SportsSpace.RowPad, bottom = SportsSpace.RowPad))
+         } else {
+             // A week back to a week ahead; opens on Yesterday and Today, and scrolls.
+-            val dayFmt = remember { SimpleDateFormat("EEE d", Locale.getDefault()) }
++            val dayFmt = remember { SimpleDateFormat("EEE d", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") } }
+             LazyRow(
+                 dm
+                     .onFocusChanged { if (!it.hasFocus) showPickedDay() }
+@@ -1151,9 +1104,9 @@ private fun SportsHub(
+             0 -> "today"
+             1 -> "tomorrow"
+             -1 -> "yesterday"
+-            else -> "on " + SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(viewModel.repo.dayStart(day) + 12 * 3_600_000L))
++            else -> "on " + SimpleDateFormat("EEE d MMM", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date(viewModel.repo.dayStart(day) + 12 * 3_600_000L))
+         }
+-        val nextWord = SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(viewModel.repo.dayStart(next) + 12 * 3_600_000L))
++        val nextWord = SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date(viewModel.repo.dayStart(next) + 12 * 3_600_000L))
+         "No $name games $whenWord" to "Showing the next match day: $nextWord"
+     }
+     val leagueEmpty: String? = pickedLeague?.let { "No ${it.name} games this day or in the week ahead." }
+@@ -2217,7 +2170,7 @@ private fun GamePage(
+                 // Too far off to have been looked for yet: say when it will be.
+                 ev.startMs - System.currentTimeMillis() > SportsMatcher.AHEAD_MS -> LiveText(
+                     "Your channels are checked for this game from " +
+-                        java.text.SimpleDateFormat(if (use24h) "EEE HH:mm" else "EEE h:mm a", java.util.Locale.getDefault())
++                        java.text.SimpleDateFormat(if (use24h) "EEE HH:mm" else "EEE h:mm a", java.util.Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }
+                             .format(java.util.Date(ev.startMs - SportsMatcher.AHEAD_MS)) +
+                         ". To search now, open Fix channel and choose Find Channels.",
+                     color = SportsLook.Dim, size = 12.sp, maxLines = 3
+@@ -2356,7 +2309,7 @@ private fun GamePage(
+                     }
+                     ev.state == GameState.PRE -> {
+                         LiveText(
+-                            SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(ev.startMs)) + " · " + startLabel(ev, use24h),
++                            SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date(ev.startMs)) + " · " + startLabel(ev, use24h),
+                             size = 14.sp, weight = FontWeight.Bold
+                         )
+                         if (ev.broadcasts.isNotEmpty()) LiveText("On TV: " + ev.broadcasts.joinToString(", "), color = SportsLook.Dim, size = 12.sp)
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsUi.kt b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsUi.kt
+index ebcc8ed1d..3dd2f48c4 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsUi.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsUi.kt
+@@ -2,7 +2,7 @@ package com.nuvio.tv.livetv.sports
+ 
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.luminance
+-import com.nuvio.tv.livetv.ui.formatClock
++import com.nuvio.tv.livetv.sports.indiaClock as formatClock
+ 
+ // ------------------------------------------------------------------ colors
+ 

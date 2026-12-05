@@ -1,0 +1,317 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+index ab2cb90..cdcbe27 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+@@ -520,16 +520,16 @@ object SportsCatalog {
+     val hubSports = listOf(Sport.WRESTLING, Sport.CRICKET, Sport.FOOTBALL)
+     private val majorFootball = setOf(
+         "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bra.1", "arg.1", "usa.1", "ind.1",
+-        "eng.w.1", "usa.nwsl", "esp.w.1", "fra.w.1", "uefa.champions", "uefa.wchampions", "uefa.europa",
++        "uefa.champions", "uefa.europa",
+         "uefa.europa.conf", "uefa.super_cup", "conmebol.libertadores", "afc.champions", "caf.champions",
+-        "concacaf.champions", "fifa.world", "fifa.wwc", "fifa.cwc", "uefa.euro", "uefa.weuro",
++        "concacaf.champions", "fifa.world", "fifa.cwc", "uefa.euro",
+         "conmebol.america", "afc.asian.cup", "caf.nations", "concacaf.gold", "eng.fa", "esp.copa_del_rey",
+         "ita.coppa_italia", "ger.dfb_pokal", "fra.coupe_de_france"
+     )
+     fun hubLeague(l: League): Boolean = when (l.sport) {
+         Sport.WRESTLING -> l.id == "guide/wwe" || l.id == "guide/aew"
+         Sport.CRICKET -> l.id in setOf("cricket/panel", "guide/cricket", "cricket/8048")
+-        Sport.FOOTBALL -> l.id.startsWith("soccer/") && l.id.substringAfter('/') in majorFootball
++        Sport.FOOTBALL -> !l.women && l.id.startsWith("soccer/") && l.id.substringAfter('/') in majorFootball
+         else -> false
+     }
+     fun hubEvent(ev: SportsEvent): Boolean =
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt
+index 0146e37..d38f35c 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt
+@@ -77,20 +77,20 @@ internal object SportsDates {
+ 
+     /** Midnight on the device, [offset] days from today. */
+     fun dayStart(offset: Int, now: Long = LiveTvClock.nowMs()): Long {
+-        val t = CivilTime.at(now, LiveTvTimeZones.SYSTEM)
++        val t = CivilTime.at(now, "Asia/Kolkata")
+         // Step by calendar days (not 24 hours: clock changes).
+         val d = CivilTime.atUtc((CivilTime.daysFromCivil(t.year, t.month, t.day) + offset) * DAY)
+-        return CivilTime.toEpochMs(d.year, d.month, d.day, 0, 0, 0, LiveTvTimeZones.SYSTEM)
++        return CivilTime.toEpochMs(d.year, d.month, d.day, 0, 0, 0, "Asia/Kolkata")
+     }
+ 
+     /** Midnight (device time) of the day [ms] falls on. */
+     fun dayOf(ms: Long): Long {
+-        val t = CivilTime.at(ms, LiveTvTimeZones.SYSTEM)
+-        return CivilTime.toEpochMs(t.year, t.month, t.day, 0, 0, 0, LiveTvTimeZones.SYSTEM)
++        val t = CivilTime.at(ms, "Asia/Kolkata")
++        return CivilTime.toEpochMs(t.year, t.month, t.day, 0, 0, 0, "Asia/Kolkata")
+     }
+ 
+     /** A local calendar date at midnight on the device (events that come with a date only). */
+-    fun localDate(year: Int, month: Int, day: Int): Long = CivilTime.toEpochMs(year, month, day, 0, 0, 0, LiveTvTimeZones.SYSTEM)
++    fun localDate(year: Int, month: Int, day: Int): Long = CivilTime.toEpochMs(year, month, day, 0, 0, 0, "Asia/Kolkata")
+ 
+     /** The date part of an ISO string ("2026-10-20") as midnight on the device, or null. */
+     fun localDateOf(iso: String?): Long? {
+@@ -101,20 +101,20 @@ internal object SportsDates {
+ 
+     /** 0 = Monday … 6 = Sunday, for [ms] on the device. */
+     private fun weekday(ms: Long): Int {
+-        val days = (ms + LiveTvTimeZones.offsetMs(LiveTvTimeZones.SYSTEM, ms)).floorDiv(DAY)
++        val days = (ms + LiveTvTimeZones.offsetMs("Asia/Kolkata", ms)).floorDiv(DAY)
+         // 1970-01-01 was a Thursday (index 3).
+         return ((days + 3) % 7 + 7).toInt() % 7
+     }
+ 
+     /** "Sun 2 Nov". */
+     fun dayLabel(ms: Long): String {
+-        val t = CivilTime.at(ms, LiveTvTimeZones.SYSTEM)
++        val t = CivilTime.at(ms, "Asia/Kolkata")
+         return "${DAYS[weekday(ms)]} ${t.day} ${MONTHS[t.month - 1]}"
+     }
+ 
+     /** "Sun 2". */
+     fun shortDayLabel(ms: Long): String {
+-        val t = CivilTime.at(ms, LiveTvTimeZones.SYSTEM)
++        val t = CivilTime.at(ms, "Asia/Kolkata")
+         return "${DAYS[weekday(ms)]} ${t.day}"
+     }
+ 
+@@ -122,23 +122,23 @@ internal object SportsDates {
+     fun weekdayLabel(ms: Long): String = DAYS[weekday(ms)]
+ 
+     /** "Nov". */
+-    fun monthLabel(ms: Long): String = MONTHS[CivilTime.at(ms, LiveTvTimeZones.SYSTEM).month - 1]
++    fun monthLabel(ms: Long): String = MONTHS[CivilTime.at(ms, "Asia/Kolkata").month - 1]
+ 
+     /** "2 Nov 2026". */
+     fun longDateLabel(ms: Long): String {
+-        val t = CivilTime.at(ms, LiveTvTimeZones.SYSTEM)
++        val t = CivilTime.at(ms, "Asia/Kolkata")
+         return "${t.day} ${MONTHS[t.month - 1]} ${t.year}"
+     }
+ 
+     /** Today's date on the device as "yyyy-MM-dd". */
+     fun localIsoDate(now: Long = LiveTvClock.nowMs()): String {
+-        val t = CivilTime.at(now, LiveTvTimeZones.SYSTEM)
++        val t = CivilTime.at(now, "Asia/Kolkata")
+         return "${t.year}-${two(t.month)}-${two(t.day)}"
+     }
+ 
+     /** The device's year and month now. */
+     fun localYearMonth(now: Long = LiveTvClock.nowMs()): Pair<Int, Int> {
+-        val t = CivilTime.at(now, LiveTvTimeZones.SYSTEM)
++        val t = CivilTime.at(now, "Asia/Kolkata")
+         return t.year to t.month
+     }
+ }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt
+index b64515d..3a854fb 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt
+@@ -43,7 +43,7 @@ internal fun floorMod(a: Int, n: Int): Int = ((a % n) + n) % n
+ 
+ /** "7:30 PM" or "19:30" (the Live TV clock setting), for text built off the main thread. */
+ internal fun clockText(ms: Long, use24h: Boolean = LiveTvPreferences.currentSettings().use24HourClock): String {
+-    val t = CivilTime.at(ms, LiveTvTimeZones.SYSTEM)
++    val t = CivilTime.at(ms, "Asia/Kolkata")
+     if (use24h) return t.hour.toString().padStart(2, '0') + ":" + t.minute.toString().padStart(2, '0')
+     val h12 = when (val h = t.hour % 12) { 0 -> 12; else -> h }
+     return "$h12:${t.minute.toString().padStart(2, '0')} ${if (t.hour < 12) "AM" else "PM"}"
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt
+new file mode 100644
+index 0000000..90a7c85
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt
+@@ -0,0 +1,106 @@
++package com.nuvio.app.features.livetv.ui.sports
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import coil3.compose.AsyncImage
++import com.nuvio.app.features.livetv.sports.*
++
++private val ink = Color.White
++private val muted = Color(0xffc4cbd4)
++private val red = Color(0xffff545e)
++
++@Composable
++private fun AgendaText(value: String, size: Int, color: Color = ink, bold: Boolean = false) {
++    BasicText(value, style = TextStyle(color = color, fontSize = size.sp,
++        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
++}
++
++@Composable
++internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use24h: Boolean,
++    loading: Boolean, hideScores: Boolean, select: (Sport) -> Unit, open: (SportsEvent) -> Unit) {
++    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
++        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            SportsCatalog.hubSports.forEach { choice ->
++                Chip(choice.label, selected = sport == choice, onClick = { select(choice) })
++            }
++        }
++        key(sport) {
++            val day = (now + 19_800_000L) / 86_400_000L
++            val games = remember(events, sport, day) {
++                events.filter { ev -> SportsCatalog.hubEvent(ev) && SportsCatalog.league(ev.leagueId)?.sport == sport }
++                    .distinctBy { it.id }
++                    .sortedWith(compareBy<SportsEvent> {
++                        when (it.state) { GameState.LIVE -> 0; GameState.PRE -> 1; GameState.OFF -> 2; GameState.POST -> 3 }
++                    }.thenBy { if (it.state == GameState.POST) -it.startMs else it.startMs }.thenBy { it.leagueId != "guide/wwe" })
++            }
++            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
++                if (games.isEmpty()) item { AgendaText(if (loading) "Loading fixtures…" else "No scheduled events in this window.", 15, muted) }
++                items(games, key = { it.id }) { ev ->
++                    var focused by remember { mutableStateOf(false) }
++                    val shape = RoundedCornerShape(12.dp)
++                    Row(Modifier.fillMaxWidth().clip(shape).background(Color(0xff1a212b))
++                        .onFocusChanged { focused = it.isFocused }
++                        .border(2.dp, if (focused) ink else Color.Transparent, shape)
++                        .clickable { open(ev) }.padding(10.dp),
++                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                        MatchCover(ev)
++                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
++                            if (ev.state == GameState.LIVE) AgendaText("● LIVE", 13, red, true)
++                            AgendaText(SportsCatalog.league(ev.leagueId)?.name.orEmpty(), 12, muted)
++                            AgendaText(ev.title, 17, bold = true)
++                            AgendaText(SportsDates.dayLabel(ev.startMs) + " · " + if (ev.hasTime) clockText(ev.startMs, use24h) + " IST" else "Time to be confirmed", 13)
++                            ev.subtitle?.takeIf { it.isNotBlank() }?.let { AgendaText(it, 13, muted) }
++                            if (!hideScores && ev.hasScore) AgendaText(ev.ordered(sport).joinToString("  ·  ") { "${it.team.abbr} ${it.score}" }, 13)
++                            if (ev.state == GameState.POST || ev.state == GameState.OFF) AgendaText(ev.status ?: if (ev.state == GameState.POST) "Finished" else "Postponed", 12, muted)
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun MatchCover(ev: SportsEvent) {
++    val league = SportsCatalog.league(ev.leagueId)
++    val sides = ev.sides
++    val colors = listOf(teamColor(sides.firstOrNull()?.team), leagueColor(league), teamColor(sides.getOrNull(1)?.team))
++    Box(Modifier.width(104.dp).aspectRatio(1.5f).clip(RoundedCornerShape(8.dp))
++        .background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) {
++        if (sides.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
++            sides.take(2).forEach { TeamLogo(it.team, 36.dp) }
++        } else {
++            LeagueMark(league, 48.dp)
++            val art = showArt.entries.firstOrNull { ev.leagueId == "guide/wwe" && ev.title.contains(it.key, ignoreCase = true) }?.value
++            val brand = SportsFeeds.brandLogo(ev.leagueId, ev.title)
++            (art ?: brand)?.let {
++                AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxSize(),
++                    contentScale = if (art != null) ContentScale.Crop else ContentScale.Fit)
++            }
++        }
++    }
++}
++
++private val showArt = mapOf(
++    "SmackDown" to "https://www.wwe.com/f/styles/og_image/public/all/2024/09/20240913_SD_ShowHub_clean--134655bf5cc180059b4af519a5e1e708.jpg",
++    "Raw" to "https://www.wwe.com/f/styles/og_image/public/all/2025/02/20250102_RAW_Netflix_ShowHub--7b447bacd3984e5269da2eda2f4d247c.jpg",
++    "NXT" to "https://www.wwe.com/f/styles/og_image/public/all/2024/10/20240930_NXTonCW_ShowHub--cac7cda26a1367a5672f0fbca5f84550.jpg"
++)
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+index 73ad728..20e8064 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+@@ -164,77 +164,19 @@ fun SportsScreen(
+             delay(SPORTS_HUB_TICK_MS - currentTime.mod(SPORTS_HUB_TICK_MS))
+         }
+     }
+-    var tabIndex by rememberSaveable { mutableIntStateOf(if (follows.isEmpty) SportsTab.ALL.ordinal else SportsTab.MINE.ordinal) }
+-    val tab = SportsTab.entries[tabIndex.coerceIn(0, SportsTab.entries.lastIndex)]
+-    androidx.compose.runtime.SideEffect {
+-        if (tab == SportsTab.MINE) SportsWatchSelection.select(mine = true)
+-    }
+-    var showSettings by remember { mutableStateOf(false) }
+-    var searchQuery by rememberSaveable { mutableStateOf("") }
+-    val scope = rememberCoroutineScope()
+-    val onHighlights: (SportsEvent) -> Unit = { ev -> playGameHighlights(ev, actions, scope) }
+-
++    var selected by rememberSaveable { mutableStateOf(Sport.WRESTLING) }
++    androidx.compose.runtime.SideEffect { SportsWatchSelection.select(mine = false, day = 0, sport = selected.name) }
+     Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
+         SportsHubHeader(
+-            title = stringResource(Res.string.livetv_sports),
+-            time = sportsClock(now),
+-            onBack = onBack,
++            title = "My Sports", time = com.nuvio.app.features.livetv.sports.clockText(now, use24h) + " IST", onBack = onBack,
+             actions = {
+-                if (loading || matching) NuvioLoadingIndicator(size = NuvioTokens.Space.s16)
+-                if (isMultiviewSupported) {
+-                    IconButton(onClick = actions.onOpenMultiview) {
+-                        Icon(Icons.Filled.GridView, contentDescription = "Open Multiview", tint = tokens.colors.textPrimary)
+-                    }
+-                }
+                 IconButton(onClick = { repo.refreshNow() }) {
+                     Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = tokens.colors.textPrimary)
+                 }
+-                IconButton(onClick = { showSettings = true }) {
+-                    Icon(Icons.Filled.Tune, contentDescription = "Sports settings", tint = tokens.colors.textPrimary)
+-                }
+             },
+         )
+-        Row(
+-            modifier = Modifier.fillMaxWidth().padding(horizontal = NuvioTokens.Space.s12),
+-            verticalAlignment = Alignment.CenterVertically,
+-        ) {
+-            Row(
+-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = NuvioTokens.Space.s6),
+-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+-            ) {
+-                Chip(stringResource(Res.string.livetv_sports_my_sports), selected = tab == SportsTab.MINE, onClick = { tabIndex = SportsTab.MINE.ordinal })
+-                Chip(stringResource(Res.string.livetv_sports_all_events), selected = tab == SportsTab.ALL, onClick = { tabIndex = SportsTab.ALL.ordinal })
+-                Chip(stringResource(Res.string.livetv_sports_following), selected = tab == SportsTab.FOLLOWING, onClick = { tabIndex = SportsTab.FOLLOWING.ordinal })
+-                Chip("Networks", selected = tab == SportsTab.NETWORKS, onClick = { tabIndex = SportsTab.NETWORKS.ordinal })
+-            }
+-            IconButton(onClick = { repo.updateSettings { it.copy(hideScores = !it.hideScores) } }) {
+-                Icon(
+-                    imageVector = if (settings.hideScores) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+-                    contentDescription = stringResource(
+-                        if (settings.hideScores) Res.string.livetv_sports_show_scores else Res.string.livetv_sports_hide_scores
+-                    ),
+-                    tint = if (settings.hideScores) tokens.colors.accent else tokens.colors.textPrimary,
+-                )
+-            }
+-        }
+-        problem?.let {
+-            Text(it, style = MaterialTheme.typography.bodySmall, color = tokens.colors.danger, modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16), maxLines = 2, overflow = TextOverflow.Ellipsis)
+-        }
+-        val withSearch = tab == SportsTab.MINE || tab == SportsTab.ALL
+-        if (withSearch) {
+-            SportsSearchBar(searchQuery, { searchQuery = it }, Modifier.padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4))
+-        }
+-        if (withSearch && searchQuery.isNotBlank()) {
+-            SportsSearchTab(known, follows, actions, searchQuery)
+-        } else when (tab) {
+-            SportsTab.MINE -> MySportsTab(known, follows, settings, matches, now, use24h, actions, onHighlights, onPick = { tabIndex = SportsTab.FOLLOWING.ordinal })
+-            SportsTab.ALL -> AllEventsTab(events, known, follows, settings, matches, now, use24h, loading, actions, onHighlights)
+-            SportsTab.FOLLOWING -> SportsFollowingTab(follows, settings, actions)
+-            SportsTab.NETWORKS -> SportsNetworksTab(actions)
+-        }
++        MatchAgenda(events, selected, now, use24h, loading, settings.hideScores, { selected = it }, actions.onOpenGame)
+     }
+-
+-    if (screenActive && showSettings) SportsSettingsSheet(settings, onDismiss = { showSettings = false })
+     if (screenActive) GameAlertsOffer()
+ }
+ 
