@@ -164,7 +164,7 @@ index 0000000..90a7c85
 +    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 +        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 +            SportsCatalog.hubSports.forEach { choice ->
-+                Chip(choice.label, selected = sport == choice, onClick = { select(choice) })
++                com.nuvio.app.core.ui.Chip(choice.label, selected = sport == choice, onClick = { select(choice) })
 +            }
 +        }
 +        key(sport) {
