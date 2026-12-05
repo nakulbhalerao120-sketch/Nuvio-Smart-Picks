@@ -1,0 +1,254 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
+index 72e7e27..320a20f 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
+@@ -556,6 +556,18 @@ internal object LiveTvPlayback {
+             return LiveFallback(channel, req)
+         }
+         // 2. Another channel by the same name; 3. another channel showing the same game (Sports).
++        var failedKey = channel.key
++        while (true) {
++            val tried = synchronized(lock) { backupTried += failedKey; backupTried.toSet() }
++            val pick = com.nuvio.app.features.livetv.sports.SportsRepository.nextWatchSource(failedKey) { it.key !in tried } ?: break
++            val req = try { requestFor(pick) }
++                catch (e: kotlinx.coroutines.CancellationException) { throw e }
++                catch (_: Exception) { failedKey = pick.key; continue }
++            synchronized(lock) { playing[req.url] = pick }
++            currentKey = pick.key
++            LiveTvPreferences.recordWatched(pick.key, addToRecent = false)
++            return LiveFallback(pick, req, switchedFrom = channel)
++        }
+         val sameName = backupFor(channel)
+         val next = sameName ?: gameFailoverFor(channel)
+         if (next == null) {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+index cdcbe27..d468974 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
+@@ -514,6 +514,7 @@ object SportsCatalog {
+      */
+     private val excludedCricket = Regex("""\b(women(?:'s|s)?|ladies|girls|boys|youth|under[ -]?\d{2}|u[ -]?\d{2}|india[ -](?:a|b|w|emerging)|ind[ -]w|wpl)\b""", RegexOption.IGNORE_CASE)
+     private val indiaTeam = Regex("""^(?:india|ind)(?: men's?(?: cricket team)?)?$""", RegexOption.IGNORE_CASE)
++    private val retiredCricket = Regex("""(?i)\b(legends?|masters?|retired|veterans?|champions of legends|emerging|development|academy)\b""")
+     private val indiaFixture = Regex("""\b(?:india|ind)\s+v(?:s|ersus)?\.?\s|\bv(?:s|ersus)?\.?\s+(?:india|ind)\b""", RegexOption.IGNORE_CASE)
+     private val iplName = Regex("""\b(?:ipl|indian premier league)\b""", RegexOption.IGNORE_CASE)
+ 
+@@ -540,9 +541,13 @@ object SportsCatalog {
+         val sides = ev.sides.flatMap { listOf(it.team.fullName, it.team.name, it.team.abbr) }
+         val text = (sides + listOfNotNull(ev.title, ev.subtitle, league(ev.leagueId)?.name)).joinToString(" ")
+         if (excludedCricket.containsMatchIn(text)) return false
+-        if (ev.leagueId == "cricket/8048" || iplName.containsMatchIn(text)) return true
+-        return if (sides.isEmpty()) indiaFixture.containsMatchIn(ev.title)
+-            else sides.any { indiaTeam.matches(it.trim()) }
++        if (ev.sides.size != 2 || ev.source != EventSource.ESPN) return false
++        if (ev.leagueId == "cricket/8048") return true
++        if (ev.leagueId != "cricket/panel") return false
++        if (retiredCricket.containsMatchIn(text)) return false
++        return ev.sides.any { side ->
++            listOf(side.team.name, side.team.fullName).any { indiaTeam.matches(it.trim()) }
++        }
+     }
+ 
+     fun shown(league: League, s: SportsSettings): Boolean {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt
+index f1552b9..7cec0f5 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt
+@@ -835,7 +835,8 @@ internal class SportsFeeds {
+                 broadcasts = broadcasts.toList(),
+                 situation = situation,
+                 progress = progress,
+-                espnId = espnId
++                espnId = espnId,
++                endMs = end?.takeIf { it > start }
+             )
+         }
+ 
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+index 2363e85..b810355 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+@@ -483,6 +483,26 @@ internal object SportsRepository {
+     private const val VIDEO_EMPTY_FRESH_MS = 5 * 60_000L
+ 
+     /** One look through your sports addons for [ev], shown add-on by add-on as each answers; true when something was found. */
++    private val watchQueue = MutableStateFlow<List<ChannelMatch>>(emptyList())
++
++    internal suspend fun watchCandidates(ev: SportsEvent): List<ChannelMatch> {
++        val addons = SportsAddonSource.find(ev, liveOnly = true).live
++        _addonLive.update { it + (ev.id to addons) }
++        fun height(m: ChannelMatch) = reportedSportsQuality(m.quality.orEmpty() + " " + m.channel.name)?.height ?: 0
++        return (addons + matches.value[ev.id].orEmpty()).distinctBy { it.channel.key }
++            .sortedWith(compareByDescending<ChannelMatch> { height(it) >= 720 }
++                .thenBy { it.languagePriority }.thenByDescending { height(it) }.thenByDescending { it.score })
++    }
++
++    internal fun startWatchQueue(choices: List<ChannelMatch>) { watchQueue.value = choices }
++
++    internal fun nextWatchSource(key: String, allowed: (LiveChannel) -> Boolean): LiveChannel? {
++        val choices = watchQueue.value
++        if (choices.firstOrNull()?.channel?.key != key) return null
++        val rest = choices.drop(1).dropWhile { !allowed(it.channel) }
++        return if (watchQueue.compareAndSet(choices, rest)) rest.firstOrNull()?.channel else null
++    }
++
+     private suspend fun lookInAddons(ev: SportsEvent): Boolean {
+         fun show(found: SportsAddonSource.Found, done: Boolean) {
+             if (done || found.live.isNotEmpty()) _addonLive.update { it + (ev.id to found.live) }
+@@ -524,6 +544,7 @@ internal object SportsRepository {
+      * then the other channels sure to be showing it, in the game page's order (your region first).
+      */
+     private fun nextChannelForGame(failedKey: String, tried: Set<String>): LiveChannel? {
++        nextWatchSource(failedKey) { it.key !in tried }?.let { return it }
+         if (!backupOn.value) return null
+         val now = LiveTvClock.nowMs()
+         val evs = events.value.associateBy { it.id }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt
+index 5117918..a0c5f05 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt
+@@ -35,7 +35,7 @@ private fun AgendaText(value: String, size: Int, color: Color = ink, bold: Boole
+ 
+ @Composable
+ internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use24h: Boolean,
+-    loading: Boolean, hideScores: Boolean, select: (Sport) -> Unit, open: (SportsEvent) -> Unit) {
++    loading: Boolean, hideScores: Boolean, select: (Sport) -> Unit, open: (SportsEvent) -> Unit, highlights: (SportsEvent) -> Unit) {
+     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+             SportsCatalog.hubSports.forEach { choice ->
+@@ -43,10 +43,14 @@ internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use
+             }
+         }
+         key(sport) {
+-            val day = (now + 19_800_000L) / 86_400_000L
+-            val games = remember(events, sport, day) {
++            val minute = now / 60_000L
++            val games = remember(events, sport, minute) {
+                 events.filter { ev -> SportsCatalog.hubEvent(ev) && SportsCatalog.league(ev.leagueId)?.sport == sport }
+-                    .distinctBy { it.id }
++                    .filter { ev ->
++                        val days = when (sport) { Sport.WRESTLING -> 1; Sport.CRICKET -> 5; else -> 2 }
++                        val finish = ev.endMs ?: (ev.startMs + (SportsCatalog.league(ev.leagueId)?.minutes ?: 120) * 60_000L)
++                        ev.state != GameState.POST || now < finish + days * 86_400_000L
++                    }.distinctBy { it.id }
+                     .sortedWith(compareBy<SportsEvent> {
+                         when (it.state) { GameState.LIVE -> 0; GameState.PRE -> 1; GameState.OFF -> 2; GameState.POST -> 3 }
+                     }.thenBy { if (it.state == GameState.POST) -it.startMs else it.startMs }.thenBy { it.leagueId != "guide/wwe" })
+@@ -59,7 +63,7 @@ internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use
+                     Row(Modifier.fillMaxWidth().clip(shape).background(Color(0xff1a212b))
+                         .onFocusChanged { focused = it.isFocused }
+                         .border(2.dp, if (focused) ink else Color.Transparent, shape)
+-                        .clickable { open(ev) }.padding(10.dp),
++                        .clickable { if (ev.state == GameState.POST) highlights(ev) else open(ev) }.padding(10.dp),
+                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                         MatchCover(ev)
+                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+@@ -69,7 +73,7 @@ internal fun MatchAgenda(events: List<SportsEvent>, sport: Sport, now: Long, use
+                             AgendaText(SportsDates.dayLabel(ev.startMs) + " · " + if (ev.hasTime) clockText(ev.startMs, use24h) + " IST" else "Time to be confirmed", 13)
+                             ev.subtitle?.takeIf { it.isNotBlank() }?.let { AgendaText(it, 13, muted) }
+                             if (!hideScores && ev.hasScore) AgendaText(ev.ordered(sport).joinToString("  ·  ") { "${it.team.abbr} ${it.score}" }, 13)
+-                            if (ev.state == GameState.POST || ev.state == GameState.OFF) AgendaText(ev.status ?: if (ev.state == GameState.POST) "Finished" else "Postponed", 12, muted)
++                            if (ev.state == GameState.POST || ev.state == GameState.OFF) AgendaText(if (ev.state == GameState.POST) "Ended · Highlights  ▶" else ev.status ?: "Postponed", 12, muted)
+                         }
+                     }
+                 }
+@@ -87,20 +91,19 @@ private fun MatchCover(ev: SportsEvent) {
+         .background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) {
+         if (sides.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+             sides.take(2).forEach { TeamLogo(it.team, 36.dp) }
++        } else if (league?.sport == Sport.WRESTLING) {
++            val title = ev.title.lowercase().replace("’", "").replace("'", "")
++            val slug = wrestlingArt.firstOrNull { title.contains(it.replace('-', ' ')) && (it != "holiday-bash" || "collision" !in title) }
++            if (slug != null) {
++                AsyncImage(model = "file:///android_asset/wrestling/$slug.webp", contentDescription = ev.title,
++                    modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
++            } else AgendaText(ev.title.substringBefore('#').trim(), 13, bold = true)
+         } else {
+             LeagueMark(league, 48.dp)
+-            val art = showArt.entries.firstOrNull { ev.leagueId == "guide/wwe" && ev.title.contains(it.key, ignoreCase = true) }?.value
+-            val brand = SportsFeeds.brandLogo(ev.leagueId, ev.title)
+-            (art ?: brand)?.let {
+-                AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxSize(),
+-                    contentScale = if (art != null) ContentScale.Crop else ContentScale.Fit)
+-            }
+         }
+     }
+ }
+ 
+-private val showArt = mapOf(
+-    "SmackDown" to "https://www.wwe.com/f/styles/og_image/public/all/2024/09/20240913_SD_ShowHub_clean--134655bf5cc180059b4af519a5e1e708.jpg",
+-    "Raw" to "https://www.wwe.com/f/styles/og_image/public/all/2025/02/20250102_RAW_Netflix_ShowHub--7b447bacd3984e5269da2eda2f4d247c.jpg",
+-    "NXT" to "https://www.wwe.com/f/styles/og_image/public/all/2024/10/20240930_NXTonCW_ShowHub--cac7cda26a1367a5672f0fbca5f84550.jpg"
++private val wrestlingArt = listOf(
++    "elimination-chamber", "night-of-champions", "double-or-nothing", "money-in-the-bank", "survivor-series", "forbidden-door", "worlds-collide", "wrestlepalooza", "holiday-bash", "royal-rumble", "wrestledream", "wrestlemania", "crown-jewel", "grand-slam", "main-event", "revolution", "summerslam", "worlds-end", "collision", "full-gear", "smackdown", "backlash", "dynamite", "all-out", "dynasty", "all-in", "nxt", "raw"
+ )
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
+index 31b4116..0c3863b 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
+@@ -424,6 +424,42 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
+         onPlayCatchup = { channel, programme -> handOffPlayback { gameActions.onPlayCatchup(channel, programme) } },
+         onOpenMultiview = { handOffPlayback(gameActions.onOpenMultiview) },
+     )
++    var watchBusy by remember(ev.id) { mutableStateOf(false) }
++    val watchScope = androidx.compose.runtime.key(ev.id, checkProfileId) { rememberCoroutineScope() }
++    fun watchNow() {
++        if (watchBusy) return
++        watchBusy = true
++        watchScope.launch {
++            try {
++                val choices = repo.watchCandidates(ev)
++                SportsChannelChecks.stopAndJoin(ev.id)
++                var unverified = -1
++                val verified = choices.indexOfFirst { match ->
++                    try {
++                        kotlinx.coroutines.withTimeoutOrNull(15_000L) {
++                            val req = com.nuvio.app.features.livetv.player.LiveTvPlayback.requestFor(match.channel, probeMimeType = false)
++                            if (req.url.isBlank()) return@withTimeoutOrNull false
++                            if (unverified < 0) unverified = choices.indexOf(match)
++                            if (!sportsProbeSupported || match.channel.drm != null) return@withTimeoutOrNull true
++                            val result = com.nuvio.app.features.livetv.sports.probe.probeSportsSource(
++                                com.nuvio.app.features.livetv.sports.probe.SportsProbeSource(req.url, req.headers, req.streamType, req.mediaPolicy))
++                            result.status == com.nuvio.app.features.livetv.sports.probe.SportsProbeStatus.WORKING
++                        } == true
++                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
++                }
++                val start = if (verified >= 0) verified else unverified
++                if (onVisibleGame() && ProfileRepository.activeProfileId == checkProfileId) {
++                    if (start < 0) NuvioToastController.show("No playable source is available yet")
++                    else {
++                        repo.startWatchQueue(listOf(choices[start]) + choices.filterIndexed { i, _ -> i != start })
++                        actions.onPlay(choices[start].channel, ev.title)
++                    }
++                }
++            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
++              catch (_: Exception) { NuvioToastController.show("Unable to load streams. Try again shortly.") }
++            finally { watchBusy = false }
++        }
++    }
+     val automaticChecks = sportsProbeSupported && settings.autoCheckChannels && ev.state != GameState.POST
+     val canRecheckGame = sportsProbeSupported && (ev.state == GameState.PRE || ev.state == GameState.LIVE)
+     val candidates = remember(allMatches[ev.id]) { allMatches[ev.id].orEmpty().map { it.channel }.distinctBy { it.key } }
+@@ -600,7 +636,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
+                 val firstReplay = replays.firstOrNull()
+                 val main: Pair<String, () -> Unit>? = when {
+                     ev.state == GameState.POST && firstReplay != null -> (if (firstReplay.how.startsWith("Full game") || firstReplay.how.startsWith(SportsVideos.Kind.REPLAY.label)) "Play full replay" else "Play " + firstReplay.how.substringBefore(" · ").lowercase()) to { playVideo(firstReplay) }
+-                    ev.state != GameState.POST && firstChannel != null -> "Watch" to { actions.onPlay(firstChannel.channel, ev.title) }
++                    ev.state == GameState.LIVE || ev.state == GameState.PRE -> (if (watchBusy) "Finding streams…" else "Watch now") to ::watchNow
+                     else -> null
+                 }
+                 if (main != null || (isMultiviewSupported && ev.state == GameState.LIVE)) {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+index 20e8064..e0e4787 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
+@@ -175,7 +175,8 @@ fun SportsScreen(
+                 }
+             },
+         )
+-        MatchAgenda(events, selected, now, use24h, loading, settings.hideScores, { selected = it }, actions.onOpenGame)
++        val clipScope = rememberCoroutineScope()
++        MatchAgenda(events, selected, now, use24h, loading, settings.hideScores, { selected = it }, actions.onOpenGame) { playGameHighlights(it, actions, clipScope) }
+     }
+     if (screenActive) GameAlertsOffer()
+ }
