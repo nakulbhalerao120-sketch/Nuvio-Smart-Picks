@@ -1,0 +1,63 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
+@@ -205,9 +205,16 @@
+         val order = ArrayList<String>()
+         var count = 0
+         out.append("#EXTM3U\n")
++        val quality = Regex("""(?i)\s+(HD|SD)$""")
++        fun station(name: String) = name.trim().replace(quality, "").trim().lowercase()
++        val hdStations = if (pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url)) {
++            groups.asSequence().flatMap { it.second.asSequence() }.map { it.name.trim() }
++                .filter { it.endsWith(" HD", ignoreCase = true) }.map(::station).toSet()
++        } else emptySet()
+         val emittedIds = HashSet<String>()
+         for ((genre, metas) in groups) {
+             for (m in metas) {
++                if (!m.name.trim().endsWith(" HD", ignoreCase = true) && station(m.name) in hdStations) continue
+                 if (!emittedIds.add(m.id)) continue
+                 val group = genre.ifBlank { m.genre ?: listName }
+                 if (group !in order) order += group
+--- a/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt
++++ b/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt
+@@ -75,16 +75,33 @@
+                     return poster
+                 }
+             }
+-            val time = 0L
+-            val frame = if (android.os.Build.VERSION.SDK_INT >= 27)
+-                reader.getScaledFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 240, 360)
+-            else reader.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { original ->
+-                val small = android.graphics.Bitmap.createScaledBitmap(original, 240, 360, true)
+-                if (small !== original) original.recycle()
+-                small
+-            }
++            val frame = visibleVideoFrame(reader)
+             frame?.also { cache.put(key, it) }
+         } catch (_: RuntimeException) { null }
+         finally { reader.release() }
+     }
+ }
++
++private fun visibleVideoFrame(reader: android.media.MediaMetadataRetriever): android.graphics.Bitmap? {
++    val duration = reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
++        ?.toLongOrNull()?.coerceAtLeast(1L) ?: 60000L
++    for (percent in listOf(10L, 30L, 55L, 75L, 90L)) {
++        val time = duration * 10L * percent
++        val raw = if (android.os.Build.VERSION.SDK_INT >= 27)
++            reader.getScaledFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 240, 360)
++        else reader.getFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
++        if (raw == null) continue
++        var visible = 0
++        for (x in 1..8) for (y in 1..8) {
++            val pixel = raw.getPixel(raw.width * x / 9, raw.height * y / 9)
++            if (maxOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel)) > 32) visible++
++        }
++        if (visible >= 8) {
++            val scaled = android.graphics.Bitmap.createScaledBitmap(raw, 240, 360, true)
++            if (scaled !== raw) raw.recycle()
++            return scaled
++        }
++        raw.recycle()
++    }
++    return null
++}

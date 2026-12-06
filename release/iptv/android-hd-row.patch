@@ -1,0 +1,155 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
+@@ -204,9 +204,16 @@
+         val order = ArrayList<String>()
+         var count = 0
+         emit("#EXTM3U")
++        val quality = Regex("""(?i)\s+(HD|SD)$""")
++        fun station(name: String) = name.trim().replace(quality, "").trim().lowercase()
++        val hdStations = if (pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url)) {
++            groups.asSequence().flatMap { it.second.asSequence() }.map { it.name.trim() }
++                .filter { it.endsWith(" HD", ignoreCase = true) }.map(::station).toSet()
++        } else emptySet()
+         val emittedIds = HashSet<String>()
+         for ((genre, metas) in groups) {
+             for (m in metas) {
++                if (!m.name.trim().endsWith(" HD", ignoreCase = true) && station(m.name) in hdStations) continue
+                 if (!emittedIds.add(m.id)) continue
+                 val group = genre.ifBlank { m.genre ?: pl.name }
+                 if (group !in order) order += group
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+@@ -117,17 +117,6 @@
+ 
+ @Composable
+ internal actual fun DownloadedHomeRow(bottom: Boolean) {
+-    val preferences = LocalContext.current.folderPrefs()
+-    val profileKey = key() + "_downloads_bottom"
+-    val atBottom by produceState(preferences.getBoolean(profileKey, false), profileKey) {
+-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, changed ->
+-            if (changed == profileKey) value = prefs.getBoolean(profileKey, false)
+-        }
+-        preferences.registerOnSharedPreferenceChangeListener(listener)
+-        try { kotlinx.coroutines.awaitCancellation() }
+-        finally { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+-    }
+-    if (bottom != atBottom) return
+     val open = LocalOpenSavedVideo.current
+     val picker = rememberPlaylistDownloadFolderPicker(ProfileRepository.activeProfileId)
+     val files = selectedFolderVideos(picker?.folder ?: selectedDownloadFolder())
+@@ -135,12 +124,7 @@
+     val library = (files + saved.items.filter { it.isPlayable }).distinctBy { it.localFileUri ?: it.id }
+     if (library.isEmpty()) return
+     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+-            Text("Downloads", color = Color.White, modifier = Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+-            TextButton(onClick = { preferences.edit().putBoolean(profileKey, !bottom).apply() }) {
+-                Text(if (bottom) "Move to top" else "Move to bottom")
+-            }
+-        }
++        Text("Downloads", color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+             items(library, key = { it.id }) { file -> LocalMovieCard(file) { open(file) } }
+         }
+@@ -163,10 +147,7 @@
+                 retriever.embeddedPicture?.let { data ->
+                     android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)?.let { return@withContext it }
+                 }
+-                val time = 0L
+-                if (android.os.Build.VERSION.SDK_INT >= 27)
+-                    retriever.getScaledFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 360, 540)
+-                else retriever.getFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
++                visibleVideoFrame(retriever)
+             } catch (_: RuntimeException) { null }
+             finally { retriever.release() }
+         }
+@@ -202,3 +183,27 @@
+     }
+     return files
+ }
++
++private fun visibleVideoFrame(reader: android.media.MediaMetadataRetriever): android.graphics.Bitmap? {
++    val duration = reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
++        ?.toLongOrNull()?.coerceAtLeast(1L) ?: 60000L
++    for (percent in listOf(10L, 30L, 55L, 75L, 90L)) {
++        val time = duration * 10L * percent
++        val raw = if (android.os.Build.VERSION.SDK_INT >= 27)
++            reader.getScaledFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 240, 360)
++        else reader.getFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
++        if (raw == null) continue
++        var visible = 0
++        for (x in 1..8) for (y in 1..8) {
++            val pixel = raw.getPixel(raw.width * x / 9, raw.height * y / 9)
++            if (maxOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel)) > 32) visible++
++        }
++        if (visible >= 8) {
++            val scaled = android.graphics.Bitmap.createScaledBitmap(raw, 240, 360, true)
++            if (scaled !== raw) raw.recycle()
++            return scaled
++        }
++        raw.recycle()
++    }
++    return null
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeCatalogSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeCatalogSettingsRepository.kt
+@@ -190,8 +190,9 @@
+     /** The Live TV, Sports and On Demand rows, in Home's row list next to the catalogs and collections. */
+     internal fun syncLiveRows(defs: List<LiveHomeRowDefinition>) {
+         ensureLoaded()
+-        if (defs == liveRowDefinitions) return
+-        liveRowDefinitions = defs
++        val rows = defs + LiveHomeRowDefinition("offline_downloads", "Downloads", "Local videos")
++        if (rows == liveRowDefinitions) return
++        liveRowDefinitions = rows
+         placeNewLiveRows()
+         normalizePreferences()
+         publish()
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
+@@ -501,14 +501,14 @@
+                     color = tokens.colors.textMuted,
+                 )
+                 // Live TV hook: a Live TV, Sports or On Demand row with nothing to show says so.
+-                if (item.isLiveRow) com.nuvio.app.features.livetv.home.HomeLiveRowEmptyNote(item.key)
++                if (item.isLiveRow && item.key != "offline_downloads") com.nuvio.app.features.livetv.home.HomeLiveRowEmptyNote(item.key)
+             }
+             Row(
+                 verticalAlignment = Alignment.CenterVertically,
+                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+             ) {
+                 // Live TV hook: a row's options (name, what it shows, card shape, remove).
+-                if (item.isLiveRow) com.nuvio.app.features.livetv.home.HomeLiveRowEditButton(item.key)
++                if (item.isLiveRow && item.key != "offline_downloads") com.nuvio.app.features.livetv.home.HomeLiveRowEditButton(item.key)
+                 Switch(
+                     checked = item.enabled,
+                     onCheckedChange = onEnabledChange,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
+@@ -1082,7 +1082,6 @@
+                 }
+             }
+ 
+-            item(key = "downloaded_videos") { com.nuvio.app.features.downloads.DownloadedHomeRow() }
+             when {
+                 isInitialHomeContentLoading -> {
+                     homeContinueWatchingSections(
+@@ -1217,7 +1216,9 @@
+ 
+                     keyedEnabledHomeItems.forEach { keyedSettingsItem ->
+                         val settingsItem = keyedSettingsItem.value
+-                        if (settingsItem.isLiveRow) {
++                        if (settingsItem.key == "offline_downloads") {
++                            item(key = keyedSettingsItem.lazyKey) { com.nuvio.app.features.downloads.DownloadedHomeRow() }
++                        } else if (settingsItem.isLiveRow) {
+                             if (com.nuvio.app.features.livetv.home.HomeLiveRow.idOf(settingsItem.key) !in emptyLiveRowIds) {
+                                 item(key = keyedSettingsItem.lazyKey, contentType = "live_row") {
+                                     com.nuvio.app.features.livetv.home.HomeLiveRowSection(
+@@ -1265,7 +1266,6 @@
+                     }
+                 }
+             }
+-            item(key = "downloaded_videos_bottom") { com.nuvio.app.features.downloads.DownloadedHomeRow(bottom = true) }
+         }
+     }
+ }
