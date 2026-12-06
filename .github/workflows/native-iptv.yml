@@ -48,11 +48,11 @@ jobs:
             repo=NuvioPlusIPTV-Mobile
             base=468eb76494b32a69fd46362e370abf84224489cf
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
-            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=187 -Pnuvio.app.versionName=1.1.0-beta.30 :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
+            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=188 -Pnuvio.app.versionName=1.1.0-beta.31 :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
           else
             repo=NuvioPlusIPTV
             base=29b32cc16d801f38aa75a8cb9743775a3208df1e
-            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1107 -PlivetvVersionName=1.2.0-beta.4.tv.1107)
+            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1108 -PlivetvVersionName=1.2.0-beta.4.tv.1108)
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
@@ -68,6 +68,7 @@ jobs:
           git apply "../release/iptv/$TARGET-cnc.patch"
           git apply "../release/iptv/$TARGET-guide-fixes.patch"
           git apply "../release/iptv/$TARGET-posters.patch"
+          if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-download-covers.patch; fi
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
@@ -85,11 +86,11 @@ jobs:
           if [[ "$TARGET" == android ]]; then
             apk_dir=androidApp/build/outputs/apk/full/debug
             package=com.nakul.nuvio.smart.auto
-            code=187
+            code=188
           else
             apk_dir=app/build/outputs/apk/full/release
             package=com.nakul.nuvio.smart.auto.tv
-            code=1107
+            code=1108
           fi
           mapfile -t apks < <(find "$apk_dir" -name '*.apk')
           [[ ${#apks[@]} -eq 1 ]]
@@ -151,13 +152,13 @@ jobs:
           [[ "$status" == 401 ]]
           for target in android tv; do
             if [[ "$target" == android ]]; then
-              tag=auto-1.1.0-beta.30
+              tag=auto-1.1.0-beta.31
               apk=Nuvio-v2.apk
-              title="Nuvio v2 Android · build 187"
+              title="Nuvio v2 Android · build 188"
             else
-              tag=tv-v1.2.0-beta.4.tv.1107
+              tag=tv-v1.2.0-beta.4.tv.1108
               apk=Nuvio-v2-TV-armeabi-v7a.apk
-              title="Nuvio v2 Fire Stick · build 1107"
+              title="Nuvio v2 Fire Stick · build 1108"
             fi
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" --arg apk "$apk" '.targetCommitish == $sha and any(.assets[]; .name == $apk)'
