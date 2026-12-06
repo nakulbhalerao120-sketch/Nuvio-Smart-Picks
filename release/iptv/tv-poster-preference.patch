@@ -1,0 +1,30 @@
+--- a/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt
++++ b/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt
+@@ -50,7 +50,7 @@
+                             if (cover != null) Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                             else Text("▶")
+                         }
+-                        Text(title, maxLines = 2)
++                        Text(title.replace(Regex("""(?i)\.(mp4|mkv|webm|mov|avi|m4v|ts)$"""), ""), maxLines = 2)
+                     }
+                 }
+             }
+@@ -66,8 +66,16 @@
+         val reader = MediaMetadataRetriever()
+         return try {
+             reader.setDataSource(file.path)
+-            val duration = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+-            val time = (duration * 100L).coerceAtMost(60_000_000L)
++            reader.embeddedPicture?.let { data ->
++                val artwork = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
++                if (artwork != null) {
++                    val poster = Bitmap.createScaledBitmap(artwork, 240, 360, true)
++                    if (poster !== artwork) artwork.recycle()
++                    cache.put(key, poster)
++                    return poster
++                }
++            }
++            val time = 0L
+             val frame = if (android.os.Build.VERSION.SDK_INT >= 27)
+                 reader.getScaledFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 240, 360)
+             else reader.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { original ->

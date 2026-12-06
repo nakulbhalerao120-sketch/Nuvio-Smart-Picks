@@ -1,0 +1,104 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
+@@ -6,7 +6,7 @@
+ @Composable internal expect fun DownloadLocationAction()
+ 
+ internal val LocalOpenSavedVideo = androidx.compose.runtime.staticCompositionLocalOf<(DownloadItem) -> Unit> { {} }
+-@Composable internal expect fun DownloadedHomeRow()
++@Composable internal expect fun DownloadedHomeRow(bottom: Boolean = false)
+ 
+ @Composable internal expect fun selectedFolderVideos(folder: DownloadFolder?): List<DownloadItem>
+ 
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
+@@ -5,7 +5,7 @@
+ internal actual fun selectedDownloadFolder(): DownloadFolder? = null
+ @Composable internal actual fun DownloadLocationAction() {}
+ 
+-@Composable internal actual fun DownloadedHomeRow() {}
++@Composable internal actual fun DownloadedHomeRow(bottom: Boolean) {}
+ 
+ @Composable internal actual fun selectedFolderVideos(folder: DownloadFolder?): List<DownloadItem> = emptyList()
+ 
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
+@@ -1265,6 +1265,7 @@
+                     }
+                 }
+             }
++            item(key = "downloaded_videos_bottom") { com.nuvio.app.features.downloads.DownloadedHomeRow(bottom = true) }
+         }
+     }
+ }
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+@@ -116,7 +116,18 @@
+ }
+ 
+ @Composable
+-internal actual fun DownloadedHomeRow() {
++internal actual fun DownloadedHomeRow(bottom: Boolean) {
++    val preferences = LocalContext.current.folderPrefs()
++    val profileKey = key() + "_downloads_bottom"
++    val atBottom by produceState(preferences.getBoolean(profileKey, false), profileKey) {
++        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, changed ->
++            if (changed == profileKey) value = prefs.getBoolean(profileKey, false)
++        }
++        preferences.registerOnSharedPreferenceChangeListener(listener)
++        try { kotlinx.coroutines.awaitCancellation() }
++        finally { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
++    }
++    if (bottom != atBottom) return
+     val open = LocalOpenSavedVideo.current
+     val picker = rememberPlaylistDownloadFolderPicker(ProfileRepository.activeProfileId)
+     val files = selectedFolderVideos(picker?.folder ?: selectedDownloadFolder())
+@@ -124,7 +135,12 @@
+     val library = (files + saved.items.filter { it.isPlayable }).distinctBy { it.localFileUri ?: it.id }
+     if (library.isEmpty()) return
+     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+-        Text("Downloads", color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
++        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++            Text("Downloads", color = Color.White, modifier = Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
++            TextButton(onClick = { preferences.edit().putBoolean(profileKey, !bottom).apply() }) {
++                Text(if (bottom) "Move to top" else "Move to bottom")
++            }
++        }
+         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+             items(library, key = { it.id }) { file -> LocalMovieCard(file) { open(file) } }
+         }
+@@ -135,14 +151,19 @@
+ internal actual fun LocalMovieCard(file: DownloadItem, onClick: () -> Unit) {
+     val context = LocalContext.current
+     val uri = file.localFileUri
++    var name by androidx.compose.runtime.remember(file.id) { mutableStateOf(file.title) }
+     val frame by produceState<android.graphics.Bitmap?>(null, uri) {
+         value = null
+         if (uri != null) value = withContext(Dispatchers.IO) {
+             val retriever = android.media.MediaMetadataRetriever()
+             try {
+                 retriever.setDataSource(context, Uri.parse(uri))
+-                val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+-                val time = (duration * 100L).coerceAtMost(60_000_000L)
++                val title = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
++                if (file.providerName == "Local folder" && !title.isNullOrBlank()) name = title
++                retriever.embeddedPicture?.let { data ->
++                    android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)?.let { return@withContext it }
++                }
++                val time = 0L
+                 if (android.os.Build.VERSION.SDK_INT >= 27)
+                     retriever.getScaledFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 360, 540)
+                 else retriever.getFrameAtTime(time, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+@@ -156,8 +177,11 @@
+             val cover = frame
+             if (cover != null) Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+             else Text("▶", color = Color.White)
+-        }
+-        Text(file.title.substringBeforeLast('.', file.title), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
++            file.poster?.takeIf { it.isNotBlank() }?.let { poster ->
++                coil3.compose.AsyncImage(model = poster, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
++            }
++        }
++        Text(name.replace(Regex("""(?i)\.(mp4|mkv|webm|mov|avi|m4v|ts)$"""), "").replace(Regex("""(?i)[._ -]+SnapYT\.App$"""), "").replace(Regex("""[._]+"""), " ").ifBlank { file.fileName }, color = Color.White, modifier = Modifier.padding(top = 6.dp), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+     }
+ }
+ 
