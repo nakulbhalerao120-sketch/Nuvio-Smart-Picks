@@ -1,0 +1,39 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
+@@ -162,7 +162,8 @@
+             }
+             ?: throw AddonLinkException("The add-on no longer offers \"${pl.name}\". It may have been changed or removed.")
+         // Jio returns its complete lineup for every genre, including repeated channel IDs.
+-        val genres = if (pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url)) emptyList() else genreOptions(catalog)
++        val firstClownImport = pl.addonCatalog == "cnc_ClownIPTV_tv" && pl.lastUpdatedMs == 0L && profileUrl.matches(pl.url)
++        val genres = if (firstClownImport || pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url)) emptyList() else genreOptions(catalog)
+         val limit = pageLimit(catalog)
+         val listName = pl.name
+         var seenTotal = ConcurrentHashMap.newKeySet<String>()
+@@ -173,7 +174,7 @@
+             (genres.ifEmpty { listOf<String?>(null) }).map { genre ->
+                 async {
+                     gate.withPermit {
+-                        val result = runCatching { readAll(pl, genre, seenTotal, limit = limit) }
++                        val result = runCatching { readAll(pl, genre, seenTotal, limit = limit, firstPageOnly = firstClownImport) }
+                         result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it; failed.incrementAndGet(); firstError.compareAndSet(null, it) }
+                         (genre ?: "") to result.getOrDefault(emptyList())
+                     }
+@@ -248,7 +249,7 @@
+     }
+ 
+     /** Every page of one group (or of the whole list): until a page is empty or brings nothing new. */
+-    private suspend fun readAll(pl: PlaylistSource, genre: String?, seenTotal: MutableSet<String>, date: String? = null, limit: Int? = null): List<Meta> {
++    private suspend fun readAll(pl: PlaylistSource, genre: String?, seenTotal: MutableSet<String>, date: String? = null, limit: Int? = null, firstPageOnly: Boolean = false): List<Meta> {
+         val list = ArrayList<Meta>()
+         val seen = HashSet<String>()
+         var skip = 0
+@@ -282,7 +283,7 @@
+                 val ownGenre = m.optJSONArray("genres")?.optString(0)?.trim()?.ifBlank { null }
+                 list += Meta(id, m.optString("type").trim(), name, logo, ownGenre)
+             }
+-            if (metas.length() == 0 || added == 0 || seenTotal.size >= MAX_CHANNELS) break
++            if (firstPageOnly || metas.length() == 0 || added == 0 || seenTotal.size >= MAX_CHANNELS) break
+             skip += metas.length()
+         }
+         return list
