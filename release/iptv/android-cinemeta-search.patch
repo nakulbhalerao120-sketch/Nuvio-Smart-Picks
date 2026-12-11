@@ -1,0 +1,92 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchRepository.kt
+@@ -89,9 +89,8 @@
+         val enabledAddons = addons.enabledAddons()
+         val hasPendingAddonManifests = enabledAddons.hasPendingEnabledManifests()
+         val addonManifestErrorMessage = enabledAddons.firstEnabledManifestError()
+-        val activeAddons = enabledAddons.filter { it.manifest != null }
+-        val serverSearches = ServerCatalog.searchTargets()
+-        if (activeAddons.isEmpty() && serverSearches.isEmpty()) {
++        val activeAddons = enabledAddons.filter { it.manifest?.id == "com.linvo.cinemeta" }
++        if (activeAddons.isEmpty()) {
+             activeJob?.cancel()
+             lastRequestKey = null
+             _uiState.value = SearchUiState(
+@@ -110,7 +109,7 @@
+             addons = activeAddons,
+             query = normalizedQuery,
+         )
+-        if (requests.isEmpty() && serverSearches.isEmpty()) {
++        if (requests.isEmpty()) {
+             activeJob?.cancel()
+             lastRequestKey = null
+             _uiState.value = SearchUiState(
+@@ -132,22 +131,10 @@
+                     "${request.addon.manifestUrl}:${request.type}:${request.catalogId}"
+                 },
+             )
+-            serverSearches.forEach { ref ->
+-                append("|server:${ref.connection.id}:${ref.kind.contentType}:")
+-                append(ref.connection.selectedLibraries(ref.kind).joinToString(",") { it.id })
+-            }
++
+         }
+         val loaders: List<suspend () -> HomeCatalogSection> =
+-            requests.map { request -> suspend { request.toSection(forceRefresh = forceRefresh) } } +
+-                serverSearches.map { ref ->
+-                    suspend {
+-                        ServerCatalog.searchSection(ref, normalizedQuery).also { section ->
+-                            require(section.items.isNotEmpty()) {
+-                                getString(Res.string.search_error_no_results_for_catalog, section.title)
+-                            }
+-                        }
+-                    }
+-                }
++            requests.map { request -> suspend { request.toSection(forceRefresh = forceRefresh) } }
+         if (canReuseRequestState(forceRefresh, requestKey, lastRequestKey)) return
+         lastRequestKey = requestKey
+ 
+@@ -438,7 +425,7 @@
+             addon to manifest
+         }.flatMap { (addon, manifest) ->
+             manifest.catalogs
+-                .filter { catalog -> catalog.supportsSearch() }
++                .filter { catalog -> catalog.supportsSearch() && catalog.type in setOf("movie", "series") }
+                 .map { catalog ->
+                     SearchCatalogRequest(
+                         addon = addon,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
+@@ -63,8 +63,6 @@
+ import com.nuvio.app.features.home.components.homeSectionHorizontalPaddingForWidth
+ import com.nuvio.app.features.home.components.HomeSkeletonRow
+ import com.nuvio.app.features.home.components.posterGridColumnCountForWidth
+-import com.nuvio.app.features.livetv.data.LiveTvPreferences
+-import com.nuvio.app.features.livetv.ui.liveTvSearchSections
+ import com.nuvio.app.features.watched.WatchedRepository
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.Flow
+@@ -133,7 +131,6 @@
+     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
+     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
+     var query by rememberSaveable { mutableStateOf("") }
+-    val liveTvSettings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
+     var observedOfflineState by remember { mutableStateOf(false) }
+     val discoverInFocus by remember(query, listState) {
+@@ -336,7 +333,6 @@
+             } else {
+                 val normalizedQuery = query.trim()
+                 val isWaitingForSearch = normalizedQuery.isNotBlank() && lastRequestedQuery != normalizedQuery
+-                liveTvSearchSections(normalizedQuery, liveTvSettings, beforeCatalog = true)
+                 when {
+                     isWaitingForSearch -> {
+                         items(2) {
+@@ -403,7 +399,6 @@
+                         }
+                     }
+                 }
+-                liveTvSearchSections(normalizedQuery, liveTvSettings, beforeCatalog = false)
+             }
+         }
+     }

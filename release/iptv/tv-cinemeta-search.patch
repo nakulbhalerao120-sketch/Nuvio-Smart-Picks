@@ -1,0 +1,25 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchViewModel.kt
+@@ -1195,9 +1195,9 @@
+     }
+ 
+     private fun buildSearchTargets(addons: List<Addon>): List<Pair<Addon, CatalogDescriptor>> {
+-        val allSearchTargets = addons.flatMap { addon ->
++        val allSearchTargets = addons.filter { it.id == "com.linvo.cinemeta" }.flatMap { addon ->
+             addon.catalogs
+-                .filter { catalog -> catalog.isSearchable() }
++                .filter { catalog -> catalog.isSearchable() && catalog.apiType in setOf("movie", "series") }
+                 .map { catalog -> addon to catalog }
+         }
+ 
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
+@@ -337,7 +337,7 @@
+     val trimmedSubmittedQuery = remember(uiState.submittedQuery) { uiState.submittedQuery.trim() }
+     // Live TV fork: what this search shows (by where it was opened from: the guide and On Demand
+     // as set in Live TV settings; from anywhere else, everything).
+-    val searchScope = com.nuvio.tv.livetv.ui.rememberSearchScope()
++    val searchScope = com.nuvio.tv.livetv.ui.SearchScope(live = false, catalog = true, onDemand = false, order = listOf("catalog"))
+     // Live TV fork: matching IPTV channels and programmes.
+     val liveTvResults = com.nuvio.tv.livetv.ui.rememberLiveTvSearchResults(
+         query = trimmedSubmittedQuery,
