@@ -1,6 +1,11 @@
 name: Compile native IPTV integrations
 on:
   workflow_dispatch:
+    inputs:
+      phone_only:
+        type: boolean
+        default: false
+        description: Build the official Android beta for Smart Picks
   push:
     branches: [feature/full-iptv, feature/sports-priority, main]
     paths: [release/iptv/**, .github/workflows/native-iptv.yml]
@@ -27,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [android, tv]
+        target: ${{ fromJSON(inputs.phone_only && '["android"]' || '["android","tv"]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,38 +51,51 @@ jobs:
           cd upstream
           if [[ "$TARGET" == android ]]; then
             repo=NuvioPlusIPTV-Mobile
-            base=468eb76494b32a69fd46362e370abf84224489cf
+            base=475469274b9e91996685a4a60864efad2dc88543
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
-            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=191 -Pnuvio.app.versionName=1.1.0-beta.34 :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
+            code=$(jq -er .code ../release/iptv/official-android.json)
+            version=$(jq -er .version ../release/iptv/official-android.json)
+            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=$code -Pnuvio.app.versionName=$version :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
           else
             repo=NuvioPlusIPTV
             base=29b32cc16d801f38aa75a8cb9743775a3208df1e
-            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1111 -PlivetvVersionName=1.2.0-beta.4.tv.1111)
+            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1112 -PlivetvVersionName=1.2.0-beta.4.tv.1112)
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
-          git apply "../release/iptv/$TARGET.patch"
-          git apply "../release/iptv/$TARGET-sports.patch"
-          git apply "../release/iptv/$TARGET-wrestling.patch"
-          git apply "../release/iptv/$TARGET-cricket-clips.patch"
-          git apply "../release/iptv/$TARGET-focus.patch"
-          git apply "../release/iptv/$TARGET-agenda.patch"
-          git apply "../release/iptv/$TARGET-watch.patch"
-          git apply "../release/iptv/$TARGET-highlights-tab.patch"
-          git apply "../release/iptv/$TARGET-football-hero.patch"
-          git apply "../release/iptv/$TARGET-cnc.patch"
-          git apply "../release/iptv/$TARGET-guide-fixes.patch"
-          git apply "../release/iptv/$TARGET-posters.patch"
-          if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-download-covers.patch; fi
-          git apply "../release/iptv/$TARGET-poster-preference.patch"
-          git apply "../release/iptv/$TARGET-hd-row.patch"
-          git apply "../release/iptv/$TARGET-cinemeta-search.patch"
+          if [[ "$TARGET" == android ]]; then
+            git apply ../release/iptv/android-beta7-integrated.patch
+            integrated=f4ac9664dbcd9402ef36f10030d2d74e0831918e
+            official=$(jq -er .sha ../release/iptv/official-android.json)
+            if [[ "$official" != "$integrated" ]]; then
+              git add -A
+              git fetch --depth=1 https://github.com/NuvioMedia/NuvioMobile.git "$integrated" "$official"
+              git diff --binary "$integrated" "$official" -- . ':(exclude)scripts/prepare-ios-dependencies.sh' > ../upstream-beta.patch
+              if [[ -s ../upstream-beta.patch ]]; then git apply --3way ../upstream-beta.patch; fi
+            fi
+          else
+            git apply "../release/iptv/$TARGET.patch"
+            git apply "../release/iptv/$TARGET-sports.patch"
+            git apply "../release/iptv/$TARGET-wrestling.patch"
+            git apply "../release/iptv/$TARGET-cricket-clips.patch"
+            git apply "../release/iptv/$TARGET-focus.patch"
+            git apply "../release/iptv/$TARGET-agenda.patch"
+            git apply "../release/iptv/$TARGET-watch.patch"
+            git apply "../release/iptv/$TARGET-highlights-tab.patch"
+            git apply "../release/iptv/$TARGET-football-hero.patch"
+            git apply "../release/iptv/$TARGET-cnc.patch"
+            git apply "../release/iptv/$TARGET-guide-fixes.patch"
+            git apply "../release/iptv/$TARGET-posters.patch"
+            if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-download-covers.patch; fi
+            git apply "../release/iptv/$TARGET-poster-preference.patch"
+            git apply "../release/iptv/$TARGET-hd-row.patch"
+            git apply "../release/iptv/$TARGET-cinemeta-search.patch"
+          fi
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
           cp ../release/wrestling/*.webp "$module/src/main/assets/wrestling/"
           if [[ "$TARGET" == android ]]; then
-            git apply ../release/iptv/android-host-tests.patch
             export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
           fi
           curl -fsSL --retry 3 https://api.nuvio.tv/.well-known/nuvio > "$RUNNER_TEMP/service.json"
@@ -89,11 +107,10 @@ jobs:
           if [[ "$TARGET" == android ]]; then
             apk_dir=androidApp/build/outputs/apk/full/debug
             package=com.nakul.nuvio.smart.auto
-            code=191
           else
             apk_dir=app/build/outputs/apk/full/release
             package=com.nakul.nuvio.smart.auto.tv
-            code=1111
+            code=1112
           fi
           mapfile -t apks < <(find "$apk_dir" -name '*.apk')
           [[ ${#apks[@]} -eq 1 ]]
@@ -125,6 +142,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: '*-candidate'
@@ -140,7 +158,9 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf %s "$STORE" | base64 -d > "$key"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          for target in android tv; do
+          targets=(android)
+          if [[ "${{ inputs.phone_only }}" != true ]]; then targets+=(tv); fi
+          for target in "${targets[@]}"; do
             apk=Nuvio-v2.apk
             [[ "$target" != tv ]] || apk=Nuvio-v2-TV-armeabi-v7a.apk
             "$signer" sign --ks "$key" --ks-pass env:STOREPASS --out "$apk" "$target-candidate.apk"
@@ -153,15 +173,17 @@ jobs:
           set -euo pipefail
           status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' https://nuvio-guide-sync.nakulbhalerao120.workers.dev/v1/setup)
           [[ "$status" == 401 ]]
-          for target in android tv; do
+          targets=(android)
+          if [[ "${{ inputs.phone_only }}" != true ]]; then targets+=(tv); fi
+          for target in "${targets[@]}"; do
             if [[ "$target" == android ]]; then
-              tag=auto-1.1.0-beta.34
+              tag="auto-$(jq -r .version release/iptv/official-android.json)"
               apk=Nuvio-v2.apk
-              title="Nuvio v2 Android · build 191"
+              title="Nuvio v2 Android · build $(jq -r .code release/iptv/official-android.json) · upstream $(jq -r .tag release/iptv/official-android.json)"
             else
-              tag=tv-v1.2.0-beta.4.tv.1111
+              tag=tv-v1.2.0-beta.4.tv.1112
               apk=Nuvio-v2-TV-armeabi-v7a.apk
-              title="Nuvio v2 Fire Stick · build 1111"
+              title="Nuvio v2 Fire Stick · build 1112"
             fi
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" --arg apk "$apk" '.targetCommitish == $sha and any(.assets[]; .name == $apk)'

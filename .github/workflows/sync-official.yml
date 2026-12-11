@@ -1,7 +1,7 @@
 name: Sync official Nuvio Android releases
 on:
   schedule:
-    - cron: '17 4 * * *'
+    - cron: '17 */4 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,41 +14,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Advance to compatible upstream release and dispatch signed build
+        with: {ref: main}
+      - name: Queue the next official Android beta
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          upstream=NuvioMedia/NuvioMobile
-          tag=$(gh api "repos/$upstream/releases?per_page=100" | jq -er '[.[] | select(.draft == false and any(.assets[]; .name | endswith(".apk")))] | max_by(.published_at).tag_name')
-          [[ "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
-          old=$(jq -r .base release/recipe.json)
-          src="$RUNNER_TEMP/nuvio-upstream"
-          git init -q "$src"
-          git -C "$src" fetch -q --depth=1 "https://github.com/$upstream.git" "refs/tags/$tag"
-          new=$(git -C "$src" rev-parse 'FETCH_HEAD^{commit}')
-          if [[ "$old" != "$new" ]]; then
-            relation=$(gh api "repos/$upstream/compare/$old...$new" --jq .status)
-            if [[ "$relation" == behind ]]; then exit 0; fi
-            if [[ "$relation" != ahead ]]; then echo "::error::Upstream release requires a branch merge: $tag"; exit 1; fi
-            git -C "$src" checkout -q --detach "$new"
-            git -C "$src" apply --check "$GITHUB_WORKSPACE/release/phone.patch"
-            jq --arg base "$new" --arg tag "$tag" '
-              .base=$base | .upstreamTag=$tag | .build+=1 |
-              .version |= (capture("^(?<prefix>.+-beta[.])(?<n>[0-9]+)$") | .prefix + ((.n | tonumber) + 1 | tostring))
-            ' release/recipe.json > recipe.tmp
-            jq -e '.version and .build' recipe.tmp >/dev/null
-            mv recipe.tmp release/recipe.json
+          state=release/iptv/official-android.json
+          version=$(jq -er .version "$state")
+          # Retry the current build until its signed APK exists before advancing.
+          if gh release list --limit 200 --json tagName | jq -e --arg tag "auto-$version" 'any(.[]; .tagName==$tag)' >/dev/null; then
+            gh release view "auto-$version" --json assets | jq -e 'any(.assets[]; .name=="Nuvio-v2.apk")' >/dev/null
+            previous=$(jq -er .tag "$state")
+            mapfile -t tags < <(gh api --paginate 'repos/NuvioMedia/NuvioMobile/releases?per_page=100' --jq '.[]|select(.draft==false and any(.assets[]; .name|endswith(".apk")))|.tag_name' | sed -nE '/^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$/p' | sort -Vu)
+            next=$(printf '%s\n' "${tags[@]}" | awk -v old="$previous" 'found {print; exit} $0==old {found=1}')
+            [[ -n "$next" ]] || exit 0
+            sha=$(gh api "repos/NuvioMedia/NuvioMobile/commits/$next" --jq .sha)
+            jq --arg tag "$next" --arg sha "$sha" '.tag=$tag | .sha=$sha | .code+=1 | .version |= (capture("^(?<p>.*-beta[.])(?<n>[0-9]+)$") | .p+((.n|tonumber)+1|tostring))' "$state" > state.tmp
+            mv state.tmp "$state"
             git config user.name github-actions
             git config user.email github-actions[bot]@users.noreply.github.com
-            git add release/recipe.json
-            git commit -m "Build Nuvio v2 from official Android $tag"
+            git add "$state"
+            git commit -m "Queue Smart Picks build for official Android $next"
             git push origin HEAD:main
           fi
-          version=$(jq -r .version release/recipe.json)
-          if gh release view "auto-$version" >/dev/null 2>&1; then exit 0; fi
-          if gh run list --workflow nuvio-release.yml --branch main --json status --jq '.[].status' | grep -Eq '^(queued|in_progress|waiting|requested|pending)$'; then exit 0; fi
-          gh workflow run nuvio-release.yml --ref main
+          runs=$(gh run list --workflow native-iptv.yml --branch main --limit 30 --json status)
+          if jq -e 'any(.[]; .status!="completed")' <<<"$runs" >/dev/null; then exit 0; fi
+          gh workflow run native-iptv.yml --ref main -f phone_only=true
