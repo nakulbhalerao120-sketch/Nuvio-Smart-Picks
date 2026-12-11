@@ -1,0 +1,104 @@
+diff --git a/composeApp/src/commonMain/composeResources/values-id/strings_player_ended_early.xml b/composeApp/src/commonMain/composeResources/values-id/strings_player_ended_early.xml
+new file mode 100644
+index 000000000..1fd3e22ac
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values-id/strings_player_ended_early.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="player_error_stream_ended_early">Pemutaran berhenti dan tidak bisa dilanjutkan dari posisi terakhir. Progres Anda tetap disimpan. Coba lagi atau pilih sumber lain.</string>
++</resources>
+diff --git a/composeApp/src/commonMain/composeResources/values-in/strings_player_ended_early.xml b/composeApp/src/commonMain/composeResources/values-in/strings_player_ended_early.xml
+new file mode 100644
+index 000000000..1fd3e22ac
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values-in/strings_player_ended_early.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="player_error_stream_ended_early">Pemutaran berhenti dan tidak bisa dilanjutkan dari posisi terakhir. Progres Anda tetap disimpan. Coba lagi atau pilih sumber lain.</string>
++</resources>
+diff --git a/composeApp/src/commonMain/composeResources/values/strings_player_ended_early.xml b/composeApp/src/commonMain/composeResources/values/strings_player_ended_early.xml
+new file mode 100644
+index 000000000..1b23e7403
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values/strings_player_ended_early.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="player_error_stream_ended_early">Playback stopped and could not continue from where you left off. Your progress was kept. Try again or pick a different source.</string>
++</resources>
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
+index a4ce6bb95..1e10534a9 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
+@@ -20,6 +20,8 @@ import com.nuvio.app.features.livetv.record.LiveTvRecorder
+ import kotlinx.coroutines.NonCancellable
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
++import org.jetbrains.compose.resources.getString
++import nuvio.composeapp.generated.resources.player_error_stream_ended_early
+ import nuvio.composeapp.generated.resources.Res
+ import nuvio.composeapp.generated.resources.player_engine_switching_automatic_message
+ import nuvio.composeapp.generated.resources.player_engine_switching_manual_message
+@@ -37,7 +39,8 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
+     playbackKey: PlaybackKey = activePlaybackKey,
+ ): Boolean {
+     if (playbackKey != activePlaybackKey) return false
+-    val reported = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
++    val rated = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
++    val reported = guardAbruptEnd(rated, playbackKey)
+     playbackSnapshot = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
+         reported.copy(durationMs = playbackSnapshot.durationMs)
+     } else {
+@@ -57,6 +60,38 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
+     return true
+ }
+ 
++private fun PlayerScreenRuntime.guardAbruptEnd(
++    snapshot: PlayerPlaybackSnapshot,
++    playbackKey: PlaybackKey,
++): PlayerPlaybackSnapshot {
++    if (!snapshot.isEnded) {
++        abruptEndPositionMs = null
++        return snapshot
++    }
++    val previous = playbackSnapshot.takeIf { playbackSnapshotKey == playbackKey }
++    if (abruptEndPositionMs == null && previous != null && !previous.isEnded) {
++        val durationMs = snapshot.durationMs.takeIf { it > 0L } ?: previous.durationMs
++        val lastPositionMs = scrubbingPositionMs ?: previous.positionMs
++        if (durationMs > 0L && !isShortPlaceholderDuration(durationMs) &&
++            durationMs - lastPositionMs > AbruptEndMinRemainingMs
++        ) {
++            abruptEndPositionMs = lastPositionMs.coerceAtLeast(0L)
++            scope.launch { errorMessage = getString(Res.string.player_error_stream_ended_early) }
++        }
++    }
++    val keptPositionMs = abruptEndPositionMs ?: return snapshot
++    return snapshot.copy(
++        isEnded = false,
++        isPlaying = false,
++        isLoading = false,
++        isOpening = false,
++        positionMs = keptPositionMs,
++        bufferedPositionMs = keptPositionMs,
++    )
++}
++
++private const val AbruptEndMinRemainingMs = 60_000L
++
+ internal val PlayerScreenRuntime.activePlaybackIdentity: String
+     get() = activeTorrentInfoHash
+         ?.let { hash -> "torrent:$hash:${activeTorrentFileIdx ?: -1}" }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeState.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeState.kt
+index 51742d447..853aa06fe 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeState.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeState.kt
+@@ -185,6 +185,7 @@ internal class PlayerScreenRuntime(
+     var errorMessage by mutableStateOf<String?>(null)
+     var isScrubbingTimeline by mutableStateOf(false)
+     var scrubbingPositionMs by mutableStateOf<Long?>(null)
++    var abruptEndPositionMs by mutableStateOf<Long?>(null)
+     var pausedOverlayVisible by mutableStateOf(false)
+     var gestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
+     var liveGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
