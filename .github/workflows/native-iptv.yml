@@ -59,7 +59,9 @@ jobs:
           else
             repo=NuvioPlusIPTV
             base=9a9c5dcb382e589cea7d395c810f944c7e4c2e21
-            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1114 -PlivetvVersionName=1.2.0-beta.6.tv.1114)
+            code=$(jq -er .tvCode ../release/iptv/upstream-cursors.json)
+            tvtag=$(jq -er .tv.tag ../release/iptv/upstream-cursors.json)
+            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=$code -PlivetvVersionName=$tvtag.tv.$code)
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
@@ -101,7 +103,6 @@ jobs:
           else
             apk_dir=app/build/outputs/apk/full/release
             package=com.nakul.nuvio.smart.auto.tv
-            code=1114
           fi
           mapfile -t apks < <(find "$apk_dir" -name '*.apk')
           [[ ${#apks[@]} -eq 1 ]]
@@ -172,9 +173,11 @@ jobs:
               apk=Nuvio-v2.apk
               title="Nuvio v2 Android · build $(jq -r .code release/iptv/official-android.json) · upstream $(jq -r .tag release/iptv/official-android.json)"
             else
-              tag=tv-v1.2.0-beta.6.tv.1114
+              code=$(jq -er .tvCode release/iptv/upstream-cursors.json)
+              tvtag=$(jq -er .tv.tag release/iptv/upstream-cursors.json)
+              tag="tv-v$tvtag.tv.$code"
               apk=Nuvio-v2-TV-armeabi-v7a.apk
-              title="Nuvio v2 Fire Stick · build 1114"
+              title="Nuvio v2 Fire Stick · build $code"
             fi
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" --arg apk "$apk" '.targetCommitish == $sha and any(.assets[]; .name == $apk)'

@@ -1,7 +1,5 @@
 name: Build and publish verified Nuvio v2 TV beta
 on:
-  schedule:
-    - cron: '37 */6 * * *'
   workflow_dispatch:
   push:
     branches: [main]
