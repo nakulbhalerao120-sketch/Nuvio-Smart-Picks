@@ -1,4 +1,4 @@
-name: Sync official Nuvio Android releases
+name: Sync official and Enhanced releases
 on:
   schedule:
     - cron: '17 */4 * * *'
@@ -15,30 +15,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: main}
-      - name: Queue the next official Android beta
+      - name: Check mobile, Enhanced and native TV releases
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          state=release/iptv/official-android.json
-          version=$(jq -er .version "$state")
-          # Retry the current build until its signed APK exists before advancing.
-          if gh release list --limit 200 --json tagName | jq -e --arg tag "auto-$version" 'any(.[]; .tagName==$tag)' >/dev/null; then
-            gh release view "auto-$version" --json assets | jq -e 'any(.assets[]; .name=="Nuvio-v2.apk")' >/dev/null
-            previous=$(jq -er .tag "$state")
-            mapfile -t tags < <(gh api --paginate 'repos/NuvioMedia/NuvioMobile/releases?per_page=100' --jq '.[]|select(.draft==false and any(.assets[]; .name|endswith(".apk")))|.tag_name' | sed -nE '/^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$/p' | sort -Vu)
-            next=$(printf '%s\n' "${tags[@]}" | awk -v old="$previous" 'found {print; exit} $0==old {found=1}')
-            [[ -n "$next" ]] || exit 0
-            sha=$(gh api "repos/NuvioMedia/NuvioMobile/commits/$next" --jq .sha)
-            jq --arg tag "$next" --arg sha "$sha" '.tag=$tag | .sha=$sha | .code+=1 | .version |= (capture("^(?<p>.*-beta[.])(?<n>[0-9]+)$") | .p+((.n|tonumber)+1|tostring))' "$state" > state.tmp
-            mv state.tmp "$state"
-            git config user.name github-actions
-            git config user.email github-actions[bot]@users.noreply.github.com
-            git add "$state"
-            git commit -m "Queue Smart Picks build for official Android $next"
-            git push origin HEAD:main
-          fi
           runs=$(gh run list --workflow native-iptv.yml --branch main --limit 30 --json status)
           if jq -e 'any(.[]; .status!="completed")' <<<"$runs" >/dev/null; then exit 0; fi
-          gh workflow run native-iptv.yml --ref main -f phone_only=true
+          decision=$(python3 release/advance-upstreams.py)
+          [[ "$decision" == build ]] || exit 0
+          if ! git diff --quiet; then
+            git config user.name github-actions
+            git config user.email github-actions[bot]@users.noreply.github.com
+            git add release/iptv/official-android.json release/iptv/upstream-cursors.json
+            git commit -m "Update official and Enhanced release inputs"
+            git push origin HEAD:main
+          fi
+          gh workflow run native-iptv.yml --ref main
