@@ -81,6 +81,7 @@ jobs:
           git apply "../release/iptv/$TARGET-event-lookup.patch"
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-host-tests-followup.patch; fi
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-enhanced-progress.patch; fi
+          bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
