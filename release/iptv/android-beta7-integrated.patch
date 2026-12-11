@@ -1,5 +1,5 @@
 diff --git a/androidApp/build.gradle.kts b/androidApp/build.gradle.kts
-index dff9676..b5f0c02 100644
+index dff9676e8..b5f0c0227 100644
 --- a/androidApp/build.gradle.kts
 +++ b/androidApp/build.gradle.kts
 @@ -159,6 +159,10 @@ android {
@@ -47,7 +47,7 @@ index dff9676..b5f0c02 100644
      androidTestImplementation("androidx.test:core:1.7.0")
      androidTestImplementation(libs.androidx.testExt.junit)
 diff --git a/androidApp/src/debug/res/values/strings.xml b/androidApp/src/debug/res/values/strings.xml
-index 0e9eb7a..8f63454 100644
+index 0e9eb7aff..8f634548c 100644
 --- a/androidApp/src/debug/res/values/strings.xml
 +++ b/androidApp/src/debug/res/values/strings.xml
 @@ -1,4 +1,4 @@
@@ -57,7 +57,7 @@ index 0e9eb7a..8f63454 100644
 +    <string name="app_name">Nuvio v2</string>
  </resources>
 diff --git a/androidApp/src/full/AndroidManifest.xml b/androidApp/src/full/AndroidManifest.xml
-index 47497cd..048a87b 100644
+index 47497cd7b..048a87b56 100644
 --- a/androidApp/src/full/AndroidManifest.xml
 +++ b/androidApp/src/full/AndroidManifest.xml
 @@ -3,4 +3,7 @@
@@ -69,7 +69,7 @@ index 47497cd..048a87b 100644
 +    </application>
  </manifest>
 diff --git a/androidApp/src/main/AndroidManifest.xml b/androidApp/src/main/AndroidManifest.xml
-index 28096a7..59752b5 100644
+index 28096a79f..59752b51c 100644
 --- a/androidApp/src/main/AndroidManifest.xml
 +++ b/androidApp/src/main/AndroidManifest.xml
 @@ -21,11 +21,15 @@
@@ -220,7 +220,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/composeApp/build.gradle.kts b/composeApp/build.gradle.kts
-index aaac587..3b2e57e 100644
+index aaac5877a..3b2e57e70 100644
 --- a/composeApp/build.gradle.kts
 +++ b/composeApp/build.gradle.kts
 @@ -345,6 +345,7 @@ val iosDistributionSourceDir = if (iosDistribution == "full") {
@@ -263,7 +263,7 @@ index aaac587..3b2e57e 100644
                      "-framework", "SystemConfiguration",
                      "-framework", "CoreFoundation",
 diff --git a/composeApp/src/androidFull/AndroidManifest.xml b/composeApp/src/androidFull/AndroidManifest.xml
-index 47497cd..048a87b 100644
+index 47497cd7b..048a87b56 100644
 --- a/composeApp/src/androidFull/AndroidManifest.xml
 +++ b/composeApp/src/androidFull/AndroidManifest.xml
 @@ -3,4 +3,7 @@
@@ -275,7 +275,7 @@ index 47497cd..048a87b 100644
 +    </application>
  </manifest>
 diff --git a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt
-index bda7ed6..ab9e8cb 100644
+index bda7ed670..ab9e8cb22 100644
 --- a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt
 +++ b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt
 @@ -1,5 +1,9 @@
@@ -361,7 +361,7 @@ index bda7ed6..ab9e8cb 100644
 +    }
 +}
 diff --git a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt
-index de609e3..f6b6dce 100644
+index de609e33d..f6b6dce41 100644
 --- a/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt
 +++ b/composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt
 @@ -3,7 +3,7 @@ package com.nuvio.app.features.updater
@@ -374,7 +374,7 @@ index de609e3..f6b6dce 100644
      actual fun getSupportedAbis(): List<String> = AndroidAppUpdaterPlatform.getSupportedAbis()
  
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/FloatingNavigationBarGestureTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/FloatingNavigationBarGestureTest.kt
-index beabe6b..26ef928 100644
+index beabe6b96..26ef928e9 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/FloatingNavigationBarGestureTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/FloatingNavigationBarGestureTest.kt
 @@ -21,6 +21,7 @@ import androidx.compose.ui.unit.LayoutDirection
@@ -395,7 +395,7 @@ index beabe6b..26ef928 100644
                  }
              }
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt
-index efb899a..a1af8fe 100644
+index efb899a3b..a1af8fe37 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/SyncComparisonCacheRecoveryTest.kt
 @@ -214,7 +214,7 @@ class SyncComparisonCacheRecoveryTest {
@@ -417,7 +417,7 @@ index efb899a..a1af8fe 100644
          (field(LiveTvDriveSync, "scope") as CoroutineScope).coroutineContext.cancelChildren()
          assertMerged(applied.single())
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt
-index aa74a37..5964485 100644
+index aa74a3754..596448573 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/record/OfflineRecordingStoreTest.kt
 @@ -5,7 +5,7 @@ import kotlinx.coroutines.CoroutineScope
@@ -442,7 +442,7 @@ index aa74a37..5964485 100644
  
      @Test fun verifiedDownloadSurvivesRestartAndRemovingItLeavesSourceUntouched() = testStore { scope, root ->
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
-index 2f59ab7..abca068 100644
+index 2f59ab77d..abca068c9 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/ui/RecordingFoldersUiTest.kt
 @@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.width
@@ -465,7 +465,7 @@ index 2f59ab7..abca068 100644
          compose.onNodeWithText("Play · S01E01").performClick()
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/usenet/UsenetJvmParityTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/usenet/UsenetJvmParityTest.kt
 new file mode 100644
-index 0000000..37aa74e
+index 000000000..37aa74e8a
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/usenet/UsenetJvmParityTest.kt
 @@ -0,0 +1,349 @@
@@ -819,7 +819,7 @@ index 0000000..37aa74e
 +    }
 +}
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/usenet/UsenetSourceStatsTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/usenet/UsenetSourceStatsTest.kt
-index e6c0b11..33b9a65 100644
+index e6c0b1117..33b9a65ca 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/usenet/UsenetSourceStatsTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/usenet/UsenetSourceStatsTest.kt
 @@ -30,7 +30,8 @@ class UsenetSourceStatsTest {
@@ -848,7 +848,7 @@ index e6c0b11..33b9a65 100644
      }
  
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-index bfe65a4..9f5fd27 100644
+index bfe65a435..9f5fd271a 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 @@ -70,6 +70,7 @@ import com.nuvio.app.core.ui.PosterCardStyleStorage
@@ -927,7 +927,7 @@ index bfe65a4..9f5fd27 100644
          PluginStorage.initialize(applicationContext)
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
 new file mode 100644
-index 0000000..71bffd7
+index 000000000..71bffd750
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
 @@ -0,0 +1,209 @@
@@ -1142,7 +1142,7 @@ index 0000000..71bffd7
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.android.kt
 new file mode 100644
-index 0000000..baaab37
+index 000000000..baaab37a6
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.android.kt
 @@ -0,0 +1,50 @@
@@ -1197,7 +1197,7 @@ index 0000000..baaab37
 +        hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt
-index 32ff8ce..524693f 100644
+index 32ff8ce45..524693ff8 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadsPlatformDownloader.android.kt
 @@ -17,7 +17,8 @@ import java.io.File
@@ -1212,7 +1212,7 @@ index 32ff8ce..524693f 100644
  
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.android.kt
 new file mode 100644
-index 0000000..b22bfd8
+index 000000000..b22bfd8c0
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.android.kt
 @@ -0,0 +1,14 @@
@@ -1232,7 +1232,7 @@ index 0000000..b22bfd8
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.android.kt
 new file mode 100644
-index 0000000..a8d9864
+index 000000000..a8d9864a1
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.android.kt
 @@ -0,0 +1,55 @@
@@ -1293,7 +1293,7 @@ index 0000000..a8d9864
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.android.kt
 new file mode 100644
-index 0000000..e982952
+index 000000000..e98295231
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.android.kt
 @@ -0,0 +1,92 @@
@@ -1391,7 +1391,7 @@ index 0000000..e982952
 +}.getOrDefault(false)
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.android.kt
 new file mode 100644
-index 0000000..c9d2d36
+index 000000000..c9d2d3699
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.android.kt
 @@ -0,0 +1,23 @@
@@ -1420,7 +1420,7 @@ index 0000000..c9d2d36
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UnplayableReleaseStorage.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UnplayableReleaseStorage.android.kt
 new file mode 100644
-index 0000000..062bf4f
+index 000000000..062bf4f19
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UnplayableReleaseStorage.android.kt
 @@ -0,0 +1,21 @@
@@ -1447,7 +1447,7 @@ index 0000000..062bf4f
 +
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetEngineHost.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetEngineHost.android.kt
 new file mode 100644
-index 0000000..ad15e79
+index 000000000..ad15e79c9
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetEngineHost.android.kt
 @@ -0,0 +1,102 @@
@@ -1555,7 +1555,7 @@ index 0000000..ad15e79
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetHttpClient.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetHttpClient.android.kt
 new file mode 100644
-index 0000000..3a6c996
+index 000000000..3a6c996df
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetHttpClient.android.kt
 @@ -0,0 +1,33 @@
@@ -1593,7 +1593,7 @@ index 0000000..3a6c996
 +    private companion object { const val KEY = "indexers" }
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.android.kt
-index 1747409..80b8998 100644
+index 174740998..80b899871 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.android.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.android.kt
 @@ -43,17 +43,21 @@ internal actual object UsenetPlatform {
@@ -1622,7 +1622,7 @@ index 1747409..80b8998 100644
          sourceStorage.read(profileId).also { sourceStats.knowProviders(it.providers) }
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPreferences.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPreferences.android.kt
 new file mode 100644
-index 0000000..7a9981f
+index 000000000..7a9981f1b
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPreferences.android.kt
 @@ -0,0 +1,12 @@
@@ -1640,7 +1640,7 @@ index 0000000..7a9981f
 +}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetStartupReports.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetStartupReports.kt
 deleted file mode 100644
-index 1723ecd..0000000
+index 1723ecdf5..000000000
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetStartupReports.kt
 +++ /dev/null
 @@ -1,38 +0,0 @@
@@ -1684,7 +1684,7 @@ index 1723ecd..0000000
 -}
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetStatsStorage.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetStatsStorage.android.kt
 new file mode 100644
-index 0000000..955b2d4
+index 000000000..955b2d428
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetStatsStorage.android.kt
 @@ -0,0 +1,24 @@
@@ -1714,7 +1714,7 @@ index 0000000..955b2d4
 +
 diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetText.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetText.android.kt
 new file mode 100644
-index 0000000..521c155
+index 000000000..521c1553c
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetText.android.kt
 @@ -0,0 +1,41 @@
@@ -1761,7 +1761,7 @@ index 0000000..521c155
 +    runCatching { Pattern.compile(value, Pattern.CASE_INSENSITIVE) }.isSuccess
 diff --git a/composeApp/src/commonMain/composeResources/values-id/strings_smart_streams.xml b/composeApp/src/commonMain/composeResources/values-id/strings_smart_streams.xml
 new file mode 100644
-index 0000000..fe8177f
+index 000000000..fe8177f08
 --- /dev/null
 +++ b/composeApp/src/commonMain/composeResources/values-id/strings_smart_streams.xml
 @@ -0,0 +1,88 @@
@@ -1855,7 +1855,7 @@ index 0000000..fe8177f
 +</resources>
 diff --git a/composeApp/src/commonMain/composeResources/values-in/strings_smart_streams.xml b/composeApp/src/commonMain/composeResources/values-in/strings_smart_streams.xml
 new file mode 100644
-index 0000000..fe8177f
+index 000000000..fe8177f08
 --- /dev/null
 +++ b/composeApp/src/commonMain/composeResources/values-in/strings_smart_streams.xml
 @@ -0,0 +1,88 @@
@@ -1948,7 +1948,7 @@ index 0000000..fe8177f
 +    <string name="smart_streams_reason_language">Audio %1$s, bahasa pilihanmu</string>
 +</resources>
 diff --git a/composeApp/src/commonMain/composeResources/values-pl/strings.xml b/composeApp/src/commonMain/composeResources/values-pl/strings.xml
-index 049e116..6529541 100644
+index 049e1164a..652954134 100644
 --- a/composeApp/src/commonMain/composeResources/values-pl/strings.xml
 +++ b/composeApp/src/commonMain/composeResources/values-pl/strings.xml
 @@ -489,6 +489,7 @@
@@ -1969,13 +1969,9 @@ index 049e116..6529541 100644
      <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
 diff --git a/composeApp/src/commonMain/composeResources/values/offline_folder.xml b/composeApp/src/commonMain/composeResources/values/offline_folder.xml
 new file mode 100644
-index 0000000..0ff1608
---- /dev/null
-+++ b/composeApp/src/commonMain/composeResources/values/offline_folder.xml
-@@ -0,0 +1 @@
-+<resources><string name="downloads_playlist_already_saved">This title already has a download. Remove it before choosing another copy.</string></resources>
+index 000000000..e69de29bb
 diff --git a/composeApp/src/commonMain/composeResources/values/strings.xml b/composeApp/src/commonMain/composeResources/values/strings.xml
-index 83a984d..2733d21 100644
+index 83a984d12..2733d210e 100644
 --- a/composeApp/src/commonMain/composeResources/values/strings.xml
 +++ b/composeApp/src/commonMain/composeResources/values/strings.xml
 @@ -658,6 +658,7 @@
@@ -1996,7 +1992,7 @@ index 83a984d..2733d21 100644
      <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
 diff --git a/composeApp/src/commonMain/composeResources/values/strings_smart_streams.xml b/composeApp/src/commonMain/composeResources/values/strings_smart_streams.xml
 new file mode 100644
-index 0000000..b6b6aa1
+index 000000000..b6b6aa117
 --- /dev/null
 +++ b/composeApp/src/commonMain/composeResources/values/strings_smart_streams.xml
 @@ -0,0 +1,88 @@
@@ -2089,7 +2085,7 @@ index 0000000..b6b6aa1
 +    <string name="smart_streams_reason_language">Audio in %1$s, your preferred language</string>
 +</resources>
 diff --git a/composeApp/src/commonMain/composeResources/values/strings_usenet.xml b/composeApp/src/commonMain/composeResources/values/strings_usenet.xml
-index 3850ecd..36c98d8 100644
+index 3850ecdf7..36c98d8c7 100644
 --- a/composeApp/src/commonMain/composeResources/values/strings_usenet.xml
 +++ b/composeApp/src/commonMain/composeResources/values/strings_usenet.xml
 @@ -3,6 +3,7 @@
@@ -2101,7 +2097,7 @@ index 3850ecd..36c98d8 100644
      <string name="settings_integrations_usenet_description">Providers, indexers, playback and diagnostics</string>
      <string name="usenet_builtin_addon_title">Built-in Usenet</string>
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
-index b4b4eb5..f2654c4 100644
+index b4b4eb532..f2654c466 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
 @@ -52,6 +52,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -2158,7 +2154,7 @@ index b4b4eb5..f2654c4 100644
                          actions = listOfNotNull(
                              if (posterActionTarget.fromHome &&
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt
-index 2eae3c4..662dbcb 100644
+index 2eae3c4a0..662dbcb7a 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamDestination.kt
 @@ -1,5 +1,7 @@
@@ -2192,7 +2188,7 @@ index 2eae3c4..662dbcb 100644
          val serverResumeMs = serverResumePositionMs(stream)
          // An engine link ends with its session, so it is never kept for reuse.
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt
-index f12d2bd..e9a2823 100644
+index f12d2bdd8..e9a282390 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/StreamLoadingScreen.kt
 @@ -9,6 +9,8 @@ import com.nuvio.app.features.streams.StreamsUiState
@@ -2219,7 +2215,7 @@ index f12d2bd..e9a2823 100644
          else -> stringResource(Res.string.streams_finding_source)
      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterActionSheet.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterActionSheet.kt
-index 45d6c63..e205c58 100644
+index 45d6c6393..e205c58f1 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterActionSheet.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterActionSheet.kt
 @@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
@@ -2291,7 +2287,7 @@ index 45d6c63..e205c58 100644
 +    }
  }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterCardStyleRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterCardStyleRepository.kt
-index 5b8e09b..02e14d7 100644
+index 5b8e09bb1..02e14d75c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterCardStyleRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterCardStyleRepository.kt
 @@ -20,6 +20,7 @@ private data class StoredPosterCardStylePreferences(
@@ -2341,7 +2337,7 @@ index 5b8e09b..02e14d7 100644
              ),
          )
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterZoomActionOverlay.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterZoomActionOverlay.kt
-index e72fe8d..f4c8b02 100644
+index e72fe8d86..f4c8b0254 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterZoomActionOverlay.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/PosterZoomActionOverlay.kt
 @@ -146,6 +146,7 @@ fun NuvioPosterZoomActionOverlay(
@@ -2361,7 +2357,7 @@ index e72fe8d..f4c8b02 100644
                                  val slot = slotBounds
                                  if (slot != null && slot.width > 0f) {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
-index 522647a..dee07e4 100644
+index 522647ad6..dee07e4a9 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
 @@ -131,6 +131,7 @@ fun NuvioPosterCard(
@@ -2382,7 +2378,7 @@ index 522647a..dee07e4 100644
          if (shouldShowTitleBelow) {
              Text(
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt
-index f5db18d..da7951d 100644
+index f5db18d9d..da7951db7 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt
 @@ -52,6 +52,7 @@ import com.nuvio.app.core.format.formatReleaseDateForDisplay
@@ -2406,7 +2402,7 @@ index f5db18d..da7951d 100644
          if (!hideLabels) {
              Text(
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderDetailScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderDetailScreen.kt
-index 4ade5f0..ce3dfc8 100644
+index 4ade5f022..ce3dfc8e7 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderDetailScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderDetailScreen.kt
 @@ -57,6 +57,7 @@ import com.nuvio.app.core.ui.nuvioSafeBottomPadding
@@ -2426,7 +2422,7 @@ index 4ade5f0..ce3dfc8 100644
                              )
                          }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt
-index f3a648b..ac0ea41 100644
+index f3a648b58..ac0ea41b1 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt
 @@ -24,7 +24,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
@@ -2448,7 +2444,7 @@ index f3a648b..ac0ea41 100644
                      onClick = onSaveClick,
                      onLongClick = onSaveLongClick,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailFloatingHeader.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailFloatingHeader.kt
-index d820e2e..c3985a8 100644
+index d820e2ee7..c3985a88b 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailFloatingHeader.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailFloatingHeader.kt
 @@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.widthIn
@@ -2525,7 +2521,7 @@ index d820e2e..c3985a8 100644
              } else {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
 new file mode 100644
-index 0000000..ce884a4
+index 000000000..ce884a481
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.kt
 @@ -0,0 +1,13 @@
@@ -2544,7 +2540,7 @@ index 0000000..ce884a4
 +@Composable internal expect fun LocalMovieCard(file: DownloadItem, onClick: () -> Unit)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.kt
 new file mode 100644
-index 0000000..3edc99d
+index 000000000..3edc99dbd
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.kt
 @@ -0,0 +1,11 @@
@@ -2560,7 +2556,7 @@ index 0000000..3edc99d
 +    val transportState: kotlinx.coroutines.flow.StateFlow<Boolean>
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt
-index a5c3449..d4aaca1 100644
+index a5c3449b3..d4aaca15d 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt
 @@ -148,7 +148,7 @@ object DownloadsRepository {
@@ -2618,7 +2614,7 @@ index a5c3449..d4aaca1 100644
  
  internal fun String.isSupportedDownloadUrl(): Boolean {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
-index bf145f6..75ccf43 100644
+index bf145f65a..75ccf436a 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
 @@ -100,6 +100,11 @@ fun DownloadsScreen(
@@ -2654,7 +2650,7 @@ index bf145f6..75ccf43 100644
                  speeds = speeds,
                  watchStatusOf = watchStatusOf,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeCatalogSettingsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeCatalogSettingsRepository.kt
-index 8c0d650..eb0d3ee 100644
+index 8c0d65046..eb0d3ee34 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeCatalogSettingsRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeCatalogSettingsRepository.kt
 @@ -223,8 +223,9 @@ object HomeCatalogSettingsRepository {
@@ -2670,7 +2666,7 @@ index 8c0d650..eb0d3ee 100644
          normalizePreferences()
          publish()
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
-index 7ee3c7d..d7eb77c 100644
+index 7ee3c7d0a..d7eb77c74 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
 @@ -1100,7 +1100,6 @@ fun HomeScreen(
@@ -2693,7 +2689,7 @@ index 7ee3c7d..d7eb77c 100644
                                  item(key = keyedSettingsItem.lazyKey, contentType = "live_row") {
                                      com.nuvio.app.features.livetv.home.HomeLiveRowSection(
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
-index 4f58f00..67d556e 100644
+index 4f58f00ea..67d556e2c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
 @@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
@@ -2819,7 +2815,7 @@ index 4f58f00..67d556e 100644
      pagerState: PagerState,
      itemCount: Int,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomePosterCard.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomePosterCard.kt
-index 71e9511..d2eaf85 100644
+index 71e9511be..d2eaf8567 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomePosterCard.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomePosterCard.kt
 @@ -7,6 +7,7 @@ import com.nuvio.app.core.ui.NuvioPosterCard
@@ -2847,7 +2843,7 @@ index 71e9511..d2eaf85 100644
          onLongClick = onLongClick,
      )
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/PosterGrid.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/PosterGrid.kt
-index b324b07..665575c 100644
+index b324b0751..665575cd0 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/PosterGrid.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/PosterGrid.kt
 @@ -28,6 +28,7 @@ import coil3.compose.AsyncImage
@@ -2872,7 +2868,7 @@ index b324b07..665575c 100644
              Text(
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryMembershipLookup.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryMembershipLookup.kt
 new file mode 100644
-index 0000000..5fcc0ee
+index 000000000..5fcc0ee20
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryMembershipLookup.kt
 @@ -0,0 +1,13 @@
@@ -2890,7 +2886,7 @@ index 0000000..5fcc0ee
 +
 +val LocalLibraryMembershipLookup = compositionLocalOf { LibraryMembershipLookup.NONE }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryRepository.kt
-index 66d1c65..19cca9c 100644
+index 66d1c6566..19cca9c1f 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryRepository.kt
 @@ -411,6 +411,14 @@ object LibraryRepository {
@@ -2909,7 +2905,7 @@ index 66d1c65..19cca9c 100644
          ensureLoaded()
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
-index fd9350f..50da8fe 100644
+index fd9350fea..50da8fe55 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
 @@ -1301,6 +1301,7 @@ private fun LazyListScope.librarySections(
@@ -2921,7 +2917,7 @@ index fd9350f..50da8fe 100644
                      onLongClick = if (entry.exiting || entrySource == null) {
                          null
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
-index f551653..da284cd 100644
+index f55165371..da284cdf0 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
 @@ -35,6 +35,22 @@ import kotlinx.serialization.json.jsonObject
@@ -3023,7 +3019,7 @@ index f551653..da284cd 100644
          }
          return list
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
-index 79b51fb..a7c53d6 100644
+index 79b51fbee..a7c53d64f 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
 @@ -556,6 +556,18 @@ internal object LiveTvPlayback {
@@ -3046,7 +3042,7 @@ index 79b51fb..a7c53d6 100644
          val next = sameName ?: gameFailoverFor(channel)
          if (next == null) {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
-index 8b356df..c010a14 100644
+index 8b356df59..c010a1417 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
 @@ -156,6 +156,7 @@ internal object SportsAddonSource {
@@ -3085,7 +3081,7 @@ index 8b356df..c010a14 100644
              throw e
          } catch (_: Throwable) {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
-index 5dcb088..d350907 100644
+index 5dcb0886f..d35090793 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalog.kt
 @@ -521,8 +521,46 @@ object SportsCatalog {
@@ -3157,7 +3153,7 @@ index 5dcb088..d350907 100644
  
      /** The sports in the region's order. */
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt
-index 0146e37..d38f35c 100644
+index 0146e3780..d38f35ce7 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsDates.kt
 @@ -77,20 +77,20 @@ internal object SportsDates {
@@ -3239,7 +3235,7 @@ index 0146e37..d38f35c 100644
      }
  }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt
-index 7690d68..72b6c35 100644
+index 7690d68ef..72b6c35ae 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsEventListings.kt
 @@ -52,7 +52,7 @@ internal object SportsEventListings {
@@ -3252,7 +3248,7 @@ index 7690d68..72b6c35 100644
      }
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt
-index 139c29e..48789f9 100644
+index 139c29ec1..48789f969 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsFeeds.kt
 @@ -868,7 +868,8 @@ internal class SportsFeeds {
@@ -3266,7 +3262,7 @@ index 139c29e..48789f9 100644
          }
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsModels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsModels.kt
-index c07cb85..0631191 100644
+index c07cb8524..063119145 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsModels.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsModels.kt
 @@ -169,6 +169,15 @@ data class SportsEvent(
@@ -3296,7 +3292,7 @@ index c07cb85..0631191 100644
      val sure: Boolean get() = score >= 80
  }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
-index 2dec8e7..cf1546c 100644
+index 2dec8e73d..cf1546c52 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
 @@ -181,7 +181,10 @@ internal object SportsRepository {
@@ -3432,7 +3428,7 @@ index 2dec8e7..cf1546c 100644
  
      /** The saved scores of [ids] (leagues read from their files; too old ones are left out). */
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt
-index b64515d..3a854fb 100644
+index b64515df2..3a854fbde 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsUtil.kt
 @@ -43,7 +43,7 @@ internal fun floorMod(a: Int, n: Int): Int = ((a % n) + n) % n
@@ -3445,7 +3441,7 @@ index b64515d..3a854fb 100644
      val h12 = when (val h = t.hour % 12) { 0 -> 12; else -> h }
      return "$h12:${t.minute.toString().padStart(2, '0')} ${if (t.hour < 12) "AM" else "PM"}"
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
-index d68a66b..b30eaf9 100644
+index d68a66bf2..b30eaf95b 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
 @@ -185,7 +185,7 @@ internal class SportsVideos(
@@ -3474,7 +3470,7 @@ index d68a66b..b30eaf9 100644
          private fun utcDay(ms: Long, shiftDays: Int): String = day(CivilTime.atUtc(ms + shiftDays * 86_400_000L))
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sync/LiveTvCloudSync.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sync/LiveTvCloudSync.kt
-index a68b69b..0e55fdd 100644
+index a68b69b8c..0e55fdd6a 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sync/LiveTvCloudSync.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sync/LiveTvCloudSync.kt
 @@ -714,7 +714,7 @@ internal object LiveTvCloudSync {
@@ -3487,7 +3483,7 @@ index a68b69b..0e55fdd 100644
      private const val LOCAL_SETTINGS_TEXT = "Couldn't prepare this phone's Live TV settings for sync. Try again."
      private const val NETWORK_TEXT = "Couldn't reach sync. Will try again."
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
-index 267e083..030078c 100644
+index 267e08316..030078ce8 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvScreen.kt
 @@ -104,7 +104,6 @@ import com.nuvio.app.features.livetv.data.LiveTvRepository
@@ -3538,7 +3534,7 @@ index 267e083..030078c 100644
                          add(HeaderAction(Icons.Filled.Settings, stringResource(Res.string.livetv_settings), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_header_settings)) { onOpenSettings() })
                      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
-index b6268da..ab8d0a8 100644
+index b6268daf4..ab8d0a845 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
 @@ -298,7 +298,7 @@ internal object LiveTvViewState {
@@ -3552,7 +3548,7 @@ index b6268da..ab8d0a8 100644
      /** Words after a channel's name that only say which copy it is (its quality). */
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt
 new file mode 100644
-index 0000000..a7b554d
+index 000000000..a7b554dcd
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/MatchAgenda.kt
 @@ -0,0 +1,154 @@
@@ -3711,7 +3707,7 @@ index 0000000..a7b554d
 +    "elimination-chamber", "night-of-champions", "double-or-nothing", "money-in-the-bank", "survivor-series", "forbidden-door", "worlds-collide", "wrestlepalooza", "holiday-bash", "royal-rumble", "wrestledream", "wrestlemania", "crown-jewel", "grand-slam", "main-event", "revolution", "summerslam", "worlds-end", "collision", "full-gear", "smackdown", "backlash", "dynamite", "all-out", "dynasty", "all-in", "nxt", "raw"
 +)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt
-index 56a9d3f..fcd973b 100644
+index 56a9d3f3e..fcd973bae 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsFollowing.kt
 @@ -127,7 +127,7 @@ internal fun SportsSearchTab(known: List<SportsEvent>, follows: SportsFollows, a
@@ -3746,7 +3742,7 @@ index 56a9d3f..fcd973b 100644
                                  FollowRow(
                                      title = l.name,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
-index b774d30..e7de737 100644
+index b774d3001..e7de73729 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
 @@ -425,6 +425,42 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
@@ -3887,7 +3883,7 @@ index b774d30..e7de737 100644
              if (suggestedRows.isNotEmpty()) {
                  item(key = "channels-fold") {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
-index bf85cb3..4c373cd 100644
+index bf85cb3b2..4c373cd25 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsScreen.kt
 @@ -165,79 +165,20 @@ fun SportsScreen(
@@ -4040,7 +4036,7 @@ index bf85cb3..4c373cd 100644
          }
          LazyRow(
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryProjection.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryProjection.kt
-index 4326be3..e84d219 100644
+index 4326be346..e84d2192d 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryProjection.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryProjection.kt
 @@ -1,6 +1,7 @@
@@ -4064,7 +4060,7 @@ index 4326be3..e84d219 100644
 +    }
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryService.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryService.kt
-index 6079309..e2e4726 100644
+index 607930915..e2e4726ee 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryService.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryService.kt
 @@ -5,6 +5,7 @@ import com.nuvio.app.features.tracking.TrackingListManager
@@ -4088,7 +4084,7 @@ index 6079309..e2e4726 100644
  
      fun prepare() = refreshAsync()
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListTrackingLibraryProvider.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListTrackingLibraryProvider.kt
-index c2fa2ac..497bf3a 100644
+index c2fa2ac4e..497bf3a11 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListTrackingLibraryProvider.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListTrackingLibraryProvider.kt
 @@ -23,6 +23,7 @@ class MdbListTrackingLibraryProvider(
@@ -4101,7 +4097,7 @@ index c2fa2ac..497bf3a 100644
      override suspend fun membership(item: LibraryItem) = library.getMembershipSnapshot(item)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.kt
 new file mode 100644
-index 0000000..b6b63f4
+index 000000000..b6b63f42d
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.kt
 @@ -0,0 +1,9 @@
@@ -4115,7 +4111,7 @@ index 0000000..b6b63f4
 +internal fun PlaybackMemoryInfo.safeBufferLimitMb(): Int =
 +    (deviceMemoryMb() / 5).coerceIn(256, 2000)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt
-index cdd91b7..6543ca1 100644
+index cdd91b74c..6543ca1e1 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerNextEpisodeAutoPlay.kt
 @@ -1,5 +1,9 @@
@@ -4194,7 +4190,7 @@ index cdd91b7..6543ca1 100644
                  },
              )
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt
-index 720a0f2..ee8a3bb 100644
+index 720a0f240..ee8a3bbed 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeAudioPreferences.kt
 @@ -1,5 +1,7 @@
@@ -4250,7 +4246,7 @@ index 720a0f2..ee8a3bb 100644
      if (restoredIndex < 0) return
      playerController?.selectAudioTrack(restoredIndex)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt
-index 611582d..2ed34f6 100644
+index 611582db6..2ed34f66a 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSourceFallback.kt
 @@ -1,5 +1,8 @@
@@ -4296,7 +4292,7 @@ index 611582d..2ed34f6 100644
          streams = untried,
          mode = settings.streamAutoPlayMode,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
-index 04095d7..562054d 100644
+index 04095d783..562054d71 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
 @@ -1,5 +1,6 @@
@@ -4317,7 +4313,7 @@ index 04095d7..562054d 100644
  
  object PlayerSettingsRepository {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchRepository.kt
-index 182e630..d0ac35a 100644
+index 182e63089..d0ac35ab3 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchRepository.kt
 @@ -89,9 +89,8 @@ object SearchRepository {
@@ -4376,7 +4372,7 @@ index 182e630..d0ac35a 100644
                      SearchCatalogRequest(
                          addon = addon,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
-index 1e31556..89b0326 100644
+index 1e31556aa..89b032607 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
 @@ -63,8 +63,6 @@ import com.nuvio.app.features.home.components.HomeEmptyStateCard
@@ -4413,7 +4409,7 @@ index 1e31556..89b0326 100644
          }
      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerMessages.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerMessages.kt
-index 792fc59..f0e668f 100644
+index 792fc5997..f0e668f7c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerMessages.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerMessages.kt
 @@ -24,6 +24,8 @@ internal suspend fun Throwable.serverPlaybackMessage(): String = getString(
@@ -4426,7 +4422,7 @@ index 792fc59..f0e668f 100644
      ServerFailure.AUTH_REQUIRED -> Res.string.servers_failure_auth
      ServerFailure.UNREACHABLE -> Res.string.servers_failure_unreachable
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerModels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerModels.kt
-index cd206d8..c069df2 100644
+index cd206d8af..c069df21c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerModels.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerModels.kt
 @@ -160,6 +160,14 @@ enum class ServerPlayMethod(val wireName: String) {
@@ -4445,7 +4441,7 @@ index cd206d8..c069df2 100644
      val target: ServerPlaybackTarget,
      val mediaSourceId: String,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerProvider.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerProvider.kt
-index d9948d3..5f74aff 100644
+index d9948d314..5f74aff4c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerProvider.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerProvider.kt
 @@ -39,6 +39,8 @@ interface ServerProvider {
@@ -4458,7 +4454,7 @@ index d9948d3..5f74aff 100644
  
      /** True when [session]'s token runs out soon and is better renewed before the next request. */
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerStreams.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerStreams.kt
-index accf14a..f01a219 100644
+index accf14a09..f01a2198f 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerStreams.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/ServerStreams.kt
 @@ -3,6 +3,7 @@ package com.nuvio.app.features.servers
@@ -4489,7 +4485,7 @@ index accf14a..f01a219 100644
  
      private const val GROUP_PREFIX = "server:"
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/emby/EmbyProvider.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/emby/EmbyProvider.kt
-index 4fe92df..c38eb07 100644
+index 4fe92df00..c38eb07ea 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/emby/EmbyProvider.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/emby/EmbyProvider.kt
 @@ -30,6 +30,9 @@ internal class EmbyProvider(
@@ -4503,7 +4499,7 @@ index 4fe92df..c38eb07 100644
          val ids = listOfNotNull(
              query.ids.imdb?.let { "imdb.$it" },
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/jellyfin/JellyfinProvider.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/jellyfin/JellyfinProvider.kt
-index d3731fe..85845ac 100644
+index d3731fe5d..85845ac61 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/jellyfin/JellyfinProvider.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/jellyfin/JellyfinProvider.kt
 @@ -26,6 +26,9 @@ internal class JellyfinProvider(
@@ -4517,7 +4513,7 @@ index d3731fe..85845ac 100644
          query.name?.trim()?.takeIf { it.isNotEmpty() }?.let { mapOf("searchTerm" to it) }
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserClient.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserClient.kt
-index d714e22..ad4b448 100644
+index d714e22d6..ad4b448a0 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserClient.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserClient.kt
 @@ -81,6 +81,8 @@ internal class MediaBrowserClient(
@@ -4530,7 +4526,7 @@ index d714e22..ad4b448 100644
          append("MediaBrowser Client=\"Nuvio\", Device=\"")
          append(getPlatform().name.headerValue())
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserProvider.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserProvider.kt
-index 0765cbd..7e4e41f 100644
+index 0765cbd53..7e4e41f1e 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserProvider.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserProvider.kt
 @@ -2,6 +2,7 @@ package com.nuvio.app.features.servers.mediabrowser
@@ -4574,7 +4570,7 @@ index 0765cbd..7e4e41f 100644
          session: ServerSession,
          request: ServerPlaybackRequest,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/plex/PlexProvider.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/plex/PlexProvider.kt
-index fc3ff28..42b72d5 100644
+index fc3ff28b4..42b72d54a 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/plex/PlexProvider.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/plex/PlexProvider.kt
 @@ -3,6 +3,7 @@ package com.nuvio.app.features.servers.plex
@@ -4614,7 +4610,7 @@ index fc3ff28..42b72d5 100644
          const val ON_DECK_PATH = "/library/onDeck"
          const val SCROBBLE_PATH = "/:/scrobble"
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/silo/SiloProvider.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/silo/SiloProvider.kt
-index ca949de..5d1bc3f 100644
+index ca949dec5..5d1bc3f15 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/silo/SiloProvider.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/servers/silo/SiloProvider.kt
 @@ -3,6 +3,7 @@ package com.nuvio.app.features.servers.silo
@@ -4661,7 +4657,7 @@ index ca949de..5d1bc3f 100644
          const val PLAYBACK_PROTOCOL = 3
          const val CAPABILITIES_TTL_MS = 10 * 60_000L
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LicensesAttributionsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LicensesAttributionsPage.kt
-index 174ff13..2f71f1a 100644
+index 174ff1353..2f71f1a4e 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LicensesAttributionsPage.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LicensesAttributionsPage.kt
 @@ -148,7 +148,12 @@ private fun LicensesAttributionsBody(
@@ -4679,7 +4675,7 @@ index 174ff13..2f71f1a 100644
                          link = UsenetEngineUrl,
                      ),
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
-index 548b2ff..f108b73 100644
+index 548b2ff8b..f108b733c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
 @@ -44,6 +44,8 @@ internal fun StreamAutoPlayModeDialog(
@@ -4716,7 +4712,7 @@ index 548b2ff..f108b73 100644
  
          DialogButtons {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
-index c6237f3..7194610 100644
+index c6237f350..719461060 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
 @@ -2,6 +2,8 @@ package com.nuvio.app.features.settings
@@ -4814,7 +4810,7 @@ index c6237f3..7194610 100644
          )
      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PosterCustomizationSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PosterCustomizationSettingsPage.kt
-index c740eb4..0dd90dd 100644
+index c740eb4ba..0dd90dd4c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PosterCustomizationSettingsPage.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PosterCustomizationSettingsPage.kt
 @@ -109,6 +109,7 @@ import nuvio.composeapp.generated.resources.settings_poster_custom
@@ -4866,7 +4862,7 @@ index c740eb4..0dd90dd 100644
  }
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
-index 8e7e849..03f122d 100644
+index 8e7e8499d..03f122d00 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
 @@ -570,14 +570,14 @@ internal fun HomescreenCatalogRow(
@@ -4887,7 +4883,7 @@ index 8e7e849..03f122d 100644
                      checked = item.enabled,
                      onCheckedChange = onEnabledChange,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/UsenetSourceSheets.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/UsenetSourceSheets.kt
-index b556d63..d25458c 100644
+index b556d631e..d25458c21 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/UsenetSourceSheets.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/UsenetSourceSheets.kt
 @@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
@@ -5108,7 +5104,7 @@ index b556d63..d25458c 100644
   * Edits a User-Agent, opening with the one being sent so Nuvio's own can be read. Blank, or
   * Nuvio's own unchanged, keeps the automatic one, which follows app updates.
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryAdapter.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryAdapter.kt
-index 17ee3a1..0072a99 100644
+index 17ee3a13e..0072a9928 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryAdapter.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryAdapter.kt
 @@ -1,6 +1,7 @@
@@ -5130,7 +5126,7 @@ index 17ee3a1..0072a99 100644
          SimklLibraryRepository.uiState.value.items.firstOrNull { item ->
              item.id.equals(contentId, ignoreCase = true)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryProjection.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryProjection.kt
-index 13d3a25..50cb4e6 100644
+index 13d3a2587..50cb4e68c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryProjection.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/simkl/SimklLibraryProjection.kt
 @@ -2,9 +2,12 @@ package com.nuvio.app.features.simkl
@@ -5182,7 +5178,7 @@ index 13d3a25..50cb4e6 100644
  
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.kt
 new file mode 100644
-index 0000000..c384486
+index 000000000..c3844861b
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.kt
 @@ -0,0 +1,8 @@
@@ -5196,7 +5192,7 @@ index 0000000..c384486
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
 new file mode 100644
-index 0000000..dbeb015
+index 000000000..dbeb01507
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
 @@ -0,0 +1,1056 @@
@@ -6258,7 +6254,7 @@ index 0000000..dbeb015
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.kt
 new file mode 100644
-index 0000000..4606e80
+index 000000000..4606e80ae
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.kt
 @@ -0,0 +1,77 @@
@@ -6341,7 +6337,7 @@ index 0000000..4606e80
 +)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLabels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLabels.kt
 new file mode 100644
-index 0000000..9ff59fe
+index 000000000..9ff59fe2f
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLabels.kt
 @@ -0,0 +1,130 @@
@@ -6477,7 +6473,7 @@ index 0000000..9ff59fe
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt
 new file mode 100644
-index 0000000..b6538cd
+index 000000000..b6538cdb1
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt
 @@ -0,0 +1,82 @@
@@ -6565,7 +6561,7 @@ index 0000000..b6538cd
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamQuality.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamQuality.kt
 new file mode 100644
-index 0000000..39b7346
+index 000000000..39b73467d
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamQuality.kt
 @@ -0,0 +1,245 @@
@@ -6816,7 +6812,7 @@ index 0000000..39b7346
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
 new file mode 100644
-index 0000000..ecaf397
+index 000000000..ecaf39740
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
 @@ -0,0 +1,387 @@
@@ -7209,7 +7205,7 @@ index 0000000..ecaf397
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettings.kt
 new file mode 100644
-index 0000000..89a9519
+index 000000000..89a951919
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettings.kt
 @@ -0,0 +1,146 @@
@@ -7360,7 +7356,7 @@ index 0000000..89a9519
 +    }
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt
-index b6f7c9a..539deee 100644
+index b6f7c9a36..539deee18 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayLoadingPolicy.kt
 @@ -19,7 +19,7 @@ internal fun StreamsUiState.shouldUseLandscapeAutoPlayLoading(
@@ -7373,7 +7369,7 @@ index b6f7c9a..539deee 100644
          autoPlayDecided &&
          isDirectAutoPlayFlow &&
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt
-index b5e9346..9517321 100644
+index b5e934695..951732152 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamAutoPlayPolicy.kt
 @@ -5,6 +5,7 @@ import com.nuvio.app.features.player.PlayerSettingsUiState
@@ -7385,7 +7381,7 @@ index b5e9346..9517321 100644
  
          return when (settings.streamAutoPlayMode) {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
-index de1bd58..270d306 100644
+index de1bd58da..270d306c2 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
 @@ -365,6 +365,7 @@ data class StreamsUiState(
@@ -7407,7 +7403,7 @@ index de1bd58..270d306 100644
 +    val candidateSummary: String?,
 +)
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
-index a62af97..fc5800e 100644
+index a62af9709..fc5800e3c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
 @@ -133,9 +133,14 @@ object StreamsRepository {
@@ -7520,7 +7516,7 @@ index a62af97..fc5800e 100644
 +
 +private const val SMART_AUTOPLAY_UNLIMITED_WAIT_MS = 60_000L
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
-index 191c902..97319a9 100644
+index 191c902b1..97319a9e1 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
 @@ -90,11 +90,14 @@ import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
@@ -7596,7 +7592,7 @@ index 191c902..97319a9 100644
                          sectionKey = streamSectionRenderKey(groupIndex = groupIndex, group = group),
                          group = group,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
-index 64891bd..47977bc 100644
+index 64891bdba..47977bc8a 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
 @@ -221,8 +221,16 @@ internal fun TabletStreamsLayout(
@@ -7618,7 +7614,7 @@ index 64891bd..47977bc 100644
                                  appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                                  onStreamSelected = onStreamSelected,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tracking/TrackingReads.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tracking/TrackingReads.kt
-index 97a4fe9..ad49286 100644
+index 97a4fe976..ad49286d6 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tracking/TrackingReads.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tracking/TrackingReads.kt
 @@ -1,6 +1,7 @@
@@ -7638,7 +7634,7 @@ index 97a4fe9..ad49286 100644
      suspend fun membership(item: LibraryItem): Map<String, Boolean>
      fun toggledDefaultMembership(currentMembership: Map<String, Boolean>): Map<String, Boolean>
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt
-index ddcb742..9d05d8a 100644
+index ddcb742b8..9d05d8aab 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdater.kt
 @@ -134,6 +134,8 @@ class AppUpdaterController internal constructor(
@@ -7678,7 +7674,7 @@ index ddcb742..9d05d8a 100644
          }
      }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt
-index fdef19e..00743ba 100644
+index fdef19ebc..00743ba9c 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterRepository.kt
 @@ -100,7 +100,7 @@ internal object AppUpdaterRepository {
@@ -7716,7 +7712,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Bui
 similarity index 94%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetService.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetService.kt
-index c17bd9a..04f9f1e 100644
+index c17bd9a97..04f9f1ee7 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetService.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetService.kt
 @@ -1,6 +1,6 @@
@@ -7936,7 +7932,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Bui
 similarity index 95%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetVideoIds.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetVideoIds.kt
-index 18ee4ef..880e5cf 100644
+index 18ee4efd7..880e5cfab 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetVideoIds.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/BuiltInUsenetVideoIds.kt
 @@ -3,7 +3,6 @@ package com.nuvio.app.features.usenet
@@ -7969,7 +7965,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/New
 similarity index 79%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/NewznabClient.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabClient.kt
-index f0a28c3..4677b53 100644
+index f0a28c3ad..4677b535c 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/NewznabClient.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabClient.kt
 @@ -1,26 +1,35 @@
@@ -8184,7 +8180,7 @@ index f0a28c3..4677b53 100644
          const val MAX_THROTTLE_MS = 15 * 60_000L
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabDates.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabDates.kt
 new file mode 100644
-index 0000000..7103147
+index 000000000..7103147e8
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabDates.kt
 @@ -0,0 +1,71 @@
@@ -8263,7 +8259,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/New
 similarity index 77%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/NewznabIndexerState.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabIndexerState.kt
-index fc1d58a..6a58db9 100644
+index fc1d58a60..6a58db925 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/NewznabIndexerState.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabIndexerState.kt
 @@ -1,6 +1,7 @@
@@ -8334,7 +8330,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/New
 similarity index 90%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/NewznabProtocol.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabProtocol.kt
-index 997ba29..8295936 100644
+index 997ba2975..82959368f 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/NewznabProtocol.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/NewznabProtocol.kt
 @@ -1,16 +1,8 @@
@@ -8552,7 +8548,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Ran
 similarity index 93%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/RankingPreviewer.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/RankingPreviewer.kt
-index d3d1500..29b17bf 100644
+index d3d150000..29b17bf47 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/RankingPreviewer.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/RankingPreviewer.kt
 @@ -1,6 +1,6 @@
@@ -8585,7 +8581,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Str
 similarity index 86%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/StreamRankingEngine.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/StreamRankingEngine.kt
-index c86f868..244b3b7 100644
+index c86f868d7..244b3b70f 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/StreamRankingEngine.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/StreamRankingEngine.kt
 @@ -1,12 +1,9 @@
@@ -8730,7 +8726,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Unp
 similarity index 79%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UnplayableReleases.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UnplayableReleases.kt
-index 6ec63b1..9df0ecb 100644
+index 6ec63b142..9df0ecb6d 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UnplayableReleases.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UnplayableReleases.kt
 @@ -1,11 +1,11 @@
@@ -8925,7 +8921,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Use
 similarity index 82%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetEngineUrls.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetEngineUrls.kt
-index 31b4e11..df0fcfb 100644
+index 31b4e112a..df0fcfb02 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetEngineUrls.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetEngineUrls.kt
 @@ -1,12 +1,16 @@
@@ -8969,7 +8965,7 @@ index 31b4e11..df0fcfb 100644
      }
  }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.kt
-index bdcd400..0074b0b 100644
+index bdcd400b4..0074b0b32 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.kt
 @@ -50,11 +50,15 @@ class UsenetPlaybackException(
@@ -8993,7 +8989,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Use
 similarity index 94%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPreparationException.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetPreparationException.kt
-index 154f6d5..9690cc5 100644
+index 154f6d5bd..9690cc53b 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetPreparationException.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetPreparationException.kt
 @@ -1,6 +1,6 @@
@@ -9008,7 +9004,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Use
 similarity index 99%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetReleaseLabels.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetReleaseLabels.kt
-index 17df5f1..3bd9563 100644
+index 17df5f1dd..3bd956378 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetReleaseLabels.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetReleaseLabels.kt
 @@ -1,7 +1,5 @@
@@ -9032,7 +9028,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Use
 similarity index 64%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetSidecar.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetSidecar.kt
-index 2b96b64..db6a44a 100644
+index 2b96b649b..db6a44a7a 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetSidecar.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetSidecar.kt
 @@ -1,53 +1,85 @@
@@ -9643,7 +9639,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Use
 similarity index 79%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetSourceStats.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetSourceStats.kt
-index 410e8e6..276b18d 100644
+index 410e8e60f..276b18da2 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetSourceStats.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetSourceStats.kt
 @@ -1,19 +1,21 @@
@@ -9967,7 +9963,7 @@ index 410e8e6..276b18d 100644
  }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetStartupReports.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetStartupReports.kt
 new file mode 100644
-index 0000000..87da468
+index 000000000..87da46821
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetStartupReports.kt
 @@ -0,0 +1,46 @@
@@ -10019,7 +10015,7 @@ index 0000000..87da468
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetText.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetText.kt
 new file mode 100644
-index 0000000..c1dd0f4
+index 000000000..c1dd0f41c
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetText.kt
 @@ -0,0 +1,76 @@
@@ -10101,7 +10097,7 @@ index 0000000..c1dd0f4
 +private val TEMPLATE_PLACEHOLDER = Regex("%%|%(?:([0-9]+)[$])?s")
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetUrls.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetUrls.kt
 new file mode 100644
-index 0000000..a012e0d
+index 000000000..a012e0dc2
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetUrls.kt
 @@ -0,0 +1,153 @@
@@ -10262,7 +10258,7 @@ diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/Use
 similarity index 80%
 rename from composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetValidation.kt
 rename to composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetValidation.kt
-index f30ee5c..e8a4eab 100644
+index f30ee5ccf..e8a4eab2a 100644
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/usenet/UsenetValidation.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetValidation.kt
 @@ -1,22 +1,21 @@
@@ -10326,7 +10322,7 @@ index f30ee5c..e8a4eab 100644
  }
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetXml.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetXml.kt
 new file mode 100644
-index 0000000..cd75968
+index 000000000..cd7596874
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/usenet/UsenetXml.kt
 @@ -0,0 +1,204 @@
@@ -10536,7 +10532,7 @@ index 0000000..cd75968
 +}
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/navigation/LibraryToolbarItem.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/navigation/LibraryToolbarItem.kt
 new file mode 100644
-index 0000000..54c55ba
+index 000000000..54c55ba65
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/navigation/LibraryToolbarItem.kt
 @@ -0,0 +1,40 @@
@@ -10581,7 +10577,7 @@ index 0000000..54c55ba
 +
 +val LocalLibraryToolbarItem = staticCompositionLocalOf<LibraryToolbarItem?> { null }
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
-index 5320932..863ea64 100644
+index 532093279..863ea6482 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
 @@ -284,6 +284,7 @@ class LiveTvBackupFileTest {
@@ -10593,7 +10589,7 @@ index 5320932..863ea64 100644
              put(LiveTvKeys.epgOffset, int(0))
              put(LiveTvKeys.catchupShift, int(0))
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt
-index 5e13930..40d09b4 100644
+index 5e13930b8..40d09b4ac 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/SportsCatalogTest.kt
 @@ -40,8 +40,11 @@ class SportsCatalogTest {
@@ -10611,7 +10607,7 @@ index 5e13930..40d09b4 100644
  
      @Test
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
-index 01cc222..4aab204 100644
+index 01cc222ad..4aab2048a 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
 @@ -46,7 +46,7 @@ class UsenetBackupCompatibilityTest {
@@ -10624,7 +10620,7 @@ index 01cc222..4aab204 100644
          // Explicit backups include untouched phone defaults; compare their JSON values rather
          // than the order in which the nested device-settings string happened to be serialized.
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt
-index 47711aa..9fed96d 100644
+index 47711aa1b..9fed96d14 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/sports/SportsListingSourcesTest.kt
 @@ -64,7 +64,7 @@ class SportsListingSourcesTest {
@@ -10637,7 +10633,7 @@ index 47711aa..9fed96d 100644
          assertEquals(child, SportsFollows.fromJson((imported.getValue("${LiveTvKeys.sportsMine}_p3") as PrefValue.Str).value))
      }
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryDecoderTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryDecoderTest.kt
-index 8366ba4..b7304aa 100644
+index 8366ba42e..b7304aace 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryDecoderTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/mdblist/MdbListLibraryDecoderTest.kt
 @@ -184,4 +184,24 @@ class MdbListLibraryDecoderTest {
@@ -10666,7 +10662,7 @@ index 8366ba4..b7304aa 100644
 +    }
  }
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserPlaybackTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserPlaybackTest.kt
-index 49a9ae7..209293f 100644
+index 49a9ae7b5..209293f10 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserPlaybackTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/mediabrowser/MediaBrowserPlaybackTest.kt
 @@ -12,6 +12,7 @@ import com.nuvio.app.features.servers.ServerPlaybackTarget
@@ -10697,7 +10693,7 @@ index 49a9ae7..209293f 100644
 +    }
  }
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/silo/SiloProviderTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/silo/SiloProviderTest.kt
-index da182d0..16f21fd 100644
+index da182d005..16f21fdcc 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/silo/SiloProviderTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/servers/silo/SiloProviderTest.kt
 @@ -514,4 +514,15 @@ class SiloProviderTest {
@@ -10718,7 +10714,7 @@ index da182d0..16f21fd 100644
  }
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/usenet/UsenetCommonToolsTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/usenet/UsenetCommonToolsTest.kt
 new file mode 100644
-index 0000000..edf9dc2
+index 000000000..edf9dc2bd
 --- /dev/null
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/usenet/UsenetCommonToolsTest.kt
 @@ -0,0 +1,128 @@
@@ -10854,7 +10850,7 @@ diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetP
 similarity index 94%
 rename from composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.ios.kt
 rename to composeApp/src/iosAppStore/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.ios.kt
-index 8c08e30..25dddf5 100644
+index 8c08e30ef..25dddf5c2 100644
 --- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.ios.kt
 +++ b/composeApp/src/iosAppStore/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.ios.kt
 @@ -8,12 +8,14 @@ import kotlinx.coroutines.flow.StateFlow
@@ -10881,7 +10877,7 @@ index 8c08e30..25dddf5 100644
 -internal actual fun isValidRankingPattern(value: String): Boolean =
 -    runCatching { Regex(value, RegexOption.IGNORE_CASE) }.isSuccess
 diff --git a/composeApp/src/iosFull/kotlin/com/nuvio/app/core/build/AppFeaturePolicy.ios.kt b/composeApp/src/iosFull/kotlin/com/nuvio/app/core/build/AppFeaturePolicy.ios.kt
-index d82a84d..b9baef7 100644
+index d82a84d0a..b9baef747 100644
 --- a/composeApp/src/iosFull/kotlin/com/nuvio/app/core/build/AppFeaturePolicy.ios.kt
 +++ b/composeApp/src/iosFull/kotlin/com/nuvio/app/core/build/AppFeaturePolicy.ios.kt
 @@ -8,7 +8,7 @@ actual object AppFeaturePolicy {
@@ -10895,7 +10891,7 @@ index d82a84d..b9baef7 100644
      actual val heroTrailerPlaybackSupported: Boolean = false
 diff --git a/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetEngineHost.ios.kt b/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetEngineHost.ios.kt
 new file mode 100644
-index 0000000..4d31817
+index 000000000..4d3181785
 --- /dev/null
 +++ b/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetEngineHost.ios.kt
 @@ -0,0 +1,92 @@
@@ -10993,7 +10989,7 @@ index 0000000..4d31817
 +}
 diff --git a/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.ios.kt b/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.ios.kt
 new file mode 100644
-index 0000000..d901f59
+index 000000000..d901f5997
 --- /dev/null
 +++ b/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetPlatform.ios.kt
 @@ -0,0 +1,272 @@
@@ -11271,7 +11267,7 @@ index 0000000..d901f59
 +}
 diff --git a/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetStorage.ios.kt b/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetStorage.ios.kt
 new file mode 100644
-index 0000000..3d40bb5
+index 000000000..3d40bb544
 --- /dev/null
 +++ b/composeApp/src/iosFull/kotlin/com/nuvio/app/features/usenet/UsenetStorage.ios.kt
 @@ -0,0 +1,223 @@
@@ -11499,7 +11495,7 @@ index 0000000..3d40bb5
 +    private companion object { const val KEY = "stats" }
 +}
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/MainViewController.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/MainViewController.kt
-index e9f75c1..d34c3b1 100644
+index e9f75c181..d34c3b180 100644
 --- a/composeApp/src/iosMain/kotlin/com/nuvio/app/MainViewController.kt
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/MainViewController.kt
 @@ -10,6 +10,8 @@ import com.nuvio.app.core.ui.LocalVerticalBarWidth
@@ -11546,7 +11542,7 @@ index e9f75c1..d34c3b1 100644
  @Suppress("unused")
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
 new file mode 100644
-index 0000000..986ca1d
+index 000000000..986ca1d79
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.ios.kt
 @@ -0,0 +1,12 @@
@@ -11564,7 +11560,7 @@ index 0000000..986ca1d
 +@Composable internal actual fun LocalMovieCard(file: DownloadItem, onClick: () -> Unit) { androidx.compose.material3.TextButton(onClick = onClick) { androidx.compose.material3.Text(file.title) } }
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.ios.kt
 new file mode 100644
-index 0000000..6474cf0
+index 000000000..6474cf0df
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/downloads/DownloadNetworkGuard.ios.kt
 @@ -0,0 +1,29 @@
@@ -11599,7 +11595,7 @@ index 0000000..6474cf0
 +}
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.ios.kt
 new file mode 100644
-index 0000000..93dc0fb
+index 000000000..93dc0fb42
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlaybackMemoryInfo.ios.kt
 @@ -0,0 +1,9 @@
@@ -11614,7 +11610,7 @@ index 0000000..93dc0fb
 +}
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.ios.kt
 new file mode 100644
-index 0000000..f11de9b
+index 000000000..f11de9bad
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartLinkCheck.ios.kt
 @@ -0,0 +1,3 @@
@@ -11623,7 +11619,7 @@ index 0000000..f11de9b
 +internal actual suspend fun opensForPlayback(url: String, headers: Map<String, String>) = true
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.ios.kt
 new file mode 100644
-index 0000000..54e0b1f
+index 000000000..54e0b1fa9
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamDevice.ios.kt
 @@ -0,0 +1,34 @@
@@ -11663,7 +11659,7 @@ index 0000000..54e0b1f
 +private fun hardwareDecodes(codec: UInt): Boolean = runCatching { VTIsHardwareDecodeSupported(codec) }.getOrDefault(false)
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.ios.kt
 new file mode 100644
-index 0000000..9f9d7c5
+index 000000000..9f9d7c564
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/streams/SmartStreamSettingsStorage.ios.kt
 @@ -0,0 +1,13 @@
@@ -11682,7 +11678,7 @@ index 0000000..9f9d7c5
 +}
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetHttpClient.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetHttpClient.ios.kt
 new file mode 100644
-index 0000000..c7776f3
+index 000000000..c7776f305
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetHttpClient.ios.kt
 @@ -0,0 +1,15 @@
@@ -11703,7 +11699,7 @@ index 0000000..c7776f3
 +    }
 diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetText.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetText.ios.kt
 new file mode 100644
-index 0000000..eadb77c
+index 000000000..eadb77cc7
 --- /dev/null
 +++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/usenet/UsenetText.ios.kt
 @@ -0,0 +1,51 @@
@@ -11760,7 +11756,7 @@ index 0000000..eadb77c
 +internal actual fun isValidRankingPattern(value: String): Boolean = runCatching { UserPattern(value) }.isSuccess
 diff --git a/composeApp/src/nativeInterop/cinterop/nuviousenet.def b/composeApp/src/nativeInterop/cinterop/nuviousenet.def
 new file mode 100644
-index 0000000..9b652a3
+index 000000000..9b652a39e
 --- /dev/null
 +++ b/composeApp/src/nativeInterop/cinterop/nuviousenet.def
 @@ -0,0 +1,5 @@
@@ -11770,7 +11766,7 @@ index 0000000..9b652a3
 +# The engine is Go: its runtime and crypto/x509 need these when the app is linked.
 +linkerOpts = -framework Security -framework CoreFoundation -lresolv -lc++
 diff --git a/iosApp/Configuration/Version.xcconfig b/iosApp/Configuration/Version.xcconfig
-index 3a83390..0126ca0 100644
+index 3a8339041..0126ca099 100644
 --- a/iosApp/Configuration/Version.xcconfig
 +++ b/iosApp/Configuration/Version.xcconfig
 @@ -1,2 +1,2 @@
@@ -11779,7 +11775,7 @@ index 3a83390..0126ca0 100644
 +CURRENT_PROJECT_VERSION=165
 +MARKETING_VERSION=1.1.0-beta.7
 diff --git a/iosApp/iosApp.xcodeproj/project.pbxproj b/iosApp/iosApp.xcodeproj/project.pbxproj
-index eff5d9c..73d5d21 100644
+index eff5d9cda..73d5d2192 100644
 --- a/iosApp/iosApp.xcodeproj/project.pbxproj
 +++ b/iosApp/iosApp.xcodeproj/project.pbxproj
 @@ -557,6 +557,7 @@
@@ -11800,7 +11796,7 @@ index eff5d9c..73d5d21 100644
  				SWIFT_EMIT_LOC_STRINGS = YES;
 diff --git a/iosApp/iosApp/Assets.xcassets/Add.imageset/Contents.json b/iosApp/iosApp/Assets.xcassets/Add.imageset/Contents.json
 new file mode 100644
-index 0000000..27cdaf2
+index 000000000..27cdaf251
 --- /dev/null
 +++ b/iosApp/iosApp/Assets.xcassets/Add.imageset/Contents.json
 @@ -0,0 +1,16 @@
@@ -11822,7 +11818,7 @@ index 0000000..27cdaf2
 +}
 diff --git a/iosApp/iosApp/Assets.xcassets/Add.imageset/add.svg b/iosApp/iosApp/Assets.xcassets/Add.imageset/add.svg
 new file mode 100644
-index 0000000..e59e8f8
+index 000000000..e59e8f8bd
 --- /dev/null
 +++ b/iosApp/iosApp/Assets.xcassets/Add.imageset/add.svg
 @@ -0,0 +1,3 @@
@@ -11831,7 +11827,7 @@ index 0000000..e59e8f8
 +</svg>
 diff --git a/iosApp/iosApp/Assets.xcassets/Bookmark.imageset/Contents.json b/iosApp/iosApp/Assets.xcassets/Bookmark.imageset/Contents.json
 new file mode 100644
-index 0000000..e660ded
+index 000000000..e660ded2d
 --- /dev/null
 +++ b/iosApp/iosApp/Assets.xcassets/Bookmark.imageset/Contents.json
 @@ -0,0 +1,16 @@
@@ -11853,7 +11849,7 @@ index 0000000..e660ded
 +}
 diff --git a/iosApp/iosApp/Assets.xcassets/Bookmark.imageset/bookmark.svg b/iosApp/iosApp/Assets.xcassets/Bookmark.imageset/bookmark.svg
 new file mode 100644
-index 0000000..41b37f6
+index 000000000..41b37f61b
 --- /dev/null
 +++ b/iosApp/iosApp/Assets.xcassets/Bookmark.imageset/bookmark.svg
 @@ -0,0 +1,3 @@
@@ -11861,7 +11857,7 @@ index 0000000..41b37f6
 +  <path fill="#000" d="M17,3H7c-1.1,0,-1.99,0.9,-1.99,2L5,21l7,-3l7,3V5C19,3.9,18.1,3,17,3z"/>
 +</svg>
 diff --git a/iosApp/iosApp/ContentView.swift b/iosApp/iosApp/ContentView.swift
-index 5bb3a6a..137d5b1 100644
+index 5bb3a6acb..137d5b1d2 100644
 --- a/iosApp/iosApp/ContentView.swift
 +++ b/iosApp/iosApp/ContentView.swift
 @@ -867,6 +867,7 @@ struct DetailComposeView: UIViewControllerRepresentable {
@@ -11953,7 +11949,7 @@ index 5bb3a6a..137d5b1 100644
  private struct CalendarViewModeButton: View {
      @State private var showsAgenda = CalendarRepository.shared.viewMode() == CalendarViewMode.agenda
 diff --git a/iosApp/iosAppTests/SubtitlePlaybackTests.swift b/iosApp/iosAppTests/SubtitlePlaybackTests.swift
-index d160cbc..e4541bf 100644
+index d160cbcea..e4541bfd7 100644
 --- a/iosApp/iosAppTests/SubtitlePlaybackTests.swift
 +++ b/iosApp/iosAppTests/SubtitlePlaybackTests.swift
 @@ -42,7 +42,8 @@ final class SubtitlePlaybackTests: XCTestCase {
@@ -11967,7 +11963,7 @@ index d160cbc..e4541bf 100644
          window.makeKeyAndVisible()
          defer {
 diff --git a/store-beta.json b/store-beta.json
-index 384fbb7..65e9bf7 100644
+index 384fbb756..65e9bf78f 100644
 --- a/store-beta.json
 +++ b/store-beta.json
 @@ -19,6 +19,16 @@
