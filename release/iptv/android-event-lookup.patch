@@ -1,0 +1,70 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
+@@ -318,7 +318,7 @@
+         if (sport != Sport.OTHER) {
+             val named = sportsNamed(text)
+             if (named.isNotEmpty()) {
+-                if (sport !in named) return -1
++                if (sport !in named && !(sport == Sport.WRESTLING && Sport.FIGHTING in named && " mma " in text)) return -1
+                 rank += 4
+             }
+         }
+@@ -367,7 +367,7 @@
+         if (isVodCatalog(c) || needsGenre(c)) return false
+         val t = text(c)
+         if (SKIP_WORDS.any { t.contains(it) }) return false
+-        return LIVE_WORDS.any { t.contains(it) } || c.name.contains("SmackDown", true) || c.name.contains("Raw (tv)", true)
++        return words(c.name) in setOf("mma", "cricket", "wrestling") || LIVE_WORDS.any { t.contains(it) } || c.name.contains("SmackDown", true) || c.name.contains("Raw (tv)", true)
+     }
+ 
+     private fun isVodCatalog(c: AddonCatalog): Boolean {
+@@ -396,7 +396,7 @@
+ 
+     private fun searchWords(ev: SportsEvent): List<String> =
+         listOfNotNull(ev.home?.team?.name, ev.away?.team?.name).distinct().filter { it.length >= 3 }.take(2)
+-            .ifEmpty { listOf(ev.title.substringBefore(" vs ").take(30)).filter { it.length >= 3 } }
++            .ifEmpty { listOf(ev.title.substringBefore("#").substringBefore(" vs ").trim().take(30)).filter { it.length >= 3 } }
+ 
+     /** The addon's address without "/manifest.json", and its "?config" tail. */
+     private fun base(a: ManagedAddon): Pair<String, String> {
+@@ -685,10 +685,30 @@
+      * events (a race, a fight card) need most of their words.
+      */
+     internal fun gameScore(ev: SportsEvent, g: AddonGame, replay: Boolean): Int {
++        val sport = SportsCatalog.league(ev.leagueId)?.sport
++        val wrestling = sport == Sport.WRESTLING && !replay
++        val cricket = sport == Sport.CRICKET && !replay
+         val away = ev.away?.team
+         val home = ev.home?.team
+         val teamsOk: Boolean
+-        if (away != null && home != null) {
++        if (wrestling) {
++            val episode = Regex("""#\s*(\d+)""")
++            val listedEpisode = episode.find(g.name)?.groupValues?.get(1)
++            val neededEpisode = episode.find(ev.title)?.groupValues?.get(1)
++            if (listedEpisode != null && neededEpisode != null && listedEpisode != neededEpisode) return 0
++            fun showName(value: String) = SportsCatalog.norm(value.substringBefore('#')).trim()
++                .removePrefix("wwe ").removePrefix("aew ").removePrefix("friday night ").removePrefix("monday night ").trim()
++            val show = showName(ev.title)
++            if (show.length < 3 || Regex("""\b(replay|highlights?|recap)\b""").containsMatchIn(g.nameNorm)) return 0
++            teamsOk = g.nameNorm.contains(" $show ")
++        } else if (cricket && away != null && home != null) {
++            val name = g.nameNorm
++            if (Regex("""\b(women|womens|u19|u 19|under 19|legends)\b""").containsMatchIn(name)) return 0
++            fun listed(team: TeamInfo) = listOf(team.fullName, team.name, team.abbr).any {
++                it.trim().length >= 2 && name.contains(SportsCatalog.norm(it))
++            }
++            teamsOk = listed(away) && listed(home)
++        } else if (away != null && home != null) {
+             val sides = SIDE_SPLIT.split(g.nameNorm.trim().let { " $it " }).map { " ${it.trim()} " }
+             teamsOk = if (sides.size == 2) {
+                 (sideIs(away, sides[0]) && sideIs(home, sides[1])) || (sideIs(away, sides[1]) && sideIs(home, sides[0]))
+@@ -705,7 +725,7 @@
+         val t = g.timeMs
+         // A date with no time can be a day off from the game's UTC start (a US night game is
+         // the next day in UTC), so it gets a day either side.
+-        val window = (if (g.dayOnly) 30L else if (replay) 36L else 5L) * 3_600_000L
++        val window = (if (g.dayOnly) 30L else if (replay) 36L else if (wrestling) 18L else 5L) * 3_600_000L
+         return when {
+             t != null && ev.hasTime -> if (kotlin.math.abs(t - ev.startMs) <= window) 100 else 0
+             // No time on one side: live games must be on around now; a replay must be recent.
