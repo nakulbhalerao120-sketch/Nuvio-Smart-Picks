@@ -1967,13 +1967,6 @@ index 049e1164a..652954134 100644
      <string name="settings_poster_landscape_mode">Tryb poziomy dla plakatów na półce</string>
      <string name="settings_poster_live_preview">Podgląd na żywo</string>
      <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
-diff --git a/composeApp/src/commonMain/composeResources/values/offline_folder.xml b/composeApp/src/commonMain/composeResources/values/offline_folder.xml
-new file mode 100644
-index 000000000..0ff1608
---- /dev/null
-+++ b/composeApp/src/commonMain/composeResources/values/offline_folder.xml
-@@ -0,0 +1 @@
-+<resources><string name="downloads_playlist_already_saved">This title already has a download. Remove it before choosing another copy.</string></resources>
 diff --git a/composeApp/src/commonMain/composeResources/values/strings.xml b/composeApp/src/commonMain/composeResources/values/strings.xml
 index 83a984d12..2733d210e 100644
 --- a/composeApp/src/commonMain/composeResources/values/strings.xml
