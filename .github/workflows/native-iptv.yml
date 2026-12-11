@@ -58,8 +58,8 @@ jobs:
             tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=$code -Pnuvio.app.versionName=$version :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
           else
             repo=NuvioPlusIPTV
-            base=29b32cc16d801f38aa75a8cb9743775a3208df1e
-            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1113 -PlivetvVersionName=1.2.0-beta.4.tv.1113)
+            base=9a9c5dcb382e589cea7d395c810f944c7e4c2e21
+            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=1114 -PlivetvVersionName=1.2.0-beta.6.tv.1114)
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
@@ -75,22 +75,7 @@ jobs:
               if [[ -s ../upstream-beta.patch ]]; then git apply --3way ../upstream-beta.patch; fi
             fi
           else
-            git apply "../release/iptv/$TARGET.patch"
-            git apply "../release/iptv/$TARGET-sports.patch"
-            git apply "../release/iptv/$TARGET-wrestling.patch"
-            git apply "../release/iptv/$TARGET-cricket-clips.patch"
-            git apply "../release/iptv/$TARGET-focus.patch"
-            git apply "../release/iptv/$TARGET-agenda.patch"
-            git apply "../release/iptv/$TARGET-watch.patch"
-            git apply "../release/iptv/$TARGET-highlights-tab.patch"
-            git apply "../release/iptv/$TARGET-football-hero.patch"
-            git apply "../release/iptv/$TARGET-cnc.patch"
-            git apply "../release/iptv/$TARGET-guide-fixes.patch"
-            git apply "../release/iptv/$TARGET-posters.patch"
-            if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-download-covers.patch; fi
-            git apply "../release/iptv/$TARGET-poster-preference.patch"
-            git apply "../release/iptv/$TARGET-hd-row.patch"
-            git apply "../release/iptv/$TARGET-cinemeta-search.patch"
+            git apply ../release/iptv/tv-beta6-integrated.patch
           fi
           python3 ../release/validate-xml-resources.py --root .
           git apply "../release/iptv/$TARGET-event-lookup.patch"
@@ -115,7 +100,7 @@ jobs:
           else
             apk_dir=app/build/outputs/apk/full/release
             package=com.nakul.nuvio.smart.auto.tv
-            code=1113
+            code=1114
           fi
           mapfile -t apks < <(find "$apk_dir" -name '*.apk')
           [[ ${#apks[@]} -eq 1 ]]
@@ -186,9 +171,9 @@ jobs:
               apk=Nuvio-v2.apk
               title="Nuvio v2 Android · build $(jq -r .code release/iptv/official-android.json) · upstream $(jq -r .tag release/iptv/official-android.json)"
             else
-              tag=tv-v1.2.0-beta.4.tv.1113
+              tag=tv-v1.2.0-beta.6.tv.1114
               apk=Nuvio-v2-TV-armeabi-v7a.apk
-              title="Nuvio v2 Fire Stick · build 1113"
+              title="Nuvio v2 Fire Stick · build 1114"
             fi
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" --arg apk "$apk" '.targetCommitish == $sha and any(.assets[]; .name == $apk)'
