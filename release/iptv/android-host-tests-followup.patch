@@ -1,14 +1,13 @@
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
-index ccaaaef2e..971a40eb02edfe8df91773f1b2cd09cd0bbd71cb 100644
+index ccaaaef2e..ecf4b6c03757cd22ee64281ac5ef0c5559650378 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
-@@ -7,9 +7,13 @@ import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
+@@ -7,9 +7,12 @@ import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
  import com.nuvio.app.features.livetv.sync.SyncParts
  import com.nuvio.app.features.player.thumbs.SeekThumbWhen
  import com.nuvio.app.features.player.thumbs.SeekThumbsPlatform
-+import com.nuvio.app.features.sharing.SharingCatalog
++import com.nuvio.app.features.sharing.SharingField
 +import com.nuvio.app.features.sharing.SharingPolicy
-+import com.nuvio.app.features.sharing.SharingRules
  import kotlinx.serialization.json.JsonObject
  import kotlinx.serialization.json.JsonPrimitive
  import kotlin.test.*
@@ -16,30 +15,33 @@ index ccaaaef2e..971a40eb02edfe8df91773f1b2cd09cd0bbd71cb 100644
  import org.junit.runner.RunWith
  import org.robolectric.RobolectricTestRunner
  import org.robolectric.RuntimeEnvironment
-@@ -20,6 +24,18 @@ import org.robolectric.annotation.Config
+@@ -20,6 +23,21 @@ import org.robolectric.annotation.Config
  class MobileSetupSettingsTest {
      private val context: Context get() = RuntimeEnvironment.getApplication()
      private fun file(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
++    private var previousLegacyChoice: ((SharingField) -> Boolean?)? = null
++
 +    private fun allowPortableSeekSettingsToSync() {
-+        var rules = SharingRules()
-+        SharingCatalog.byOwner["native:seek_thumbnails"].orEmpty()
-+            .filter { it.key in setOf("enabled", "when", "storage_mb") }
-+            .forEach { rules = rules.withSync(it, 1, true) }
-+        SharingPolicy.install(rules.encode()) { true }
++        previousLegacyChoice = SharingPolicy.legacyChoice
++        SharingPolicy.legacyChoice = { field ->
++            if (field.owner == "native:seek_thumbnails" && field.key in setOf("enabled", "when", "storage_mb")) true
++            else previousLegacyChoice?.invoke(field)
++        }
 +    }
 +
 +    @After fun resetSharingPolicy() {
-+        SharingPolicy.install(null) { true }
++        previousLegacyChoice?.let { SharingPolicy.legacyChoice = it }
++        previousLegacyChoice = null
 +    }
 +
      private fun phone() = LiveTvPreferencesStore().also {
          it.installPersistence({ null }, {})
          MobileSetupPreferencesAndroid(context, it) { mapOf(1 to "profile-one", 2 to "profile-two") }.install()
-@@ -28,2 +44,3 @@ class MobileSetupSettingsTest {
+@@ -28,2 +46,3 @@ class MobileSetupSettingsTest {
      @Test fun legacyChoicesRestoreToAnEmptyPhoneAndUpdateTheRunningThumbnailEngine() {
 +        allowPortableSeekSettingsToSync()
          RecordingPlatform.initialize(context)
-@@ -133,2 +150,3 @@ class MobileSetupSettingsTest {
+@@ -133,2 +152,3 @@ class MobileSetupSettingsTest {
      @Test fun failedPreferenceCommitLeavesNativeChoicesAndTheOldSetupIntact() {
 +        allowPortableSeekSettingsToSync()
          var failing = false
