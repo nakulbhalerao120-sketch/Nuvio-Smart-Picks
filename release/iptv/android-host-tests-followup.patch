@@ -1,0 +1,99 @@
+diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
+index ccaaaef2e..47ef26afa 100644
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
+@@ -7,9 +7,14 @@ import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
+ import com.nuvio.app.features.livetv.sync.SyncParts
+ import com.nuvio.app.features.player.thumbs.SeekThumbWhen
+ import com.nuvio.app.features.player.thumbs.SeekThumbsPlatform
++import com.nuvio.app.features.sharing.SharingCatalog
++import com.nuvio.app.features.sharing.SharingPolicy
++import com.nuvio.app.features.sharing.SharingRules
+ import kotlinx.serialization.json.JsonObject
+ import kotlinx.serialization.json.JsonPrimitive
+ import kotlin.test.*
++import org.junit.After
++import org.junit.Before
+ import org.junit.runner.RunWith
+ import org.robolectric.RobolectricTestRunner
+ import org.robolectric.RuntimeEnvironment
+@@ -20,6 +25,18 @@ import org.robolectric.annotation.Config
+ class MobileSetupSettingsTest {
+     private val context: Context get() = RuntimeEnvironment.getApplication()
+     private fun file(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
++    @Before fun allowPortableSeekSettingsToSync() {
++        var rules = SharingRules()
++        SharingCatalog.byOwner["native:seek_thumbnails"].orEmpty()
++            .filter { it.key in setOf("enabled", "when", "storage_mb") }
++            .forEach { rules = rules.withSync(it, 1, true) }
++        SharingPolicy.install(rules.encode()) { true }
++    }
++
++    @After fun resetSharingPolicy() {
++        SharingPolicy.install(null) { true }
++    }
++
+     private fun phone() = LiveTvPreferencesStore().also {
+         it.installPersistence({ null }, {})
+         MobileSetupPreferencesAndroid(context, it) { mapOf(1 to "profile-one", 2 to "profile-two") }.install()
+diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistRenameRepositoryTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistRenameRepositoryTest.kt
+index b13e0a0e7..4d668dfbd 100644
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistRenameRepositoryTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistRenameRepositoryTest.kt
+@@ -56,7 +56,7 @@ class PlaylistRenameRepositoryTest {
+         }
+         every { EpgStore.fingerprint() } returns null
+         mockkObject(LiveTvRepository, recordPrivateCalls = true)
+-        coEvery { LiveTvRepository["rebuildLocked"](any<Boolean>()) } coAnswers {
++        coEvery { LiveTvRepository["rebuildLocked"](any<Boolean>(), any<Boolean>()) } coAnswers {
+             rebuildStarted.complete(Unit); releaseRebuild.await()
+         }
+         coEvery { LiveTvRepository["buildChannels"](any<String>()) } returns Unit
+diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistStreamFormatRepositoryTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistStreamFormatRepositoryTest.kt
+index f18b513b4..5236f5b15 100644
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistStreamFormatRepositoryTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistStreamFormatRepositoryTest.kt
+@@ -64,7 +64,7 @@ class PlaylistStreamFormatRepositoryTest {
+         }
+         every { EpgStore.fingerprint() } returns null
+         mockkObject(LiveTvRepository, recordPrivateCalls = true)
+-        coEvery { LiveTvRepository["rebuildLocked"](any<Boolean>()) } coAnswers {
++        coEvery { LiveTvRepository["rebuildLocked"](any<Boolean>(), any<Boolean>()) } coAnswers {
+             rebuildStarted.complete(Unit)
+             releaseRebuild.await()
+         }
+@@ -117,7 +117,7 @@ class PlaylistStreamFormatRepositoryTest {
+         operationStarted = true
+         LiveTvRepository.setXtreamStreamFormat(format)
+         assertTrue(scope.coroutineContext[Job]!!.children.none { it !in baselineJobs })
+-        coVerify(exactly = 0) { LiveTvRepository["rebuildLocked"](any<Boolean>()) }
++        coVerify(exactly = 0) { LiveTvRepository["rebuildLocked"](any<Boolean>(), any<Boolean>()) }
+         assertTrue(providerRequests.isEmpty())
+         assertTrue(guideRequests.isEmpty())
+         assertEquals(0, addonRequests.get())
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
+index 863ea6482..4f4bf9b1c 100644
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
+@@ -308,7 +308,7 @@ class LiveTvBackupFileTest {
+                 put("playback", JsonObject(emptyMap()))
+             }.toString()))
+         }
+-        assertEquals(canonical.keys, exported.keys)
++        assertEquals(canonical.keys, exported.keys - "settings_sharing_device_v1")
+         for (k in canonical.keys) {
+             val a = canonical[k]!!.jsonObject
+             val b = exported[k]!!.jsonObject
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
+index 4aab2048a..4e4419e7e 100644
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
+@@ -47,7 +47,7 @@ class UsenetBackupCompatibilityTest {
+         val exportedData = parseBackupFile(exported).getOrThrow().data
+         assertEquals(incoming[key], exportedData[key], "The typed opaque Usenet payload stays byte-for-byte intact")
+         assertEquals(JsonObject(incoming + cleanupDefault + (LiveTvKeys.onDemandArtworkSource to entry("TMDB"))),
+-            JsonObject(exportedData - "device_settings_v1"))
++            JsonObject(exportedData - "device_settings_v1" - "settings_sharing_device_v1"))
+         // Explicit backups include untouched phone defaults; compare their JSON values rather
+         // than the order in which the nested device-settings string happened to be serialized.
+         val device = exportedData.getValue("device_settings_v1") as JsonObject
