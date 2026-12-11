@@ -35,7 +35,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Subtitle shadow** — Pending source and device review.
 - **Outline blur** — Pending source and device review.
 - **Subtitle style per device** — Pending source and device review.
-- **Custom subtitle fonts** — Pending source and device review.
+- **Custom subtitle fonts** — Fire TV has SubtitleFontPicker, SubtitleFontUploadServer and SubtitleFonts.kt validation for TTF and OTF. On-device import, rendering and script fallback still require verification.
 - **Hebrew subtitle punctuation fix** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Sync subtitles by ear** — Pending source and device review.
 - **Buffered range on the legacy seek bar** — Pending source and device review.
@@ -63,7 +63,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **TV guide (EPG)** — Native implementation identified in XmltvParser.kt on both platforms. End-to-end parity with Enhanced remains unverified.
 - **Quality chooser** — Pending source and device review.
 - **DRM channels** — Pending source and device review.
-- **Category search** — Implemented on the integration branch in LiveTvViewModel. Fire TV build and device verification pending.
+- **Category search** — Released for Android (195) and Fire TV (1115). Both passed CI. Physical device verification is pending.
 - **Show Live TV in navigation** — Pending source and device review.
 
 ### Profiles
