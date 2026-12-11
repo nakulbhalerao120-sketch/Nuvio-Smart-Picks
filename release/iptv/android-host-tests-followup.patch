@@ -79,7 +79,7 @@ index f18b513b4..5236f5b15 100644
          assertTrue(guideRequests.isEmpty())
          assertEquals(0, addonRequests.get())
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
-index 863ea6482..69a810ebdf29ebeb9eceae186158ed154f6801a2 100644
+index 863ea6482..3ae5b358c7596cb35877b483934023e375560207 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
 @@ -308,7 +308,7 @@ class LiveTvBackupFileTest {
@@ -92,14 +92,16 @@ index 863ea6482..69a810ebdf29ebeb9eceae186158ed154f6801a2 100644
              val a = canonical[k]!!.jsonObject
              val b = exported[k]!!.jsonObject
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
-index 863ea6482..69a810ebdf29ebeb9eceae186158ed154f6801a2 100644
+index 863ea6482..3ae5b358c7596cb35877b483934023e375560207 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
-@@ -351,2 +351,6 @@
+@@ -351,2 +351,8 @@
 -        assertEquals(exported.toString(), parseObject(exportBackupFileText(other, deviceId = "x", deviceName = "y", nowMs = 1L)).optJSONObject("data").toString())
 +        val reexported = parseObject(exportBackupFileText(other, deviceId = "x", deviceName = "y", nowMs = 1L)).optJSONObject("data")!!
-+        assertEquals(exported.keys().asSequence().toSet(), reexported.keys().asSequence().toSet())
-+        for (key in exported.keys()) {
++        assertEquals(exported.length(), reexported.length())
++        val keys = exported.keys()
++        while (keys.hasNext()) {
++            val key = keys.next()
 +            assertEquals(exported.optJSONObject(key)!!.toString(), reexported.optJSONObject(key)!!.toString(), key)
 +        }
      }
