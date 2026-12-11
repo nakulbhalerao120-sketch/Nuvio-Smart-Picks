@@ -57,10 +57,10 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Live TV
 
-- **M3U playlists** — Pending source and device review.
-- **Xtream** — Pending source and device review.
-- **Stalker Portal** — Pending source and device review.
-- **TV guide (EPG)** — Pending source and device review.
+- **M3U playlists** — Native implementation identified in M3uParser.kt on both platforms. End-to-end parity with Enhanced remains unverified.
+- **Xtream** — Native implementation identified in XtreamClient.kt on Android and the get_live_streams path in LiveTvRepository.kt on TV. End-to-end parity with Enhanced remains unverified.
+- **Stalker Portal** — Native implementation identified in StalkerClient.kt and StalkerGateway.kt on both platforms. End-to-end parity with Enhanced remains unverified.
+- **TV guide (EPG)** — Native implementation identified in XmltvParser.kt on both platforms. End-to-end parity with Enhanced remains unverified.
 - **Quality chooser** — Pending source and device review.
 - **DRM channels** — Pending source and device review.
 - **Category search** — Implemented on the integration branch in LiveTvViewModel. Fire TV build and device verification pending.

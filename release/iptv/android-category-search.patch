@@ -1,0 +1,25 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
+index ab8d0a845..b6dd360f1 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/LiveTvViewState.kt
+@@ -290,12 +290,18 @@ internal object LiveTvViewState {
+     fun search(visible: List<LiveChannel>, query: String): List<LiveChannel> {
+         val q = query.trim()
+         if (q.isEmpty()) return emptyList()
+-        val matched = visible.filter { it.name.contains(q, ignoreCase = true) || it.number.toString() == q }
++        val matched = visible.filter {
++            it.name.contains(q, ignoreCase = true) || it.number.toString() == q || it.group.contains(q, ignoreCase = true)
++        }
+         if (matched.size < 2) return matched
+         val tiers = HashMap<String, Int>(matched.size)
+         val clean = HashMap<String, String>(matched.size)
+         for (c in matched) {
+-            tiers[c.key] = if (c.number.toString() == q) 0 else nameMatchTier(c.name, q)
++            tiers[c.key] = when {
++                c.number.toString() == q -> 0
++                c.name.contains(q, ignoreCase = true) -> nameMatchTier(c.name, q)
++                else -> 4
++            }
+             clean[c.key] = cleanChannelName(c.name)
+         }
+         return matched.sortedWith(compareBy<LiveChannel>({ tiers[it.key] ?: 3 }, { clean[it.key].orEmpty() }, { qualityRank(it.name) })).distinctBy { it.sourceId to it.name.trim().lowercase() }
