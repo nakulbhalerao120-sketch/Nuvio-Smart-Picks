@@ -94,6 +94,7 @@ jobs:
           fi
           python3 ../release/validate-xml-resources.py --root .
           git apply "../release/iptv/$TARGET-event-lookup.patch"
+          if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-host-tests-followup.patch; fi
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
