@@ -1,8 +1,8 @@
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
-index ccaaaef2e..47ef26afa 100644
+index ccaaaef2e..971a40eb02edfe8df91773f1b2cd09cd0bbd71cb 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/MobileSetupSettingsTest.kt
-@@ -7,9 +7,14 @@ import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
+@@ -7,9 +7,13 @@ import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
  import com.nuvio.app.features.livetv.sync.SyncParts
  import com.nuvio.app.features.player.thumbs.SeekThumbWhen
  import com.nuvio.app.features.player.thumbs.SeekThumbsPlatform
@@ -13,15 +13,14 @@ index ccaaaef2e..47ef26afa 100644
  import kotlinx.serialization.json.JsonPrimitive
  import kotlin.test.*
 +import org.junit.After
-+import org.junit.Before
  import org.junit.runner.RunWith
  import org.robolectric.RobolectricTestRunner
  import org.robolectric.RuntimeEnvironment
-@@ -20,6 +25,18 @@ import org.robolectric.annotation.Config
+@@ -20,6 +24,18 @@ import org.robolectric.annotation.Config
  class MobileSetupSettingsTest {
      private val context: Context get() = RuntimeEnvironment.getApplication()
      private fun file(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-+    @Before fun allowPortableSeekSettingsToSync() {
++    private fun allowPortableSeekSettingsToSync() {
 +        var rules = SharingRules()
 +        SharingCatalog.byOwner["native:seek_thumbnails"].orEmpty()
 +            .filter { it.key in setOf("enabled", "when", "storage_mb") }
@@ -36,6 +35,14 @@ index ccaaaef2e..47ef26afa 100644
      private fun phone() = LiveTvPreferencesStore().also {
          it.installPersistence({ null }, {})
          MobileSetupPreferencesAndroid(context, it) { mapOf(1 to "profile-one", 2 to "profile-two") }.install()
+@@ -28,2 +44,3 @@ class MobileSetupSettingsTest {
+     @Test fun legacyChoicesRestoreToAnEmptyPhoneAndUpdateTheRunningThumbnailEngine() {
++        allowPortableSeekSettingsToSync()
+         RecordingPlatform.initialize(context)
+@@ -133,2 +150,3 @@ class MobileSetupSettingsTest {
+     @Test fun failedPreferenceCommitLeavesNativeChoicesAndTheOldSetupIntact() {
++        allowPortableSeekSettingsToSync()
+         var failing = false
 diff --git a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistRenameRepositoryTest.kt b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistRenameRepositoryTest.kt
 index b13e0a0e7..4d668dfbd 100644
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistRenameRepositoryTest.kt
@@ -72,7 +79,7 @@ index f18b513b4..5236f5b15 100644
          assertTrue(guideRequests.isEmpty())
          assertEquals(0, addonRequests.get())
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
-index 863ea6482..4f4bf9b1c 100644
+index 863ea6482..69a810ebdf29ebeb9eceae186158ed154f6801a2 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
 @@ -308,7 +308,7 @@ class LiveTvBackupFileTest {
@@ -84,6 +91,18 @@ index 863ea6482..4f4bf9b1c 100644
          for (k in canonical.keys) {
              val a = canonical[k]!!.jsonObject
              val b = exported[k]!!.jsonObject
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
+index 863ea6482..69a810ebdf29ebeb9eceae186158ed154f6801a2 100644
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/LiveTvBackupFileTest.kt
+@@ -351,2 +351,6 @@
+-        assertEquals(exported.toString(), parseObject(exportBackupFileText(other, deviceId = "x", deviceName = "y", nowMs = 1L)).optJSONObject("data").toString())
++        val reexported = parseObject(exportBackupFileText(other, deviceId = "x", deviceName = "y", nowMs = 1L)).optJSONObject("data")!!
++        assertEquals(exported.keys().asSequence().toSet(), reexported.keys().asSequence().toSet())
++        for (key in exported.keys()) {
++            assertEquals(exported.optJSONObject(key)!!.toString(), reexported.optJSONObject(key)!!.toString(), key)
++        }
+     }
 diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
 index 4aab2048a..4e4419e7e 100644
 --- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/livetv/UsenetBackupCompatibilityTest.kt
