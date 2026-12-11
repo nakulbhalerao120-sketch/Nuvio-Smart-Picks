@@ -2668,7 +2668,7 @@ index 2412ec59e..7ee431c8d 100644
                  val current = programs[c.key]?.firstOrNull { now >= it.startMs && now < it.stopMs }
                  out += LiveSearchHit(c, current, matchedProgram = false)
 diff --git a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt
-index 94bdcabaf..eab711f52 100644
+index 94bdcabaf..05cebf75b 100644
 --- a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt
 @@ -130,12 +130,26 @@ class LiveTvViewModel @Inject constructor(
@@ -2698,6 +2698,16 @@ index 94bdcabaf..eab711f52 100644
      }
  
  
+@@ -2320,7 +2334,8 @@ internal fun buildUi(
+         groupId == ChannelGroup.SEARCH -> {
+             val q = query.trim()
+             if (q.isEmpty()) emptyList() else sorted(visible.filter {
+-                it.name.contains(q, ignoreCase = true) || it.number.toString() == q
++                it.name.contains(q, ignoreCase = true) || it.number.toString() == q ||
++                    it.group.contains(q, ignoreCase = true)
+             })
+         }
+         groupId in lockedIds -> emptyList()
 diff --git a/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt b/app/src/main/java/com/nuvio/tv/offline/DownloadedHomeRow.kt
 new file mode 100644
 index 000000000..fe9739552

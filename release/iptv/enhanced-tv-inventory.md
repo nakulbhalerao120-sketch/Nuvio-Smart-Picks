@@ -1,0 +1,138 @@
+# Enhanced feature port inventory
+
+Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/NuvioMobile-Enhanced. Each entry tracks the native Fire TV port. Device verification is pending unless recorded explicitly.
+
+
+### Home
+
+- **Hero trailer autoplay** — Pending source and device review.
+- **Trailer start with sound** — Pending source and device review.
+- **Trailer start delay** — Pending source and device review.
+- **Hero style** — Pending source and device review.
+- **Dynamic background** — Pending source and device review.
+- **Catalog accent underline** — Pending source and device review.
+- **Smart hero framing** — Pending source and device review.
+- **Accent gradient on more surfaces** — Pending source and device review.
+
+### Appearance
+
+- **App background** — Pending source and device review.
+- **Glass UI** — Pending source and device review.
+- **More posters in landscape** — Pending source and device review.
+
+### Player
+
+- **Tap-to-seek on the timeline** — Pending source and device review.
+- **Volume Boost** — Pending source and device review.
+- **Stream Quality Chooser** — Pending source and device review.
+- **Info Button** — Pending source and device review.
+- **Picture in Picture button** — Pending source and device review.
+- **Gesture readouts** — Pending source and device review.
+- **Swipe to Seek toggle** — Pending source and device review.
+- **Hardware keyboard shortcuts** — Pending source and device review.
+- **Adjustable subtitle transparency** — Pending source and device review.
+- **Subtitle background per line** — Pending source and device review.
+- **Subtitle shadow** — Pending source and device review.
+- **Outline blur** — Pending source and device review.
+- **Subtitle style per device** — Pending source and device review.
+- **Custom subtitle fonts** — Pending source and device review.
+- **Hebrew subtitle punctuation fix** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
+- **Sync subtitles by ear** — Pending source and device review.
+- **Buffered range on the legacy seek bar** — Pending source and device review.
+- **Seek bar thumbnails** — Pending source and device review.
+- **Player buttons** — Pending source and device review.
+- **Keeps playing when audio moves** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
+- **Keeps playing behind Notification Center** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
+- **Movie recommendations** — Pending source and device review.
+- **Night mode** — Pending source and device review.
+- **Anime4K** — Pending source and device review.
+- **Plain controls** — Pending source and device review.
+- **Title logo in the player** — Pending source and device review.
+- **Skip Intro timing** — Pending source and device review.
+- **Skip buttons on the right** — Pending source and device review.
+- **Watched threshold** — Pending source and device review.
+- **Download speed while loading** — Pending source and device review.
+- **Mini player** — Pending source and device review.
+- **Private viewing** — Pending source and device review.
+
+### Live TV
+
+- **M3U playlists** — Pending source and device review.
+- **Xtream** — Pending source and device review.
+- **Stalker Portal** — Pending source and device review.
+- **TV guide (EPG)** — Pending source and device review.
+- **Quality chooser** — Pending source and device review.
+- **DRM channels** — Pending source and device review.
+- **Category search** — Implemented on the integration branch in LiveTvViewModel. Fire TV build and device verification pending.
+- **Show Live TV in navigation** — Pending source and device review.
+
+### Profiles
+
+- **Profile Insights** — Pending source and device review.
+- **Custom profile background** — Pending source and device review.
+- **Biometric unlock** — Pending source and device review.
+
+### Details & discovery
+
+- **More Like This → View All** — Pending source and device review.
+- **Episode navigator** — Pending source and device review.
+- **Progress on episode cards** — Pending source and device review.
+- **Original-language titles** — Pending source and device review.
+- **Budget and revenue** — Pending source and device review.
+- **Icon action row** — Pending source and device review.
+- **Download button** — Pending source and device review.
+- **Trailer start with sound** — Pending source and device review.
+- **In-app ratings** — Pending source and device review.
+- **Library icon on saved items** — Pending source and device review.
+- **Desktop hero on tablets** — Pending source and device review.
+
+### Streams
+
+- **Pinned sources** — Pending source and device review.
+- **Search bar** — Pending source and device review.
+- **Smart Sorting toggle** — Pending source and device review.
+- **Smart Streams: sort & filters** — Pending source and device review.
+- **Play best for this device** — Pending source and device review.
+- **Device-aware ranking** — Pending source and device review.
+- **Preferred audio language** — Pending source and device review.
+- **Smart auto-play** — Pending source and device review.
+
+### Library
+
+- **Library Calendar** — Pending source and device review.
+- **WeTrakr Library** — Pending source and device review.
+- **AniList Library** — Pending source and device review.
+- **PublicMetaDB Library** — Pending source and device review.
+
+### Downloads
+
+- **Wi-Fi-only downloads** — Pending source and device review.
+- **Custom download location** — Pending source and device review.
+- **Background downloads (iOS)** — Pending source and device review.
+- **Legacy download** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
+
+### Tracking
+
+- **AniList** — Pending source and device review.
+- **WeTrakr** — Pending source and device review.
+- **PublicMetaDB** — Pending source and device review.
+- **Sign in with a code** — Pending source and device review.
+
+### Navigation & settings
+
+- **Floating nav bar on iPad and tablets** — Pending source and device review.
+- **Blurred bottom sheets** — Pending source and device review.
+- **Nav bar at the top** — Pending source and device review.
+- **DNS over HTTPS** — Pending source and device review.
+- **Discord Rich Presence** — Pending source and device review.
+
+### iOS look and feel
+
+- **Morphed Liquid Glass tab bar** — Pending source and device review.
+- **Skia graphics engine** — Pending source and device review.
+- **Bundle CJK Font** — Pending source and device review.
+- **Subtitles in Picture in Picture** — Pending source and device review.
+- **Dolby Vision in Picture in Picture** — Pending source and device review.
+
+### Performance
+
