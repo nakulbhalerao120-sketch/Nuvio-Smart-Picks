@@ -63,6 +63,7 @@ jobs:
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
+          python3 ../release/validate-xml-resources.py --patch-dir ../release/iptv
           if [[ "$TARGET" == android ]]; then
             git apply ../release/iptv/android-beta7-integrated.patch
             integrated=f4ac9664dbcd9402ef36f10030d2d74e0831918e
@@ -91,6 +92,7 @@ jobs:
             git apply "../release/iptv/$TARGET-hd-row.patch"
             git apply "../release/iptv/$TARGET-cinemeta-search.patch"
           fi
+          python3 ../release/validate-xml-resources.py --root .
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
