@@ -86,6 +86,7 @@ jobs:
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-host-tests-followup.patch; fi
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-enhanced-progress.patch; fi
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-category-search.patch; fi
+          if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-enhanced-ranking.patch; fi
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
