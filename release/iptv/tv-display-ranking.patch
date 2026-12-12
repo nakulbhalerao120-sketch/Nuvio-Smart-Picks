@@ -1,0 +1,66 @@
+--- a/app/src/main/java/com/nuvio/tv/core/player/BestFilters.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/BestFilters.kt
+@@ -6,7 +6,22 @@
+ 
+ internal object BestFilters {
+     private lateinit var prefs: android.content.SharedPreferences
++    private var displayHeight = 0
++    private val resolutionLabel = Regex("""(?i)\b(4320|2160|1440|1080|720|576|540|480|360)p?\b|\b([48])k\b""")
++
++    internal fun resolutionPreference(label: String, target: Int): Int {
++        if (target <= 0) return 0
++        val match = resolutionLabel.find(label) ?: return 10_000
++        val height = match.groupValues[1].toIntOrNull()
++            ?: if (match.groupValues[2] == "8") 4320 else 2160
++        return if (height <= target) target - height else 5_000 + height - target
++    }
++
+     fun init(context: Context) {
++        val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)
++            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
++        val mode = if (android.os.Build.VERSION.SDK_INT >= 23) display?.mode else null
++        displayHeight = mode?.let { minOf(it.physicalWidth, it.physicalHeight) } ?: 0
+         prefs = context.getSharedPreferences("play_best_filters", Context.MODE_PRIVATE)
+     }
+     private val choices = linkedMapOf(
+@@ -38,7 +53,7 @@
+     private fun index(key: String) = if (::prefs.isInitialized) prefs.getInt(key, 0) else 0
+     private val hdr = Regex("dolby[ ._-]*vision|\\bhdr|\\bdv\\b", RegexOption.IGNORE_CASE)
+     private val size = Regex("""(?i)(\d+(?:[.,]\d+)?)\s*(GB|GiB|MB|MiB)\b""")
+-    private data class Candidate(val stream: Stream, val rank: Int, val imax: Boolean, val hdr: Boolean, val bytes: Long)
++    private data class Candidate(val stream: Stream, val rank: Int, val imax: Boolean, val hdr: Boolean, val bytes: Long, val resolutionPreference: Int)
+     fun choose(streams: List<Stream>, rank: (Stream) -> Int): Stream? {
+         val resolution = index("Resolution")
+         val range = index("Dynamic range")
+@@ -65,11 +80,11 @@
+                 (resolution == 2 && !text.contains("1080")) || (resolution == 3 && !fourK) ||
+                 (range == 2 && isHdr) || (imaxMode == 2 && !imax) || (hideCam && r >= 8) ||
+                 (cap > 0 && bytes > cap) || !codec.containsMatchIn(compact) || !source.containsMatchIn(compact)) null
+-            else Candidate(s,r,imax,isHdr,bytes)
++            else Candidate(s,r,imax,isHdr,bytes, if (resolution == 0) resolutionPreference(text, displayHeight) else 0)
+         }
+         val largest = if (sizeMode == 2) candidates.maxOfOrNull { it.bytes } else null
+         return candidates.asSequence().filter { largest == null || it.bytes == largest }
+             .minWithOrNull(compareBy<Candidate> { it.rank }.thenBy { range == 1 && it.hdr }
+-                .thenBy { imaxMode == 1 && !it.imax }.thenByDescending { if (sizeMode == 1) it.bytes else 0L })?.stream
++                .thenBy { imaxMode == 1 && !it.imax }.thenByDescending { if (sizeMode == 1) it.bytes else 0L }.thenBy { it.resolutionPreference })?.stream
+     }
+ }
+--- a/app/src/test/java/com/nuvio/tv/core/player/StreamAutoPlaySelectorTest.kt
++++ b/app/src/test/java/com/nuvio/tv/core/player/StreamAutoPlaySelectorTest.kt
+@@ -14,6 +14,15 @@
+ import org.junit.Test
+ 
+ class StreamAutoPlaySelectorTest {
++    @Test
++    fun `automatic resolution fits the display and keeps unknown streams eligible`() {
++        val labels = listOf("4K HDR", "unlabelled", "720p", "1080p")
++        assertEquals(listOf("1080p", "720p", "4K HDR", "unlabelled"),
++            labels.sortedBy { BestFilters.resolutionPreference(it, 1080) })
++        assertEquals("4K HDR", labels.minBy { BestFilters.resolutionPreference(it, 2160) })
++        assertEquals(0, BestFilters.resolutionPreference("1080p", 0))
++    }
++
+     @Test
+     fun `live channel selects adaptive feed before fixed quality and ignores donation row on retry`() {
+         val notice = stream("Live", "https://example.com/donate", name = "Support the project")
