@@ -1,0 +1,67 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -266,6 +266,7 @@
+     var focusPlayAfterMoreBack by remember { mutableStateOf(false) }
+     var hideControlsAfterStreamInfo by remember { mutableStateOf(false) }
+     val nextEpisodeFocusRequester = remember { FocusRequester() }
++    var earMark by remember(uiState.showSubtitleDelayOverlay, uiState.subtitleDelayMs) { mutableStateOf<Pair<Boolean, Long>?>(null) }
+     var subtitleDelayFocusTarget by remember { mutableStateOf(SubtitleDelayFocusTarget.SLIDER) }
+     val subtitleDelayResetFocusRequester = remember { FocusRequester() }
+     val subtitleDelaySyncLineFocusRequester = remember { FocusRequester() }
+@@ -822,6 +823,7 @@
+                                         return@onKeyEvent true
+                                     }
+                                     KeyEvent.KEYCODE_DPAD_DOWN -> {
++                                        earMark = null
+                                         subtitleDelayFocusTarget = SubtitleDelayFocusTarget.SYNC_LINE
+                                         return@onKeyEvent true
+                                     }
+@@ -829,6 +831,18 @@
+                                     KeyEvent.KEYCODE_ENTER,
+                                     KeyEvent.KEYCODE_NUMPAD_ENTER,
+                                     KeyEvent.KEYCODE_DPAD_UP -> {
++                                        if (keyEvent.nativeKeyEvent.repeatCount != 0) return@onKeyEvent true
++                                        val heard = keyEvent.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_UP
++                                        val now = viewModel.playbackTimeline.value.currentPosition
++                                        val first = earMark
++                                        if (first == null || first.first == heard || now < first.second || now - first.second > 20000L) {
++                                            earMark = heard to now
++                                            viewModel.onEvent(PlayerEvent.OnShowSubtitleDelayOverlay)
++                                        } else {
++                                            val delta = (now - first.second).toInt()
++                                            earMark = null
++                                            viewModel.onEvent(PlayerEvent.OnAdjustSubtitleDelay(if (heard) delta else -delta))
++                                        }
+                                         return@onKeyEvent true
+                                     }
+                                 }
+@@ -1890,6 +1904,7 @@
+                 subtitleDelayMs = uiState.subtitleDelayMs,
+                 isResetButtonFocused = subtitleDelayFocusTarget == SubtitleDelayFocusTarget.RESET,
+                 isSyncLineButtonFocused = subtitleDelayFocusTarget == SubtitleDelayFocusTarget.SYNC_LINE,
++                heardFirst = earMark?.first,
+                 isSliderFocused = subtitleDelayFocusTarget == SubtitleDelayFocusTarget.SLIDER,
+                 resetFocusRequester = subtitleDelayResetFocusRequester,
+                 syncLineFocusRequester = subtitleDelaySyncLineFocusRequester,
+@@ -4032,6 +4047,7 @@
+ 
+ @Composable
+ private fun SubtitleDelayOverlay(
++    heardFirst: Boolean?,
+     subtitleDelayMs: Int,
+     isResetButtonFocused: Boolean,
+     isSyncLineButtonFocused: Boolean,
+@@ -4071,6 +4087,13 @@
+             )
+         }
+ 
++        if (isSliderFocused) {
++            Text(text = when (heardFirst) {
++                true -> "Heard ✓   Press ↑ when the subtitle appears"
++                false -> "Saw ✓   Press OK when you hear the line"
++                null -> "Sync by ear    OK · Heard     ↑ · Saw"
++            }, color = Color.White)
++        }
+         Spacer(modifier = Modifier.height(18.dp))
+ 
+         BoxWithConstraints(

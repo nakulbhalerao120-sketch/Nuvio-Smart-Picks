@@ -30,14 +30,14 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Gesture readouts** — Pending source and device review.
 - **Swipe to Seek toggle** — Pending source and device review.
 - **Hardware keyboard shortcuts** — Pending source and device review.
-- **Adjustable subtitle transparency** — Pending source and device review.
-- **Subtitle background per line** — Pending source and device review.
-- **Subtitle shadow** — Pending source and device review.
+- **Adjustable subtitle transparency** — Both settings editors expose background and text opacity. Checked SubtitleAppearanceSettings and SubtitleAppearanceEditor. Device review pending.
+- **Subtitle background per line** — Implemented in both StyledSubtitle renderers, default on with an optional single box. Pending CI and device review.
+- **Subtitle shadow** — Existing settings on both platforms control shadow size and opacity in StyledSubtitle. Device review pending.
 - **Outline blur** — Pending source and device review.
 - **Subtitle style per device** — Pending source and device review.
 - **Custom subtitle fonts** — Fire TV has SubtitleFontPicker, SubtitleFontUploadServer and SubtitleFonts.kt validation for TTF and OTF. Android host CI passed SubtitleFontImportTest for importing, reloading, duplicate detection and malformed file rejection. Fire TV font validation, line height and low-memory worker policy passed in GitHub Actions run 48915626007. On-device rendering and script fallback still require verification.
 - **Hebrew subtitle punctuation fix** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
-- **Sync subtitles by ear** — Pending source and device review.
+- **Sync subtitles by ear** — Android Heard and Saw touch controls and native Fire TV delay slider OK and Up shortcuts implemented. Device verification pending.
 - **Buffered range on the legacy seek bar** — Pending source and device review.
 - **Seek bar thumbnails** — Pending source and device review.
 - **Player buttons** — Pending source and device review.
@@ -93,7 +93,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Smart Sorting toggle** — Pending source and device review.
 - **Smart Streams: sort & filters** — Pending source and device review.
 - **Play best for this device** — Pending source and device review.
-- **Device-aware ranking** — TV display resolution tie-breaking passed CI in PR #13. TV decoder, HDR, network and memory scoring remain open. Android PR #14 targets the screen and decoder limit, memory tier and mobile data cap.
+- **Device-aware ranking** — TV display resolution tie-breaking passed CI in PR #13. PR #14 passed branch CI for device limits on TV and Android. See run 48934760115. Device testing pending.
 - **Preferred audio language** — Pending source and device review.
 - **Smart auto-play** — Pending source and device review.
 
@@ -108,7 +108,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Wi-Fi-only downloads** — Pending source and device review.
 - **Custom download location** — Pending source and device review.
-- **Background downloads (iOS)** — Pending source and device review.
+- **Background downloads (iOS)** — iOS process lifecycle only. Android download persistence needs separate device testing.
 - **Legacy download** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 
 ### Tracking
@@ -128,7 +128,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### iOS look and feel
 
-- **Morphed Liquid Glass tab bar** — Pending source and device review.
+- **Morphed Liquid Glass tab bar** — Requires iPhone and iOS 26 per Enhanced README. Native API unavailable on Android and Fire OS.
 - **Skia graphics engine** — Pending source and device review.
 - **Bundle CJK Font** — Pending source and device review.
 - **Subtitles in Picture in Picture** — Pending source and device review.

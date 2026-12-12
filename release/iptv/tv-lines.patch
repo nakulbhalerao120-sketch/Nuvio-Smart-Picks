@@ -1,0 +1,144 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/StyledSubtitle.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/StyledSubtitle.kt
+@@ -162,18 +162,34 @@
+                 SubtitleHorizontalPosition.CENTER -> (size.width - blockWidth) / 2f
+                 SubtitleHorizontalPosition.END -> size.width - blockWidth
+             }
+-            drawRoundRect(
+-                color = Color(style.backgroundColor),
+-                topLeft = Offset(blockLeft, 0f),
+-                size = Size(blockWidth, size.height),
+-                cornerRadius = CornerRadius(style.backgroundRadius * unit)
+-            )
+             val textLeft = when (horizontal) {
+                 SubtitleHorizontalPosition.START -> paddingX - lineLeft
+                 SubtitleHorizontalPosition.CENTER -> (size.width - layout.size.width) / 2f
+                 SubtitleHorizontalPosition.END -> size.width - paddingX - lineRight
+             }
+             val origin = Offset(textLeft, paddingY)
++            if (style.backgroundPerLine && layout.lineCount > 1) {
++                for (line in 0 until layout.lineCount) {
++                    val x = layout.getLineLeft(line)
++                    val width = layout.getLineRight(line) - x
++                    if (width <= 0f) continue
++                    val y = if (line == 0) 0f else paddingY + layout.getLineTop(line)
++                    val bottom = if (line == layout.lineCount - 1) size.height else paddingY + layout.getLineBottom(line)
++                    drawRoundRect(
++                        color = Color(style.backgroundColor),
++                        topLeft = Offset(textLeft + x - paddingX, y),
++                        size = androidx.compose.ui.geometry.Size(width + 2f * paddingX, bottom - y),
++                        cornerRadius = CornerRadius(style.backgroundRadius * unit)
++                    )
++                }
++            } else {
++                drawRoundRect(
++                    color = Color(style.backgroundColor),
++                    topLeft = Offset(blockLeft, 0f),
++                    size = Size(blockWidth, size.height),
++                    cornerRadius = CornerRadius(style.backgroundRadius * unit)
++                )
++            }
+             if (style.outlineEnabled && outline > 0f) {
+                 drawText(
+                     outlineLayout,
+--- a/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt
+@@ -173,7 +173,8 @@
+     val shadowOpacity: Int = SHADOW_OPACITY_DEFAULT,
+     val shadowSize: Int = SHADOW_SIZE_DEFAULT,
+     val fileColorBrightness: Float = 1f,
+-    val customizeAss: Boolean = false
++    val customizeAss: Boolean = false,
++    val backgroundPerLine: Boolean = true
+ ) {
+     val hasPreferredSubtitleLanguage: Boolean
+         get() = isSubtitleLanguageChoice(preferredLanguage) || isSubtitleLanguageChoice(secondaryPreferredLanguage)
+@@ -821,6 +822,7 @@
+     private val subtitleFontIdKey = stringPreferencesKey("subtitle_font_id")
+     private val subtitleBackgroundRadiusKey = intPreferencesKey("subtitle_background_radius")
+     private val subtitleShadowEnabledKey = booleanPreferencesKey("subtitle_shadow_enabled")
++    private val subtitleBackgroundPerLineKey = booleanPreferencesKey("subtitle_background_per_line")
+     private val subtitleShadowOpacityKey = intPreferencesKey("subtitle_shadow_opacity")
+     private val subtitleShadowSizeKey = intPreferencesKey("subtitle_shadow_size")
+     private val subtitleCustomizeAssKey = booleanPreferencesKey("subtitle_customize_ass")
+@@ -835,6 +837,7 @@
+     private val assSubtitleFontIdKey = stringPreferencesKey("ass_subtitle_font_id")
+     private val assSubtitleBackgroundRadiusKey = intPreferencesKey("ass_subtitle_background_radius")
+     private val assSubtitleShadowEnabledKey = booleanPreferencesKey("ass_subtitle_shadow_enabled")
++    private val assSubtitleBackgroundPerLineKey = booleanPreferencesKey("ass_subtitle_background_per_line")
+     private val assSubtitleShadowOpacityKey = intPreferencesKey("ass_subtitle_shadow_opacity")
+     private val assSubtitleShadowSizeKey = intPreferencesKey("ass_subtitle_shadow_size")
+ 
+@@ -1311,6 +1314,7 @@
+                         backgroundRadius = (prefs[subtitleBackgroundRadiusKey] ?: 0)
+                             .coerceIn(0, SubtitleStyleSettings.BACKGROUND_RADIUS_MAX),
+                         shadowEnabled = prefs[subtitleShadowEnabledKey] ?: false,
++                        backgroundPerLine = prefs[subtitleBackgroundPerLineKey] ?: true,
+                         shadowOpacity = (prefs[subtitleShadowOpacityKey] ?: SubtitleStyleSettings.SHADOW_OPACITY_DEFAULT)
+                             .coerceIn(0, 100),
+                         shadowSize = (prefs[subtitleShadowSizeKey] ?: SubtitleStyleSettings.SHADOW_SIZE_DEFAULT)
+@@ -2007,6 +2011,10 @@
+                 radius.coerceIn(0, SubtitleStyleSettings.BACKGROUND_RADIUS_MAX)
+         }
+     }
++    suspend fun setSubtitleBackgroundPerLine(enabled: Boolean, ass: Boolean = false) {
++        store().edit { it[if (ass) assSubtitleBackgroundPerLineKey else subtitleBackgroundPerLineKey] = enabled }
++    }
++
+     suspend fun setSubtitleShadowEnabled(enabled: Boolean, ass: Boolean = false) {
+         store().edit { it[if (ass) assSubtitleShadowEnabledKey else subtitleShadowEnabledKey] = enabled }
+     }
+@@ -2041,6 +2049,7 @@
+             prefs[subtitleFontIdKey] = defaults.fontId
+             prefs[subtitleBackgroundRadiusKey] = defaults.backgroundRadius
+             prefs[subtitleShadowEnabledKey] = defaults.shadowEnabled
++            prefs[subtitleBackgroundPerLineKey] = defaults.backgroundPerLine
+             prefs[subtitleShadowOpacityKey] = defaults.shadowOpacity
+             prefs[subtitleShadowSizeKey] = defaults.shadowSize
+         }
+@@ -2059,6 +2068,7 @@
+             prefs.remove(assSubtitleFontIdKey)
+             prefs.remove(assSubtitleBackgroundRadiusKey)
+             prefs.remove(assSubtitleShadowEnabledKey)
++            prefs.remove(assSubtitleBackgroundPerLineKey)
+             prefs.remove(assSubtitleShadowOpacityKey)
+             prefs.remove(assSubtitleShadowSizeKey)
+             prefs.remove(subtitleCustomizeAssKey)
+@@ -2082,6 +2092,7 @@
+                 backgroundRadius = (prefs[assSubtitleBackgroundRadiusKey] ?: defaults.backgroundRadius)
+                     .coerceIn(0, SubtitleStyleSettings.BACKGROUND_RADIUS_MAX),
+                 shadowEnabled = prefs[assSubtitleShadowEnabledKey] ?: defaults.shadowEnabled,
++                backgroundPerLine = prefs[assSubtitleBackgroundPerLineKey] ?: defaults.backgroundPerLine,
+                 shadowOpacity = (prefs[assSubtitleShadowOpacityKey] ?: defaults.shadowOpacity).coerceIn(0, 100),
+                 shadowSize = (prefs[assSubtitleShadowSizeKey] ?: defaults.shadowSize)
+                     .coerceIn(SubtitleStyleSettings.SHADOW_SIZE_MIN, SubtitleStyleSettings.SHADOW_SIZE_MAX),
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackSettingsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackSettingsViewModel.kt
+@@ -348,6 +348,10 @@
+         playerSettingsDataStore.setSubtitleBackgroundRadius(radius)
+     }
+ 
++    suspend fun setSubtitleBackgroundPerLine(enabled: Boolean) {
++        playerSettingsDataStore.setSubtitleBackgroundPerLine(enabled)
++    }
++
+     suspend fun setSubtitleShadowEnabled(enabled: Boolean) {
+         playerSettingsDataStore.setSubtitleShadowEnabled(enabled)
+     }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SubtitleAppearanceEditor.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SubtitleAppearanceEditor.kt
+@@ -243,6 +243,14 @@
+                     )
+                 }
+             }
++            item(key = "background_per_line") {
++                SettingsToggleRow(
++                    title = "Background per line",
++                    subtitle = "Fit the background to each subtitle line",
++                    checked = style.backgroundPerLine,
++                    onToggle = { onUpdate { setSubtitleBackgroundPerLine(!style.backgroundPerLine) } }
++                )
++            }
+             item(key = "shadow") {
+                 SettingsToggleRow(
+                     title = stringResource(R.string.sub_shadow),

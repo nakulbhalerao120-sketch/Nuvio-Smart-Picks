@@ -1,0 +1,103 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleModal.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleModal.kt
+@@ -82,6 +82,7 @@
+     onStyleChanged: (SubtitleStyleState) -> Unit,
+     onSubtitleDelayChanged: (Int) -> Unit,
+     onSubtitleDelayReset: () -> Unit,
++    onEarSync: () -> Unit,
+     onAutoSyncCapture: () -> Unit,
+     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
+     onAutoSyncReload: () -> Unit,
+@@ -323,6 +324,7 @@
+                                         onStyleChanged = onStyleChanged,
+                                         onSubtitleDelayChanged = onSubtitleDelayChanged,
+                                         onSubtitleDelayReset = onSubtitleDelayReset,
++                                        onEarSync = onEarSync,
+                                         onAutoSyncCapture = onAutoSyncCapture,
+                                         onAutoSyncCueSelected = onAutoSyncCueSelected,
+                                         onAutoSyncReload = onAutoSyncReload,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenModalHosts.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenModalHosts.kt
+@@ -57,6 +57,7 @@
+     onSubtitleStyleChanged: (SubtitleStyleState) -> Unit,
+     onSubtitleDelayChanged: (Int) -> Unit,
+     onSubtitleDelayReset: () -> Unit,
++    onEarSync: () -> Unit,
+     onAutoSyncCapture: () -> Unit,
+     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
+     onAutoSyncReload: () -> Unit,
+@@ -173,6 +174,7 @@
+         onStyleChanged = onSubtitleStyleChanged,
+         onSubtitleDelayChanged = onSubtitleDelayChanged,
+         onSubtitleDelayReset = onSubtitleDelayReset,
++        onEarSync = onEarSync,
+         onAutoSyncCapture = onAutoSyncCapture,
+         onAutoSyncCueSelected = onAutoSyncCueSelected,
+         onAutoSyncReload = onAutoSyncReload,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleStylePanel.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleStylePanel.kt
+@@ -66,6 +66,7 @@
+     onStyleChanged: (SubtitleStyleState) -> Unit,
+     onSubtitleDelayChanged: (Int) -> Unit,
+     onSubtitleDelayReset: () -> Unit,
++    onEarSync: () -> Unit,
+     onAutoSyncCapture: () -> Unit,
+     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
+     onAutoSyncReload: () -> Unit,
+@@ -104,6 +105,7 @@
+                 label = stringResource(Res.string.compose_player_reset),
+                 onClick = onSubtitleDelayReset,
+             )
++            SubtitleTextAction(label = "Sync by ear", onClick = onEarSync)
+         }
+ 
+         SubtitleAppearanceControls(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -670,6 +670,38 @@
+             controlsVisible = true
+         },
+     )
++    val syncing = remember(activeSourceUrl) { mutableStateOf(false) }
++    if (syncing.value && !rememberIsInPictureInPicture()) {
++        val mark = remember(subtitleDelayMs) { mutableStateOf<Pair<Boolean, Long>?>(null) }
++        fun capture(heard: Boolean) {
++            val now = playbackSnapshot.positionMs
++            val first = mark.value
++            if (first == null || first.first == heard || now < first.second || now - first.second > 20000L) {
++                mark.value = heard to now
++            } else {
++                val delta = (now - first.second).toInt()
++                setSubtitleDelay((subtitleDelayMs + if (heard) delta else -delta)
++                    .coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS))
++                syncing.value = false
++            }
++        }
++        androidx.compose.ui.window.Popup(alignment = androidx.compose.ui.Alignment.TopCenter,
++            onDismissRequest = { syncing.value = false }) {
++            androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
++                androidx.compose.foundation.layout.Row {
++                    androidx.compose.material3.TextButton(onClick = { capture(true) }) {
++                        androidx.compose.material3.Text(if (mark.value?.first == true) "Heard ✓" else "Heard")
++                    }
++                    androidx.compose.material3.TextButton(onClick = { capture(false) }) {
++                        androidx.compose.material3.Text(if (mark.value?.first == false) "Saw ✓" else "Saw")
++                    }
++                    androidx.compose.material3.TextButton(onClick = { syncing.value = false }) {
++                        androidx.compose.material3.Text("Cancel")
++                    }
++                }
++            }
++        }
++    }
+     PlayerScreenModalHosts(
+         pendingP2pSwitch = pendingP2pSwitch,
+         onPendingP2pSwitchChanged = { pendingP2pSwitch = it },
+@@ -770,6 +802,7 @@
+         },
+         onSubtitleDelayChanged = { delayMs -> setSubtitleDelay(delayMs) },
+         onSubtitleDelayReset = { setSubtitleDelay(0) },
++        onEarSync = { showSubtitleModal = false; syncing.value = true },
+         onAutoSyncCapture = { captureSubtitleAutoSyncTime() },
+         onAutoSyncCueSelected = { cue -> applySubtitleAutoSyncCue(cue) },
+         onAutoSyncReload = { loadSubtitleAutoSyncCues(force = true) },
