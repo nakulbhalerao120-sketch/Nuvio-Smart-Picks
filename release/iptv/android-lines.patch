@@ -1,0 +1,75 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/StyledSubtitle.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/StyledSubtitle.kt
+@@ -155,12 +155,28 @@
+                 }
+             }
+             val origin = Offset(textLeft, paddingY)
+-            drawRoundRect(
+-                color = style.backgroundColor,
+-                topLeft = Offset(left, 0f),
+-                size = androidx.compose.ui.geometry.Size(boxWidth, size.height),
+-                cornerRadius = CornerRadius(radius),
+-            )
++            if (style.appearance.backgroundPerLine && layout.lineCount > 1) {
++                for (line in 0 until layout.lineCount) {
++                    val x = layout.getLineLeft(line)
++                    val width = layout.getLineRight(line) - x
++                    if (width <= 0f) continue
++                    val y = if (line == 0) 0f else paddingY + layout.getLineTop(line)
++                    val bottom = if (line == layout.lineCount - 1) size.height else paddingY + layout.getLineBottom(line)
++                    drawRoundRect(
++                        color = style.backgroundColor,
++                        topLeft = Offset(textLeft + x - paddingX, y),
++                        size = androidx.compose.ui.geometry.Size(width + 2f * paddingX, bottom - y),
++                        cornerRadius = CornerRadius(radius)
++                    )
++                }
++            } else {
++                drawRoundRect(
++                    color = style.backgroundColor,
++                    topLeft = Offset(left, 0f),
++                    size = androidx.compose.ui.geometry.Size(boxWidth, size.height),
++                    cornerRadius = CornerRadius(radius),
++                )
++            }
+             if (style.outlineEnabled && outline > 0) {
+                 drawText(
+                     outlineLayout, color = style.outlineColor.copy(alpha = style.outlineColor.alpha * style.textColor.alpha),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearance.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearance.kt
+@@ -13,6 +13,7 @@
+     val shadowOpacity: Int = 75,
+     val shadowSize: Int = 2,
+     val customizeAss: Boolean = false,
++    val backgroundPerLine: Boolean = true,
+ ) {
+     // Keep the existing constructor used by Swift callers.
+     constructor(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SubtitleAppearanceSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SubtitleAppearanceSettings.kt
+@@ -126,6 +126,13 @@
+             }
+             SettingsGroupDivider(isTablet)
+             SettingsSwitchRow(
++                title = "Background per line",
++                description = "Fit the background to each subtitle line",
++                checked = style.appearance.backgroundPerLine, enabled = enabled, isTablet = isTablet,
++                onCheckedChange = { onStyleChanged(style.copy(appearance = style.appearance.copy(backgroundPerLine = it))) },
++            )
++            SettingsGroupDivider(isTablet)
++            SettingsSwitchRow(
+                 title = stringResource(Res.string.subtitle_shadow),
+                 description = stringResource(Res.string.subtitle_shadow_description),
+                 checked = style.appearance.shadowEnabled, enabled = enabled, isTablet = isTablet,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearanceControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearanceControls.kt
+@@ -113,6 +113,9 @@
+                 stringResource(Res.string.subtitle_outline_width), style.outlineWidth, subtitleOutlineWidthRange, 1,
+             ) { onStyleChanged(style.copy(outlineWidth = it)) }
+         }
++        SubtitleToggleControl("Background per line", style.appearance.backgroundPerLine) {
++            onStyleChanged(style.copy(appearance = style.appearance.copy(backgroundPerLine = it)))
++        }
+         SubtitleToggleControl(stringResource(Res.string.subtitle_shadow), style.appearance.shadowEnabled) {
+             onStyleChanged(style.copy(appearance = style.appearance.copy(shadowEnabled = it)))
+         }
