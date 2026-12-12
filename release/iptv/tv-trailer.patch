@@ -1,0 +1,154 @@
+--- a/app/src/main/java/com/nuvio/tv/data/local/TrailerSettingsDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/TrailerSettingsDataStore.kt
+@@ -29,6 +29,10 @@
+         factory.get(profileId, FEATURE)
+ 
+     private val enabledKey = booleanPreferencesKey("trailer_enabled")
++    private val previewSoundKey = booleanPreferencesKey("preview_sound")
++    suspend fun setPreviewSound(enabled: Boolean) {
++        store().edit { it[previewSoundKey] = enabled }
++    }
+     private val delaySecondsKey = intPreferencesKey("trailer_delay_seconds")
+     private val playInBackgroundKey = booleanPreferencesKey("trailer_play_in_background")
+     private val pauseOnScrollKey = booleanPreferencesKey("trailer_pause_on_scroll")
+@@ -39,6 +43,7 @@
+         factory.get(pid, FEATURE).data.map { prefs ->
+             TrailerSettings(
+                 enabled = prefs[enabledKey] ?: true,
++                previewSound = prefs[previewSoundKey] ?: true,
+                 delaySeconds = prefs[delaySecondsKey] ?: 7,
+                 playInBackground = prefs[playInBackgroundKey] ?: false,
+                 pauseOnScroll = prefs[pauseOnScrollKey] ?: true,
+@@ -79,5 +84,6 @@
+     val playInBackground: Boolean = false,
+     val pauseOnScroll: Boolean = true,
+     val allow4k: Boolean = true,
+-    val subtitlesEnabled: Boolean = false
++    val subtitlesEnabled: Boolean = false,
++    val previewSound: Boolean = true
+ )
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutSettingsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutSettingsViewModel.kt
+@@ -81,6 +81,7 @@
+     val useEpisodeThumbnailsInCw: Boolean = true,
+     val detailPageTrailerButtonEnabled: Boolean = true,
+     val detailPageTrailerAutoplayEnabled: Boolean = true,
++    val previewSound: Boolean = true,
+     val detailPageTrailerAutoplayDelaySeconds: Int = 7,
+     val detailPageTrailerPlayInBackground: Boolean = false,
+     val detailPageTrailerPauseOnScroll: Boolean = true,
+@@ -154,6 +155,7 @@
+     data class SetUseEpisodeThumbnailsInCw(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetDetailPageTrailerButtonEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetDetailPageTrailerAutoplayEnabled(val enabled: Boolean) : LayoutSettingsEvent()
++    data class SetPreviewSound(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetDetailPageTrailerAutoplayDelaySeconds(val seconds: Int) : LayoutSettingsEvent()
+     data class SetDetailPageTrailerPlayInBackground(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetDetailPageTrailerPauseOnScroll(val enabled: Boolean) : LayoutSettingsEvent()
+@@ -398,6 +400,7 @@
+                 updateUiStateIfChanged {
+                     it.copy(
+                         detailPageTrailerAutoplayEnabled = settings.enabled,
++                        previewSound = settings.previewSound,
+                         detailPageTrailerAutoplayDelaySeconds = settings.delaySeconds,
+                         detailPageTrailerPlayInBackground = settings.playInBackground,
+                         detailPageTrailerPauseOnScroll = settings.pauseOnScroll,
+@@ -547,6 +550,7 @@
+             is LayoutSettingsEvent.SetUseEpisodeThumbnailsInCw -> setUseEpisodeThumbnailsInCw(event.enabled)
+             is LayoutSettingsEvent.SetDetailPageTrailerButtonEnabled -> setDetailPageTrailerButtonEnabled(event.enabled)
+             is LayoutSettingsEvent.SetDetailPageTrailerAutoplayEnabled -> setDetailPageTrailerAutoplayEnabled(event.enabled)
++            is LayoutSettingsEvent.SetPreviewSound -> { viewModelScope.launch { trailerSettingsDataStore.setPreviewSound(event.enabled) } }
+             is LayoutSettingsEvent.SetDetailPageTrailerAutoplayDelaySeconds -> setDetailPageTrailerAutoplayDelaySeconds(event.seconds)
+             is LayoutSettingsEvent.SetDetailPageTrailerPlayInBackground -> setDetailPageTrailerPlayInBackground(event.enabled)
+             is LayoutSettingsEvent.SetDetailPageTrailerPauseOnScroll -> setDetailPageTrailerPauseOnScroll(event.enabled)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutDetailSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutDetailSettings.kt
+@@ -71,6 +71,12 @@
+             }
+         )
+         if (uiState.detailPageTrailerAutoplayEnabled) {
++            SettingsToggleRow(
++                title = "Start background trailers with sound",
++                subtitle = "Full-screen trailers still play with sound.",
++                checked = uiState.previewSound,
++                onToggle = { onEvent(LayoutSettingsEvent.SetPreviewSound(!uiState.previewSound)) }
++            )
+             SettingsToggleRow(
+                 title = stringResource(R.string.layout_trailer_play_in_background),
+                 subtitle = stringResource(R.string.layout_trailer_play_in_background_sub),
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+@@ -172,6 +172,7 @@
+     private var mdbListSettingsAtLoad: MDBListSettings? = null
+ 
+     private var trailerDelayMs = 7000L
++    val previewSound = trailerSettingsDataStore.settings.map { it.previewSound }.distinctUntilChanged()
+     private var trailerAutoplayEnabled = false
+     private var trailerPlayInBackground = false
+     private var trailerHasPlayed = false
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -490,6 +490,7 @@
+ ) {
+     val playbackAvailability = LocalPlaybackAvailability.current
+     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
++    val previewSound by viewModel.previewSound.collectAsStateWithLifecycle(initialValue = false)
+     val posterCardCornerRadiusDp by viewModel.posterCardCornerRadiusDp.collectAsStateWithLifecycle()
+     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle(
+         initialValue = false
+@@ -714,6 +715,7 @@
+                                 audioUrl = uiState.trailerAudioUrl,
+                                 isPaused = isTrailerPaused,
+                                 cropToFill = uiState.isBackgroundTrailerPlaying,
++                                muted = uiState.isBackgroundTrailerPlaying && !previewSound,
+                                 autoCropLetterbox = uiState.isBackgroundTrailerPlaying,
+                                 onEnded = { viewModel.onEvent(MetaDetailsEvent.OnTrailerEnded) }
+                             )
+@@ -1075,6 +1077,7 @@
+                     trailerAudioUrl = uiState.trailerAudioUrl,
+                     isTrailerPlaying = uiState.isTrailerPlaying,
+                     isBackgroundTrailerPlaying = uiState.isBackgroundTrailerPlaying,
++                    previewSound = previewSound,
+                     pauseBackgroundTrailerOnScroll = uiState.pauseBackgroundTrailerOnScroll,
+                     isTrailerPaused = isTrailerPaused,
+                     showTrailerControls = uiState.showTrailerControls,
+@@ -1370,6 +1373,7 @@
+     trailerAudioUrl: String?,
+     isTrailerPlaying: Boolean,
+     isBackgroundTrailerPlaying: Boolean,
++    previewSound: Boolean,
+     pauseBackgroundTrailerOnScroll: Boolean,
+     isTrailerPaused: Boolean = false,
+     showTrailerControls: Boolean,
+@@ -2393,6 +2397,7 @@
+             trailerAudioUrl = trailerAudioUrl,
+             isTrailerPlaying = isTrailerPlaying,
+             isBackgroundTrailerPlaying = isBackgroundTrailerPlaying,
++            previewSound = previewSound,
+             pauseBackgroundTrailerOnScroll = pauseBackgroundTrailerOnScroll,
+             isTrailerPaused = isTrailerPaused,
+             showTrailerControls = showTrailerControls,
+@@ -3263,6 +3268,7 @@
+     trailerAudioUrl: String?,
+     isTrailerPlaying: Boolean,
+     isBackgroundTrailerPlaying: Boolean,
++    previewSound: Boolean,
+     pauseBackgroundTrailerOnScroll: Boolean,
+     isTrailerPaused: Boolean = false,
+     showTrailerControls: Boolean,
+@@ -3353,6 +3359,7 @@
+                     audioUrl = trailerAudioUrl,
+                     isPaused = isTrailerPlaybackPaused,
+                     cropToFill = isBackgroundTrailerPlaying,
++                muted = isBackgroundTrailerPlaying && !previewSound,
+                     autoCropLetterbox = isBackgroundTrailerPlaying,
+                     seekRequestToken = if (showTrailerControls) trailerSeekToken else 0,
+                     seekDeltaMs = if (showTrailerControls) trailerSeekDeltaMs else 0L,
+@@ -3384,6 +3391,7 @@
+                 onError = onTrailerEnded,
+                 onFirstFrameRendered = { isTrailerRendered = true },
+                 cropToFill = isBackgroundTrailerPlaying,
++                muted = isBackgroundTrailerPlaying && !previewSound,
+                 autoCropLetterbox = isBackgroundTrailerPlaying,
+                 modifier = Modifier
+                     .fillMaxSize()

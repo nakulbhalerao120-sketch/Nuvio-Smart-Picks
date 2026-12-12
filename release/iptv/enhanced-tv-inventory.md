@@ -5,9 +5,9 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Home
 
-- **Hero trailer autoplay** — Pending source and device review.
-- **Trailer start with sound** — Pending source and device review.
-- **Trailer start delay** — Pending source and device review.
+- **Hero trailer autoplay** — Fire TV ModernHomeHero uses the focused backdrop trailer preference. Android HomeHeroSection has carousel rotation only. Android home preview work remains. Device testing pending.
+- **Trailer start with sound** — Fire TV ModernHomeContent supports the muted preference. Android home preview pending. Device testing pending.
+- **Trailer start delay** — Fire TV ModernHomeContent uses the expansion delay. Android home preview pending. Device testing pending.
 - **Hero style** — Pending source and device review.
 - **Dynamic background** — Pending source and device review.
 - **Catalog accent underline** — Pending source and device review.
@@ -81,7 +81,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Budget and revenue** — Pending source and device review.
 - **Icon action row** — Pending source and device review.
 - **Download button** — Pending source and device review.
-- **Trailer start with sound** — Pending source and device review.
+- **Trailer start with sound** — Android details uses MetaScreenSettingsRepository for start sound and a 0–10 second cancellable delay. TV uses TrailerSettingsDataStore for background sound and its existing delay. Full-screen TV stays audible. Device testing pending.
 - **In-app ratings** — Pending source and device review.
 - **Library icon on saved items** — Pending source and device review.
 - **Desktop hero on tablets** — Pending source and device review.

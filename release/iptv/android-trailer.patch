@@ -1,0 +1,168 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaScreenSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaScreenSettingsRepository.kt
+@@ -45,6 +45,8 @@
+     val backgroundMode: MetaScreenBackgroundMode = MetaScreenBackgroundMode.Normal,
+     val cinematicBackground: Boolean = false,
+     val heroTrailerPlayback: Boolean = false,
++    val previewSound: Boolean = false,
++    val previewDelay: Int = 0,
+     val tabLayout: Boolean = false,
+     val episodeCardStyle: MetaEpisodeCardStyle = MetaEpisodeCardStyle.Horizontal,
+     val blurUnwatchedEpisodes: Boolean = false,
+@@ -126,6 +128,8 @@
+     val cinematicBackground: Boolean = false,
+     @SerialName("hero_trailer_playback")
+     val heroTrailerPlayback: Boolean = false,
++    val previewSound: Boolean = false,
++    val previewDelay: Int = 0,
+     @SerialName("tvStyleLayout")
+     val tabLayout: Boolean = false,
+     val episodeCardStyle: String = "horizontal",
+@@ -211,6 +215,16 @@
+     private var preferences: MutableMap<MetaScreenSectionKey, StoredMetaScreenSectionPreference> = mutableMapOf()
+     private var backgroundMode: MetaScreenBackgroundMode = MetaScreenBackgroundMode.Normal
+     private var heroTrailerPlayback: Boolean = false
++    private var previewSound = false
++    private var previewDelay = 0
++
++    fun updatePreview(sound: Boolean, seconds: Int) {
++        ensureLoaded()
++        previewSound = sound
++        previewDelay = seconds.coerceIn(0, 10)
++        publish()
++        persist()
++    }
+     private var tabLayout: Boolean = false
+     private var episodeCardStyle: MetaEpisodeCardStyle = MetaEpisodeCardStyle.Horizontal
+     private var blurUnwatchedEpisodes: Boolean = false
+@@ -232,6 +246,8 @@
+                 backgroundMode = MetaScreenBackgroundMode.parse(parsed.backgroundMode)
+                     ?: MetaScreenBackgroundMode.fromLegacyCinematic(parsed.cinematicBackground)
+                 heroTrailerPlayback = parsed.heroTrailerPlayback
++                previewSound = parsed.previewSound
++                previewDelay = parsed.previewDelay.coerceIn(0, 10)
+                 tabLayout = parsed.tabLayout
+                 episodeCardStyle = MetaEpisodeCardStyle.parse(parsed.episodeCardStyle)
+                     ?: MetaEpisodeCardStyle.Horizontal
+@@ -256,6 +272,8 @@
+         preferences.clear()
+         backgroundMode = MetaScreenBackgroundMode.Normal
+         heroTrailerPlayback = false
++        previewSound = false
++        previewDelay = 0
+         tabLayout = false
+         episodeCardStyle = MetaEpisodeCardStyle.Horizontal
+         blurUnwatchedEpisodes = false
+@@ -344,6 +362,8 @@
+         preferences.clear()
+         backgroundMode = MetaScreenBackgroundMode.Normal
+         heroTrailerPlayback = false
++        previewSound = false
++        previewDelay = 0
+         tabLayout = false
+         episodeCardStyle = MetaEpisodeCardStyle.Horizontal
+         blurUnwatchedEpisodes = false
+@@ -398,6 +418,8 @@
+         preferences.clear()
+         backgroundMode = MetaScreenBackgroundMode.Normal
+         heroTrailerPlayback = false
++        previewSound = false
++        previewDelay = 0
+         tabLayout = false
+         episodeCardStyle = MetaEpisodeCardStyle.Horizontal
+         blurUnwatchedEpisodes = false
+@@ -470,6 +492,8 @@
+             backgroundMode = backgroundMode,
+             cinematicBackground = backgroundMode.usesBackdropBackground,
+             heroTrailerPlayback = heroTrailerPlayback,
++                    previewSound = previewSound,
++                    previewDelay = previewDelay,
+             tabLayout = tabLayout,
+             episodeCardStyle = episodeCardStyle,
+             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+@@ -487,6 +511,8 @@
+                     backgroundMode = MetaScreenBackgroundMode.persist(backgroundMode),
+                     cinematicBackground = backgroundMode.usesBackdropBackground,
+                     heroTrailerPlayback = heroTrailerPlayback,
++                    previewSound = previewSound,
++                    previewDelay = previewDelay,
+                     tabLayout = tabLayout,
+                     episodeCardStyle = MetaEpisodeCardStyle.persist(episodeCardStyle),
+                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/MetaScreenSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/MetaScreenSettingsPage.kt
+@@ -174,6 +174,30 @@
+                         isTablet = isTablet,
+                         onCheckedChange = { MetaScreenSettingsRepository.setHeroTrailerPlayback(it) },
+                     )
++                    if (uiState.heroTrailerPlayback) {
++                        SettingsGroupDivider(isTablet = isTablet)
++                        SettingsSwitchRow(
++                            title = "Start with sound",
++                            description = "Play audio when a details trailer starts.",
++                            checked = uiState.previewSound,
++                            isTablet = isTablet,
++                            onCheckedChange = { MetaScreenSettingsRepository.updatePreview(it, uiState.previewDelay) },
++                        )
++                        SettingsGroupDivider(isTablet = isTablet)
++                        SettingsChipRow(
++                            title = "Trailer start delay",
++                            description = "Wait before playing a trailer on the details page.",
++                            isTablet = isTablet,
++                        ) {
++                            (0..10).forEach { seconds ->
++                                Chip(
++                                    label = if (seconds == 0) "Instant" else "${seconds}s",
++                                    selected = uiState.previewDelay == seconds,
++                                    onClick = { MetaScreenSettingsRepository.updatePreview(uiState.previewSound, seconds) },
++                                )
++                            }
++                        }
++                    }
+                 }
+                 SettingsGroupDivider(isTablet = isTablet)
+                 SettingsSwitchRow(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt
+@@ -755,11 +755,14 @@
+                 var heroTrailerPlaybackSource by remember(meta.id, heroTrailerCandidate?.id) { mutableStateOf<TrailerPlaybackSource?>(null) }
+                 var heroTrailerReady by remember(meta.id, heroTrailerCandidate?.id) { mutableStateOf(false) }
+                 var heroTrailerFinished by remember(meta.id, heroTrailerCandidate?.id) { mutableStateOf(false) }
+-                val heroTrailerMuted by HeroTrailerAudioState.muted.collectAsStateWithLifecycle()
++                var heroTrailerMuted by remember(meta.id, heroTrailerCandidate?.id, metaScreenSettingsUiState.previewSound) {
++                    mutableStateOf(!metaScreenSettingsUiState.previewSound)
++                }
+                 LaunchedEffect(
+                     heroTrailerPlaybackEnabled,
+                     heroTrailerCandidate?.id,
+                     heroTrailerCandidate?.key,
++                    meta.id, metaScreenSettingsUiState.previewDelay,
+                     deferredMetaWorkAllowed,
+                 ) {
+                     heroTrailerPlaybackSource = null
+@@ -768,6 +771,7 @@
+                     if (!deferredMetaWorkAllowed || !heroTrailerPlaybackEnabled || heroTrailerCandidate == null) {
+                         return@LaunchedEffect
+                     }
++                    kotlinx.coroutines.delay(metaScreenSettingsUiState.previewDelay * 1000L)
+                     val resolvedSource = heroTrailerCandidate.url?.let { url ->
+                         TrailerPlaybackSource(videoUrl = url)
+                     } ?: runCatching {
+@@ -1196,7 +1200,7 @@
+                                                 heroTrailerSourceUrl = heroTrailerSourceUrl,
+                                                 heroTrailerReady = heroTrailerReady,
+                                                 heroTrailerMuted = heroTrailerMuted,
+-                                                onHeroTrailerMuteToggle = HeroTrailerAudioState::toggleMuted,
++                                                onHeroTrailerMuteToggle = { heroTrailerMuted = !heroTrailerMuted },
+                                                 onHeightChanged = { heroHeightPx.intValue = it },
+                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
+                                                     {
+@@ -1235,7 +1239,7 @@
+                                                 heroGradientColor = heroGradientColor,
+                                                 cinematicBackground = cinematicBackground,
+                                                 onBackdropLoaded = onBackdropLoaded,
+-                                                onHeroTrailerMuteToggle = HeroTrailerAudioState::toggleMuted,
++                                                onHeroTrailerMuteToggle = { heroTrailerMuted = !heroTrailerMuted },
+                                                 onHeroTrailerReady = onHeroTrailerReady,
+                                                 onHeroTrailerEnded = onHeroTrailerFinished,
+                                                 onHeroTrailerError = onHeroTrailerFinished,
