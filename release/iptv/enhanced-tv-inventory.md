@@ -93,7 +93,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Smart Sorting toggle** — Pending source and device review.
 - **Smart Streams: sort & filters** — Pending source and device review.
 - **Play best for this device** — Pending source and device review.
-- **Device-aware ranking** — Pending source and device review.
+- **Device-aware ranking** — TV display resolution tie-breaking passed CI in PR #13. TV decoder, HDR, network and memory scoring remain open. Android PR #14 targets the screen and decoder limit, memory tier and mobile data cap.
 - **Preferred audio language** — Pending source and device review.
 - **Smart auto-play** — Pending source and device review.
 

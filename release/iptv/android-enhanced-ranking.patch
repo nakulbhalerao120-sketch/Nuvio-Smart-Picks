@@ -27,3 +27,41 @@
              else -> 0.0
          }
      }
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/streams/EnhancedRankingTest.kt
+@@ -0,0 +1,35 @@
++package com.nuvio.app.features.streams
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class EnhancedRankingTest {
++    private val screen = SmartScreenInfo(
++        longSidePx = 3840, shortSidePx = 2160, hdrFormats = emptySet(),
++        hevcHardware = true, av1Hardware = true, decodes4k = true,
++        externalDisplay = false, isTablet = false
++    )
++    private val device = SmartDeviceProfile(screen, onWifi = true, memoryMb = 8192)
++
++    @Test
++    fun automaticQualityRespectsScreenMemoryDecoderAndDataLimits() {
++        fun lines(profile: SmartDeviceProfile) =
++            SmartStreamRanking.target(profile, SmartStreamSettings()).lines
++        assertEquals(2160, lines(device))
++        assertEquals(720, lines(device.copy(screen = screen.copy(shortSidePx = 720))))
++        assertEquals(1080, lines(device.copy(screen = screen.copy(decodes4k = false))))
++        assertEquals(1080, lines(device.copy(memoryMb = 2048)))
++        assertEquals(1080, lines(device.copy(onWifi = false)))
++    }
++
++    @Test
++    fun unlabelledSourcesKeepHindiPriorityAndEnglishFallback() {
++        val unknown = SmartStreamLanguages(emptySet(), multiAudio = false)
++        val hindiFirst = listOf("hi", "en")
++        assertEquals(0.0, SmartStreamRanking.languageScore(unknown, hindiFirst))
++        assertEquals(30.0, SmartStreamRanking.languageScore(unknown, listOf("en")))
++        assertEquals(8.0, SmartStreamRanking.languageScore(unknown.copy(multiAudio = true), listOf("en")))
++        assertEquals(30.0, SmartStreamRanking.languageScore(unknown.copy(codes = setOf("hi")), hindiFirst))
++        assertEquals(20.0, SmartStreamRanking.languageScore(unknown.copy(codes = setOf("en")), hindiFirst))
++    }
++}
