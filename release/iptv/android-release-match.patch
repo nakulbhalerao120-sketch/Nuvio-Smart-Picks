@@ -1,0 +1,319 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ReleaseMatch.kt
+@@ -0,0 +1,85 @@
++package com.nuvio.app.features.streams
++
++internal class ReleaseMatch(
++    title: String, release: String?, private val season: Int?, private val episode: Int?, id: String
++) {
++    private val exempt = id.startsWith("kartoons:", true)
++    private val episodic = episode != null || season != null
++    private val requestedYear = year.find(release.orEmpty())?.value ?: year.find(title)?.value
++    private val base = clean(title).let { if (it == requestedYear || it.startsWith("$requestedYear ")) it else year.replace(it, "").trim() }
++    private val requestedPart = part.findAll(base).lastOrNull { it.range.first > 0 && (it.range.last == base.lastIndex || it.value.contains(" ")) }
++    private val root = requestedPart?.let { base.substringBefore(it.value).trim() }.orEmpty().ifBlank { base }
++
++    fun accepts(provider: String, filename: String?, label: String?, description: String?, name: String?): Boolean {
++        if (exempt || provider.trim().substringAfterLast("•").trim().equals("Kartoons", true)) return true
++        val data = listOfNotNull(filename, label, description, name).filter { it.isNotBlank() }
++        val lines = data.flatMap { it.lines() }.map { it.lowercase().replace('_', ' ') }
++        val fileLine = lines.firstOrNull { extension.containsMatchIn(it) && it.substringBeforeLast('.').length > 3 }
++        val text = lines.joinToString("\n")
++        val episodes = episodeCode.findAll(text).toList()
++        if (episodic && episodes.isNotEmpty() && episodes.none {
++            (season == null || it.groupValues[1].toIntOrNull() == season) &&
++            (episode == null || it.groupValues[2].toIntOrNull() == episode)
++        }) return false
++        if (episodic && episodes.isEmpty()) {
++            val ep = episodeOnly.find(text)?.groupValues?.get(1)?.toIntOrNull()
++            if (ep != null && episode != null && ep != episode) return false
++            val series = seasonOnly.find(text)?.groupValues?.get(1)?.toIntOrNull()
++            if (series != null && season != null && series != season) return false
++        }
++        if (!episodic && requestedYear != null &&
++            (wrongYear(text, requestedYear) || (fileLine != null && wrongYear(fileLine, requestedYear)))) return false
++        if (root.isBlank()) return true
++        val namedFile = fileLine?.takeIf { year.containsMatchIn(it) || episodeCode.containsMatchIn(it) || quality.containsMatchIn(it) }
++        val normalized = " " + clean(namedFile ?: text) + " "
++        val anchor = " $root "
++        if (anchor in normalized) {
++            if (!episodic) {
++                val tail = normalized.substringAfter(anchor)
++                val supplied = part.find(tail)?.takeIf { it.range.first == 0 && !tail.startsWith("2 0 ") && !tail.startsWith("5 1 ") }
++                if (supplied != null && number(supplied) != (requestedPart?.let(::number) ?: 1)) return false
++                if (requestedPart != null && supplied == null && number(requestedPart) != 1 &&
++                    (tail.isBlank() || quality.containsMatchIn(tail) || year.containsMatchIn(tail))) return false
++            }
++            return true
++        }
++        // Provider-only labels are not release names. Require title evidence in named releases.
++        val file = lines.asSequence().firstOrNull {
++            (extension.containsMatchIn(it) && !it.startsWith("http")) || year.containsMatchIn(it) ||
++                episodeCode.containsMatchIn(it)
++        } ?: return data.none { candidate ->
++            val line = " " + clean(candidate) + " "
++            year.containsMatchIn(line) && (line.contains(" wwe ") || line.contains(" aew ")) &&
++                (base.contains("wrestle") || base.startsWith("wwe ") || base.startsWith("aew "))
++        }
++        val words = clean(file).split(" ")
++        val significant = root.split(" ").filter { it.length > 1 && it !in skip }
++        if (significant.isEmpty()) return true
++        val prefix = clean(file.split(marker, limit = 2).first())
++        if (prefix.isBlank() || prefix.all { it.isDigit() }) return true
++        if (requestedPart != null && number(requestedPart) != 1 && part.findAll(clean(file)).none { number(it) == number(requestedPart) }) return false
++        return significant.count { it in words } * 3 >= significant.size * 2
++    }
++
++    companion object {
++        private val year = Regex("""\b(?:19[2-9]\d|20[0-4]\d)\b""")
++        private val episodeCode = Regex("""(?i)\b(?:s(?:eason)?[ ._-]*)?(\d{1,2})[ ._-]*(?:e(?:p(?:isode)?)?|x)[ ._-]*(\d{1,4})(?!\d)""")
++        private val episodeOnly = Regex("""(?i)\be(?:p(?:isode)?)?[ ._-]*(\d{1,4})\b""")
++        private val seasonOnly = Regex("""(?i)\bs(?:eason)?[ ._-]*(\d{1,2})\b""")
++        private val extension = Regex("""(?i)\.(mkv|mp4|avi|mov|webm|m4v)\b""")
++        private val quality = Regex("""(?i)\b(?:2160|1080|720|480)p\b|\b(?:bluray|web[ .-]?dl)\b""")
++        private val marker = Regex(year.pattern + "|" + episodeCode.pattern + "|" + quality.pattern)
++        private val part = Regex("""\b(?:(?:part|chapter|vol|volume|pt) )?(\d{1,2}|ii|iii|iv|vi|vii|viii|ix|one|two|three|four|five)\b""")
++        private val skip = setOf("the","of","and","in","to","wwe","aew")
++        private val gap = Regex("""[^\p{L}\p{N}]+""")
++        private fun clean(value: String) = gap.replace(value.lowercase(), " ").trim()
++        private fun number(m: MatchResult) = when (val n = m.groupValues[1]) {
++            "one" -> 1; "two","ii" -> 2; "three","iii" -> 3; "four","iv" -> 4; "five" -> 5
++            "vi" -> 6; "vii" -> 7; "viii" -> 8; "ix" -> 9; else -> n.toIntOrNull()
++        }
++        fun wrongYear(text: String, expected: String): Boolean {
++            val years = year.findAll(text.replace('_', ' ')).map { it.value }.toSet()
++            return years.isNotEmpty() && expected !in years
++        }
++    }
++}
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/streams/ReleaseMatchTest.kt
+@@ -0,0 +1,47 @@
++package com.nuvio.app.features.streams
++
++import kotlin.test.Test
++
++class ReleaseMatchTest {
++ @Test fun compareReleaseIdentities() {
++ var count=0
++ fun test(title:String,file:String,ok:Boolean,year:String?=null,s:Int?=null,e:Int?=null,addon:String="HdHub",id:String="tt123"){
++  val m=ReleaseMatch(title,year,s,e,id)
++  check(m.accepts(addon,file,null,null,"4KHDHub 1080p")==ok){"$title / $file"}
++  count++
++ }
++ test("WWE Wrestlepalooza 2026","WWE.Wrestlepalooza.2025.1080p.NF.WEB-DL.AAC2.0.HFR.H.265-4kHdHub.Com.mkv",false)
++ test("WWE Wrestlepalooza","WWE.Wrestlepalooza.2025.1080p.mkv",false,"2026")
++ test("WWE Wrestlepalooza","WWE.Wrestlepalooza.2026.1080p.mkv",true,"2026")
++ test("WWE Wrestlepalooza 2026","WWE.SummerSlam.2026.1080p.mkv",false)
++ test("WWE Wrestlepalooza 2026","Wrestlepalooza.2026.1080p.mkv",true)
++ test("Dune: Part Two","Dune.Part.1.1080p.mkv",false)
++ test("Dune: Part Two","Dune.II.1080p.mkv",true)
++ test("Dune","Dune.Part.Two.1080p.mkv",false)
++ test("Dune 2","Dune.2021.1080p.mkv",false)
++ test("Dune 2","Dune.2.1080p.mkv",true)
++ test("Dune","Avatar.2021.1080p.mkv",false)
++ test("One Piece","One.Piece.S01E04.1080p.mkv",true,"1999",1,4)
++ test("One Piece","One.Piece.S01E05.1080p.mkv",false,"1999",1,4)
++ test("One Piece","One.Piece.S02E04.1080p.mkv",false,"1999",1,4)
++ test("One Piece","One.Piece.1x04.mkv",true,null,1,4)
++ test("One Piece","One.Piece.Episode.05.mkv",false,null,1,4)
++ test("One Piece","Odelu.S01E04.mkv",true,null,1,4,"Cloud Picks • Kartoons")
++ test("One Piece","Odelu.S01E04.mkv",true,null,1,4,id="kartoons:abc")
++ test("One Piece","Odelu.S01E04.mkv",false,null,1,4)
++ test("Avatar","Avatar.2009.1080p.mkv",true,"2009")
++ test("Avatar","Avatar.2009.1080p.mkv",false,"2026")
++ test("Spider-Man","Spider.Man.2002.720p.mkv",true,"2002")
++ test("Spider-Man","Spider.Man.2.2004.720p.mkv",false)
++ test("Alien","HD 1080p",true)
++ test("Avatar","Another Movie (2009)",false,"2009")
++ test("Avatar","Another_Movie_2009_1080p.mkv",false,"2009")
++ test("Avatar","Avatar_2009_1080p.mkv",true,"2009")
++ test("One Piece","One_Piece_S01E02_1080p.mkv",false,"1999",1,3)
++ test("John Wick: Chapter 3","John Wick Chapter 2 1080p.mkv",false)
++ test("John Wick: Chapter 3","John Wick Chapter III 1080p.mkv",true)
++ test("Dune Part Two","Dune.1080p.mkv",false)
++ test("Dune","Dune 1080p 2.0.mkv",true)
++ println("$count passed")
++}
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
+@@ -164,7 +164,7 @@
+                 .map { c -> async { searched(a, c, emptyMap(), ev, false, LIVE_TTL) } }.awaitAll().flatten()
+         }
+         val games = found.distinctBy { it.id }
+-        val streams = games.map { g -> async { g to streamsOf(g) } }.awaitAll()
++        val streams = games.map { g -> async { g to streamsOf(g).filterNot { differentEdition(ev, it.info) } } }.awaitAll()
+         val out = ArrayList<ChannelMatch>()
+         for ((g, list) in streams) {
+             list.forEachIndexed { i, s ->
+@@ -214,7 +214,7 @@
+         class Vod(val g: AddonGame, val s: AddonStream, val i: Int, val kind: VodKind, val res: Int?, val single: Boolean)
+         val all = ArrayList<Vod>()
+         // Every found game's videos are asked for at once.
+-        val fetched = hits.map { (g, listKind) -> async { Triple(g, listKind, streamsOf(g).take(MAX_STREAMS)) } }.awaitAll()
++        val fetched = hits.map { (g, listKind) -> async { Triple(g, listKind, streamsOf(g).filterNot { differentEdition(ev, it.info) }.take(MAX_STREAMS)) } }.awaitAll()
+         for ((g, listKind, streams) in fetched) {
+             streams.forEachIndexed { i, st ->
+                 all += Vod(g, st, i, vodKind(st.info, listKind), resolution(st.info), streams.size == 1)
+@@ -467,6 +467,12 @@
+     /** [info]: everything the addon wrote about the stream (quality and "Full Game" are often on a later line). */
+     private data class AddonStream(val url: String, val label: String, val headers: Map<String, String>, val info: String = label)
+ 
++    private fun differentEdition(ev: SportsEvent, label: String): Boolean {
++        if (SportsCatalog.league(ev.leagueId)?.sport != Sport.WRESTLING) return false
++        val edition = SportsDates.dayKey(ev.startMs).take(4)
++        return com.nuvio.app.features.streams.ReleaseMatch.wrongYear(label, edition)
++    }
++
+     private suspend fun streamsOf(g: AddonGame): List<AddonStream> {
+         val (path, query) = base(g.addon)
+         val url = "$path/stream/${enc(g.type)}/${enc(g.id)}.json$query"
+@@ -701,7 +707,8 @@
+      */
+     internal fun gameScore(ev: SportsEvent, g: AddonGame, replay: Boolean): Int {
+         val sport = SportsCatalog.league(ev.leagueId)?.sport
+-        val wrestling = sport == Sport.WRESTLING && !replay
++        if (differentEdition(ev, g.name)) return 0
++            val wrestling = sport == Sport.WRESTLING && !replay
+         val cricket = sport == Sport.CRICKET && !replay
+         val away = ev.away?.team
+         val home = ev.home?.team
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
+@@ -65,7 +65,7 @@
+     ): String =
+         "$type::$videoId::$season::$episode::$manualSelection"
+ 
+-    fun load(type: String, videoId: String, parentMetaId: String? = null, season: Int? = null, episode: Int? = null, manualSelection: Boolean = false) {
++    fun load(type: String, videoId: String, parentMetaId: String? = null, season: Int? = null, episode: Int? = null, manualSelection: Boolean = false, requestedTitle: String = "") {
+         PluginRepository.setLocalPluginSearchPaused(false)
+         load(
+             type = type,
+@@ -74,11 +74,12 @@
+             season = season,
+             episode = episode,
+             manualSelection = manualSelection,
++            requestedTitle = requestedTitle,
+             forceRefresh = false,
+         )
+     }
+ 
+-    fun reload(type: String, videoId: String, parentMetaId: String? = null, season: Int? = null, episode: Int? = null, manualSelection: Boolean = false) {
++    fun reload(type: String, videoId: String, parentMetaId: String? = null, season: Int? = null, episode: Int? = null, manualSelection: Boolean = false, requestedTitle: String = "") {
+         PluginRepository.setLocalPluginSearchPaused(false)
+         load(
+             type = type,
+@@ -87,11 +88,12 @@
+             season = season,
+             episode = episode,
+             manualSelection = manualSelection,
++            requestedTitle = requestedTitle,
+             forceRefresh = true,
+         )
+     }
+ 
+-    private fun load(type: String, videoId: String, parentMetaId: String?, season: Int?, episode: Int?, manualSelection: Boolean, forceRefresh: Boolean, recovering: Boolean = false) {
++    private fun load(type: String, videoId: String, parentMetaId: String?, season: Int?, episode: Int?, manualSelection: Boolean, forceRefresh: Boolean, recovering: Boolean = false, requestedTitle: String = "") {
+         val profile = ProfileRepository.activeProfileId
+         val recoveryRevision = StreamSourceRecovery.revision.value
+         val pluginUiState = if (AppFeaturePolicy.pluginsEnabled) {
+@@ -172,7 +174,12 @@
+             )
+         }
+ 
+-        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId)
++        val identityMeta = MetaDetailsRepository.peek(type, parentMetaId ?: videoId)
++        val identity = com.nuvio.app.features.streams.ReleaseMatch(
++            identityMeta?.name ?: requestedTitle, identityMeta?.releaseInfo, season, episode, parentMetaId ?: videoId)
++        fun allowed(item: com.nuvio.app.features.streams.StreamItem) = identity.accepts(
++            item.addonName, item.behaviorHints.filename, item.title, item.description, item.name)
++        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId).filter(::allowed)
+         if (embeddedStreams.isNotEmpty()) {
+             log.d { "Using ${embeddedStreams.size} embedded streams for type=$type id=$videoId" }
+             val group = AddonStreamGroup(
+@@ -464,7 +471,7 @@
+                 _uiState.update { current ->
+                     val updated = StreamAutoPlaySelector.orderAddonStreams(
+                         groups = current.groups.map { currentGroup ->
+-                            if (currentGroup.addonId == group.addonId) group else currentGroup
++                            if (currentGroup.addonId == group.addonId) group.copy(streams = group.streams.filter(::allowed)) else currentGroup
+                         },
+                         installedOrder = installedAddonOrder,
+                         preferredGroupIds = preferredGroupIds,
+@@ -571,7 +578,7 @@
+                                             null
+                                         }
+                                         group.copy(
+-                                            streams = mergedStreams,
++                                            streams = mergedStreams.filter(::allowed),
+                                             isLoading = stillLoading,
+                                             error = finalError,
+                                         )
+@@ -625,12 +632,12 @@
+             }
+             timeoutJob?.cancel()
+             noteOnDemandOnly(requestKey) {
+-                load(type, videoId, parentMetaId, season, episode, manualSelection, forceRefresh = false, recovering = true)
++                load(type, videoId, parentMetaId, season, episode, manualSelection, forceRefresh = false, recovering = true, requestedTitle = requestedTitle)
+             }
+         }
+         val request = ActiveStreamRecovery.Request(profile, checkNotNull(activeJob), recoveryRevision,
+             hasFailures = { _uiState.value.hasSourceFailures() || StreamSearchSessions.hasFailures(profile, searchTargets) },
+-            retry = { load(type, videoId, parentMetaId, season, episode, manualSelection, forceRefresh = false, recovering = true) })
++            retry = { load(type, videoId, parentMetaId, season, episode, manualSelection, forceRefresh = false, recovering = true, requestedTitle = requestedTitle) })
+         armRecovery = {
+             if (activeRequestKey == requestKey && ProfileRepository.activeProfileId == profile) recovery.watch(request)
+         }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerStreamsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerStreamsRepository.kt
+@@ -255,7 +255,12 @@
+         if (!recovering) stateFlow.value = StreamsUiState()
+ 
+         val streamBadgeRules = StreamBadgeSettingsRepository.snapshot()
+-        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId)
++        val identityMeta = MetaDetailsRepository.peek(type, parentMetaId ?: videoId)
++        val identity = com.nuvio.app.features.streams.ReleaseMatch(
++            identityMeta?.name ?: "", identityMeta?.releaseInfo, season, episode, parentMetaId ?: videoId)
++        fun allowed(item: com.nuvio.app.features.streams.StreamItem) = identity.accepts(
++            item.addonName, item.behaviorHints.filename, item.title, item.description, item.name)
++        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId).filter(::allowed)
+         if (embeddedStreams.isNotEmpty()) {
+             log.d { "Using ${embeddedStreams.size} embedded streams for type=$type id=$videoId" }
+             val group = AddonStreamGroup(
+@@ -393,7 +398,7 @@
+                 stateFlow.update { current ->
+                     val updated = StreamAutoPlaySelector.orderAddonStreams(
+                         groups = current.groups.map { currentGroup ->
+-                            if (currentGroup.addonId == group.addonId) group else currentGroup
++                            if (currentGroup.addonId == group.addonId) group.copy(streams = group.streams.filter(::allowed)) else currentGroup
+                         },
+                         installedOrder = installedAddonOrder,
+                         preferredGroupIds = preferredGroupIds,
+@@ -443,7 +448,7 @@
+                                             null
+                                         }
+                                         group.copy(
+-                                            streams = mergedStreams,
++                                            streams = mergedStreams.filter(::allowed),
+                                             isLoading = stillLoading,
+                                             error = finalError,
+                                         )
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -232,6 +232,7 @@
+             season = seasonNumber,
+             episode = episodeNumber,
+             manualSelection = manualRequest,
++            requestedTitle = title,
+         )
+         if (downloadMode) StreamsRepository.selectFilter(null)
+     }
+@@ -266,6 +267,7 @@
+             season = seasonNumber,
+             episode = episodeNumber,
+             manualSelection = manualRequest,
++            requestedTitle = title,
+         )
+     }
+ 
