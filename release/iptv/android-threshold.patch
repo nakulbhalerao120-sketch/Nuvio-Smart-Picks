@@ -1,0 +1,286 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+index 9f5fd271a..0eb69f051 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -144,6 +144,7 @@ open class MainActivity : AppCompatActivity() {
+         AppIconPlatform.initialize(applicationContext)
+         SentrySettingsStorage.initialize(applicationContext)
+         SentryInitializer.start(application)
++        com.nuvio.app.features.watching.domain.WatchedThresholdStorage.initialize(applicationContext)
+         super.onCreate(savedInstanceState)
+         com.nuvio.app.features.streams.StreamNetworkRecovery.initialize(applicationContext)
+         // Before the Live TV hook: it reads the active server, which must see a saved custom server.
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdStorage.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdStorage.android.kt
+new file mode 100644
+index 000000000..927a265ce
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdStorage.android.kt
+@@ -0,0 +1,24 @@
++package com.nuvio.app.features.watching.domain
++
++import android.content.Context
++import android.content.SharedPreferences
++
++internal actual object WatchedThresholdStorage {
++    private const val preferencesName = "nuvio_watched_threshold"
++    private const val percentKey = "watched_threshold_percent"
++
++    private var preferences: SharedPreferences? = null
++
++    fun initialize(context: Context) {
++        preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
++    }
++
++    actual val isReady: Boolean
++        get() = preferences != null
++
++    actual fun load(): Int? = preferences?.takeIf { it.contains(percentKey) }?.getInt(percentKey, 0)
++
++    actual fun save(value: Int) {
++        preferences?.edit()?.putInt(percentKey, value)?.apply()
++    }
++}
+diff --git a/composeApp/src/commonMain/composeResources/values-id/strings_watched_threshold.xml b/composeApp/src/commonMain/composeResources/values-id/strings_watched_threshold.xml
+new file mode 100644
+index 000000000..786a52f74
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values-id/strings_watched_threshold.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="settings_watched_threshold_section">Progres tontonan</string>
++    <string name="settings_watched_threshold_title">Batas selesai ditonton</string>
++    <string name="settings_watched_threshold_description">Film dan episode dianggap sudah ditonton pada %1$d%. Di bawah itu, Lanjutkan Menonton menyimpan posisi terakhir.</string>
++    <string name="settings_watched_threshold_option">%1$d%</string>
++</resources>
+diff --git a/composeApp/src/commonMain/composeResources/values-in/strings_watched_threshold.xml b/composeApp/src/commonMain/composeResources/values-in/strings_watched_threshold.xml
+new file mode 100644
+index 000000000..786a52f74
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values-in/strings_watched_threshold.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="settings_watched_threshold_section">Progres tontonan</string>
++    <string name="settings_watched_threshold_title">Batas selesai ditonton</string>
++    <string name="settings_watched_threshold_description">Film dan episode dianggap sudah ditonton pada %1$d%. Di bawah itu, Lanjutkan Menonton menyimpan posisi terakhir.</string>
++    <string name="settings_watched_threshold_option">%1$d%</string>
++</resources>
+diff --git a/composeApp/src/commonMain/composeResources/values/strings_watched_threshold.xml b/composeApp/src/commonMain/composeResources/values/strings_watched_threshold.xml
+new file mode 100644
+index 000000000..a91f8ea37
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values/strings_watched_threshold.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="settings_watched_threshold_section">Watch progress</string>
++    <string name="settings_watched_threshold_title">Watched threshold</string>
++    <string name="settings_watched_threshold_description">Movies and episodes count as watched at %1$d%. Below that, Continue Watching keeps your resume point.</string>
++    <string name="settings_watched_threshold_option">%1$d%</string>
++</resources>
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackUpNextSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackUpNextSettings.kt
+index 6af77a994..15357ea3e 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackUpNextSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackUpNextSettings.kt
+@@ -29,6 +29,9 @@ import com.nuvio.app.features.player.MAX_STILL_WATCHING_EPISODE_THRESHOLD
+ import com.nuvio.app.features.player.MIN_STILL_WATCHING_EPISODE_THRESHOLD
+ import com.nuvio.app.features.player.PlayerSettingsRepository
+ import com.nuvio.app.features.streams.StreamAutoPlayMode
++import com.nuvio.app.features.watching.domain.WatchedThresholdSettings
++import androidx.compose.runtime.LaunchedEffect
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import nuvio.composeapp.generated.resources.*
+ import org.jetbrains.compose.resources.StringResource
+ import org.jetbrains.compose.resources.stringResource
+@@ -235,6 +238,50 @@ internal fun PlaybackUpNextSettings(
+                 }
+             }
+         }
++        WatchedThresholdSection(isTablet = isTablet)
++    }
++}
++
++@Composable
++private fun WatchedThresholdSection(isTablet: Boolean) {
++    val percent by WatchedThresholdSettings.percent.collectAsStateWithLifecycle()
++    LaunchedEffect(Unit) { WatchedThresholdSettings.currentPercent() }
++    var showDialog by remember { mutableStateOf(false) }
++    SettingsSection(
++        title = stringResource(Res.string.settings_watched_threshold_section),
++        isTablet = isTablet,
++    ) {
++        SettingsGroup(isTablet = isTablet) {
++            SettingsNavigationRow(
++                title = stringResource(Res.string.settings_watched_threshold_title),
++                description = stringResource(Res.string.settings_watched_threshold_description, percent),
++                isTablet = isTablet,
++                onClick = { showDialog = true },
++            )
++        }
++    }
++    if (showDialog) {
++        DialogSurface(
++            onDismissRequest = { showDialog = false },
++            title = stringResource(Res.string.settings_watched_threshold_title),
++        ) {
++            WatchedThresholdSettings.options.forEach { option ->
++                DialogOption(
++                    text = stringResource(Res.string.settings_watched_threshold_option, option),
++                    selected = option == percent,
++                    onClick = {
++                        WatchedThresholdSettings.setPercent(option)
++                        showDialog = false
++                    },
++                )
++            }
++            DialogButtons {
++                DialogButton(
++                    text = stringResource(Res.string.action_done),
++                    onClick = { showDialog = false },
++                )
++            }
++        }
+     }
+ }
+ 
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdSettings.kt
+new file mode 100644
+index 000000000..eb0ad5fae
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdSettings.kt
+@@ -0,0 +1,42 @@
++package com.nuvio.app.features.watching.domain
++
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++
++internal expect object WatchedThresholdStorage {
++    val isReady: Boolean
++    fun load(): Int?
++    fun save(value: Int)
++}
++
++object WatchedThresholdSettings {
++    const val DEFAULT_PERCENT = 90
++    val options: List<Int> = listOf(80, 85, 90, 95, 99)
++
++    private val _percent = MutableStateFlow(DEFAULT_PERCENT)
++    val percent: StateFlow<Int> = _percent.asStateFlow()
++    private var loaded = false
++
++    fun currentPercent(): Int {
++        ensureLoaded()
++        return _percent.value
++    }
++
++    fun setPercent(value: Int) {
++        ensureLoaded()
++        val clamped = value.coerceIn(options.first(), options.last())
++        if (_percent.value == clamped) return
++        _percent.value = clamped
++        runCatching { WatchedThresholdStorage.save(clamped) }
++    }
++
++    private fun ensureLoaded() {
++        if (loaded) return
++        if (!runCatching { WatchedThresholdStorage.isReady }.getOrDefault(false)) return
++        loaded = true
++        _percent.value = runCatching { WatchedThresholdStorage.load() }.getOrNull()
++            ?.coerceIn(options.first(), options.last())
++            ?: DEFAULT_PERCENT
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watching/domain/WatchingPolicies.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watching/domain/WatchingPolicies.kt
+index a55f68fb7..33bac8e15 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watching/domain/WatchingPolicies.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watching/domain/WatchingPolicies.kt
+@@ -6,7 +6,6 @@ import com.nuvio.app.core.time.isEpisodeReleaseAired
+ import com.nuvio.app.core.time.isoEpochDay as coreIsoEpochDay
+ import com.nuvio.app.core.time.parseEpisodeReleaseLocalDate
+ 
+-private const val CompletionThresholdFraction = 0.90
+ private const val ProgressStoreThresholdMs = 1_000L
+ private const val UpcomingNextSeasonWindowDays = 7
+ 
+@@ -38,7 +37,7 @@ fun isProgressComplete(
+     if (durationMs <= 0L) return false
+ 
+     val watchedFraction = positionMs.toDouble() / durationMs.toDouble()
+-    return watchedFraction >= CompletionThresholdFraction
++    return watchedFraction >= WatchedThresholdSettings.currentPercent() / 100.0
+ }
+ 
+ /**
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressModels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressModels.kt
+index 4f1f645c5..6a6dcdb79 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressModels.kt
+@@ -7,10 +7,12 @@ import com.nuvio.app.features.cloud.cloudLibraryProviderPosterUrl
+ import com.nuvio.app.features.details.MetaVideo
+ import com.nuvio.app.features.tracking.TrackingAttributedItem
+ import com.nuvio.app.features.tracking.WatchProgressSource
++import com.nuvio.app.features.watching.domain.WatchedThresholdSettings
+ import com.nuvio.app.features.watching.domain.WatchingContentRef
+ import kotlinx.serialization.Serializable
+ 
+-internal const val WatchProgressCompletionPercentThreshold = 90f
++internal val WatchProgressCompletionPercentThreshold: Float
++    get() = WatchedThresholdSettings.currentPercent().toFloat()
+ internal const val WatchProgressSourceLocal = "local"
+ internal const val WatchProgressSourceTraktPlayback = "trakt_playback"
+ internal const val WatchProgressSourceTraktHistory = "trakt_history"
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdTest.kt
+new file mode 100644
+index 000000000..05420b216
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdTest.kt
+@@ -0,0 +1,22 @@
++package com.nuvio.app.features.watching.domain
++
++import kotlin.test.Test
++import kotlin.test.assertFalse
++import kotlin.test.assertTrue
++
++class WatchedThresholdTest {
++    @Test fun configuredBoundaryAndNaturalEnd() {
++        val initial = WatchedThresholdSettings.currentPercent()
++        try {
++            for (percent in WatchedThresholdSettings.options) {
++                WatchedThresholdSettings.setPercent(percent)
++                val boundary = percent * 10000L
++                assertFalse(isProgressComplete(boundary - 1, 1000000L, false))
++                assertTrue(isProgressComplete(boundary, 1000000L, false))
++                assertTrue(isProgressComplete(500000L, 1000000L, true))
++            }
++        } finally {
++            WatchedThresholdSettings.setPercent(initial)
++        }
++    }
++}
+diff --git a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdStorage.ios.kt b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdStorage.ios.kt
+new file mode 100644
+index 000000000..002dbac46
+--- /dev/null
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/watching/domain/WatchedThresholdStorage.ios.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.app.features.watching.domain
++
++import platform.Foundation.NSUserDefaults
++
++internal actual object WatchedThresholdStorage {
++    private const val percentKey = "watched_threshold_percent"
++
++    actual val isReady: Boolean = true
++
++    actual fun load(): Int? {
++        val defaults = NSUserDefaults.standardUserDefaults
++        if (defaults.objectForKey(percentKey) == null) return null
++        return defaults.integerForKey(percentKey).toInt()
++    }
++
++    actual fun save(value: Int) {
++        NSUserDefaults.standardUserDefaults.setInteger(value.toLong(), forKey = percentKey)
++    }
++}
