@@ -28,8 +28,8 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Info Button** — Pending source and device review.
 - **Picture in Picture button** — Pending source and device review.
 - **Gesture readouts** — Pending source and device review.
-- **Swipe to Seek toggle** — Pending source and device review.
-- **Hardware keyboard shortcuts** — PlayerScreenRuntimeUi guards panels and saves progress on Escape. PlayerScreen uses alphabetic keyboard input for space, seek and volume when controls are hidden. Verify with Bluetooth hardware and a remote.
+- **Swipe to Seek toggle** — Independent mobile touch setting in PlaybackInterfaceSettings, default on with profile storage. Fire TV uses remote seek in PlayerScreen and has no touch surface. Host regression test added.
+- **Hardware keyboard shortcuts** — PlayerScreenRuntimeUi guards panels and saves progress on Escape. PlayerScreen uses alphabetic keyboard input for space, seek and volume when controls are hidden. Released with Android 202 and TV 1122. Verify with Bluetooth hardware and a remote.
 - **Adjustable subtitle transparency** — Both settings editors expose background and text opacity. Checked SubtitleAppearanceSettings and SubtitleAppearanceEditor. Device review pending.
 - **Subtitle background per line** — Implemented in both StyledSubtitle renderers, default on with an optional single box. Released in builds 199 and 1119. Device verification pending.
 - **Subtitle shadow** — Existing settings on both platforms control shadow size and opacity in StyledSubtitle. Device review pending.
@@ -38,7 +38,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Custom subtitle fonts** — Fire TV has SubtitleFontPicker, SubtitleFontUploadServer and SubtitleFonts.kt validation for TTF and OTF. Android host CI passed SubtitleFontImportTest for importing, reloading, duplicate detection and malformed file rejection. Fire TV font validation, line height and low-memory worker policy passed in GitHub Actions run 48915626007. On-device rendering and script fallback still require verification.
 - **Hebrew subtitle punctuation fix** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Sync subtitles by ear** — Android Heard and Saw touch controls and native Fire TV delay slider OK and Up shortcuts implemented. Released in builds 199 and 1119. Device verification pending.
-- **Buffered range on the legacy seek bar** — Pending source and device review.
+- **Buffered range on the legacy seek bar** — Mobile PlayerTimeline draws bufferedFraction from snapshot.bufferedPositionMs. Legacy variant and TV rendering still need comparison.
 - **Seek bar thumbnails** — Mobile PlayerTimeline calls SeekThumbAbove and TV PlayerScreen uses SeekThumbOverBar. Device tests for HLS streams and memory use pending.
 - **Player buttons** — Pending source and device review.
 - **Keeps playing when audio moves** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
