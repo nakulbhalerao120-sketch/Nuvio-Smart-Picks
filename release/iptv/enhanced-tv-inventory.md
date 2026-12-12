@@ -10,7 +10,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Trailer start delay** — Fire TV ModernHomeContent uses the expansion delay. Android home preview pending. Device testing pending.
 - **Hero style** — Pending source and device review.
 - **Dynamic background** — Pending source and device review.
-- **Catalog accent underline** — Pending source and device review.
+- **Catalog accent underline** — Android ShelfComponents uses the profile theme preference. Fire TV Classic and Modern catalog headings use LayoutPreferenceDataStore and the native focus color. Off by default. Device review pending.
 - **Smart hero framing** — Pending source and device review.
 - **Accent gradient on more surfaces** — Pending source and device review.
 

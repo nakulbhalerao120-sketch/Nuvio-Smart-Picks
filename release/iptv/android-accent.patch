@@ -1,0 +1,200 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.kt
+@@ -18,7 +18,9 @@
+     fun loadNavBarStyle(): String?
+     fun saveNavBarStyle(styleKey: String)
+     fun loadNavBarGlowEnabled(): Boolean?
++    fun loadShowCatalogAccentEnabled(): Boolean?
+     fun saveNavBarGlowEnabled(enabled: Boolean)
++    fun saveShowCatalogAccentEnabled(enabled: Boolean)
+     fun exportToSyncPayload(): JsonObject
+     fun replaceFromSyncPayload(payload: JsonObject)
+ }
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.android.kt
+@@ -22,11 +22,13 @@
+     private const val selectedAppLanguageKey = "selected_app_language"
+     private const val NAV_BAR_STYLE_KEY = "nav_bar_style"
+     private const val navBarGlowEnabledKey = "nav_bar_glow_enabled"
++    private const val showCatalogAccentEnabledKey = "show_catalog_accent_enabled"
+     private val profileScopedSyncKeys = listOf(
+         selectedThemeKey,
+         customThemeColorsKey,
+         amoledEnabledKey,
+         navBarGlowEnabledKey,
++        showCatalogAccentEnabledKey,
+         liquidGlassNativeTabBarEnabledKey,
+         NAV_BAR_STYLE_KEY,
+     )
+@@ -83,6 +85,18 @@
+             ?.putBoolean(ProfileScopedKey.of(navBarGlowEnabledKey), enabled)
+             ?.apply()
+     }
++    actual fun loadShowCatalogAccentEnabled(): Boolean? =
++        preferences?.let { prefs ->
++            val key = ProfileScopedKey.of(showCatalogAccentEnabledKey)
++            if (prefs.contains(key)) prefs.getBoolean(key, false) else null
++        }
++
++    actual fun saveShowCatalogAccentEnabled(enabled: Boolean) {
++        preferences
++            ?.edit()
++            ?.putBoolean(ProfileScopedKey.of(showCatalogAccentEnabledKey), enabled)
++            ?.apply()
++    }
+ 
+     actual fun loadLiquidGlassNativeTabBarEnabled(): Boolean? =
+         preferences?.let { prefs ->
+@@ -136,6 +150,7 @@
+         loadSelectedTheme()?.let { put(selectedThemeKey, encodeSyncString(it)) }
+         loadCustomThemeColors()?.let { put(customThemeColorsKey, encodeSyncString(it)) }
+         loadNavBarGlowEnabled()?.let { put(navBarGlowEnabledKey, encodeSyncBoolean(it)) }
++        loadShowCatalogAccentEnabled()?.let { put(showCatalogAccentEnabledKey, encodeSyncBoolean(it)) }
+         loadAmoledEnabled()?.let { put(amoledEnabledKey, encodeSyncBoolean(it)) }
+         loadLiquidGlassNativeTabBarEnabled()?.let { put(liquidGlassNativeTabBarEnabledKey, encodeSyncBoolean(it)) }
+         loadNavBarStyle()?.let { put(NAV_BAR_STYLE_KEY, encodeSyncString(it)) }
+@@ -149,6 +164,7 @@
+         payload.decodeSyncString(selectedThemeKey)?.let(::saveSelectedTheme)
+         payload.decodeSyncString(customThemeColorsKey)?.let(::saveCustomThemeColors)
+         payload.decodeSyncBoolean(navBarGlowEnabledKey)?.let(::saveNavBarGlowEnabled)
++        payload.decodeSyncBoolean(showCatalogAccentEnabledKey)?.let(::saveShowCatalogAccentEnabled)
+         payload.decodeSyncBoolean(amoledEnabledKey)?.let(::saveAmoledEnabled)
+         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
+         payload.decodeSyncString(NAV_BAR_STYLE_KEY)?.let(::saveNavBarStyle)
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.ios.kt
+@@ -18,11 +18,13 @@
+     private const val selectedAppLanguageKey = "selected_app_language"
+     private const val navBarStyleKey = "nav_bar_style"
+     private const val navBarGlowEnabledKey = "nav_bar_glow_enabled"
++    private const val showCatalogAccentEnabledKey = "show_catalog_accent_enabled"
+     private val profileScopedSyncKeys = listOf(
+         selectedThemeKey,
+         customThemeColorsKey,
+         amoledEnabledKey,
+         navBarGlowEnabledKey,
++        showCatalogAccentEnabledKey,
+         liquidGlassNativeTabBarEnabledKey,
+         navBarStyleKey,
+     )
+@@ -67,6 +69,19 @@
+ 
+     actual fun saveNavBarGlowEnabled(enabled: Boolean) {
+         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(navBarGlowEnabledKey))
++    }
++    actual fun loadShowCatalogAccentEnabled(): Boolean? {
++        val defaults = NSUserDefaults.standardUserDefaults
++        val key = ProfileScopedKey.of(showCatalogAccentEnabledKey)
++        return if (defaults.objectForKey(key) != null) {
++            defaults.boolForKey(key)
++        } else {
++            null
++        }
++    }
++
++    actual fun saveShowCatalogAccentEnabled(enabled: Boolean) {
++        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(showCatalogAccentEnabledKey))
+     }
+ 
+     actual fun loadLiquidGlassNativeTabBarEnabled(): Boolean? {
+@@ -126,6 +141,7 @@
+         loadSelectedTheme()?.let { put(selectedThemeKey, encodeSyncString(it)) }
+         loadCustomThemeColors()?.let { put(customThemeColorsKey, encodeSyncString(it)) }
+         loadNavBarGlowEnabled()?.let { put(navBarGlowEnabledKey, encodeSyncBoolean(it)) }
++        loadShowCatalogAccentEnabled()?.let { put(showCatalogAccentEnabledKey, encodeSyncBoolean(it)) }
+         loadAmoledEnabled()?.let { put(amoledEnabledKey, encodeSyncBoolean(it)) }
+         loadLiquidGlassNativeTabBarEnabled()?.let { put(liquidGlassNativeTabBarEnabledKey, encodeSyncBoolean(it)) }
+         loadNavBarStyle()?.let { put(navBarStyleKey, encodeSyncString(it)) }
+@@ -139,6 +155,7 @@
+         payload.decodeSyncString(selectedThemeKey)?.let(::saveSelectedTheme)
+         payload.decodeSyncString(customThemeColorsKey)?.let(::saveCustomThemeColors)
+         payload.decodeSyncBoolean(navBarGlowEnabledKey)?.let(::saveNavBarGlowEnabled)
++        payload.decodeSyncBoolean(showCatalogAccentEnabledKey)?.let(::saveShowCatalogAccentEnabled)
+         payload.decodeSyncBoolean(amoledEnabledKey)?.let(::saveAmoledEnabled)
+         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
+         payload.decodeSyncString(navBarStyleKey)?.let(::saveNavBarStyle)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsRepository.kt
+@@ -42,7 +42,9 @@
+     val navBarStyle: StateFlow<NavBarStyle> = _navBarStyle.asStateFlow()
+ 
+     private val _navBarGlowEnabled = MutableStateFlow(true)
++    private val _showCatalogAccentEnabled = MutableStateFlow(false)
+     val navBarGlowEnabled: StateFlow<Boolean> = _navBarGlowEnabled.asStateFlow()
++    val showCatalogAccentEnabled: StateFlow<Boolean> = _showCatalogAccentEnabled.asStateFlow()
+ 
+     private var hasLoaded = false
+     private var observesMembership = false
+@@ -69,6 +71,7 @@
+         NativeTabBridge.publishLiquidGlassEnabled(false)
+         _selectedAppLanguage.value = AppLanguage.DEVICE
+         _navBarGlowEnabled.value = true
++        _showCatalogAccentEnabled.value = false
+         _navBarStyle.value = NavBarStyle.ADAPTIVE
+     }
+ 
+@@ -90,6 +93,7 @@
+         ThemeSettingsStorage.applySelectedAppLanguage(appLanguage.code)
+         _selectedAppLanguage.value = appLanguage
+         _navBarGlowEnabled.value = ThemeSettingsStorage.loadNavBarGlowEnabled() ?: true
++        _showCatalogAccentEnabled.value = ThemeSettingsStorage.loadShowCatalogAccentEnabled() ?: false
+         _navBarStyle.value = NavBarStyle.fromKey(ThemeSettingsStorage.loadNavBarStyle())
+     }
+ 
+@@ -150,6 +154,12 @@
+         _navBarGlowEnabled.value = enabled
+         ThemeSettingsStorage.saveNavBarGlowEnabled(enabled)
+     }
++    fun setShowCatalogAccentEnabled(enabled: Boolean) {
++        ensureLoaded()
++        if (_showCatalogAccentEnabled.value == enabled) return
++        _showCatalogAccentEnabled.value = enabled
++        ThemeSettingsStorage.saveShowCatalogAccentEnabled(enabled)
++    }
+ 
+     private fun observeMembership() {
+         if (observesMembership) return
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AppearanceSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AppearanceSettingsPage.kt
+@@ -1,5 +1,6 @@
+ package com.nuvio.app.features.settings
+ 
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+@@ -90,6 +91,14 @@
+                     onCheckedChange = onAmoledToggle,
+                 )
+                 SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
++                    title = "Catalog accent underline",
++                    description = "Show a short line in your theme color below shelf titles.",
++                    checked = ThemeSettingsRepository.showCatalogAccentEnabled.collectAsState().value,
++                    isTablet = isTablet,
++                    onCheckedChange = ThemeSettingsRepository::setShowCatalogAccentEnabled,
++                )
++                SettingsGroupDivider(isTablet = isTablet)
+                 SettingsNavigationRow(
+                     title = stringResource(Res.string.settings_appearance_app_icon),
+                     description = stringResource(appIconState.selected.labelResource),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
+@@ -1,5 +1,6 @@
+ package com.nuvio.app.core.ui
+ 
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Arrangement
+@@ -308,6 +309,10 @@
+                 modifier = viewAllPlaceholderModifier,
+             )
+         }
++        if (com.nuvio.app.features.settings.ThemeSettingsRepository.showCatalogAccentEnabled.collectAsState().value) {
++            Box(Modifier.padding(top = 6.dp).width(60.dp).height(4.dp)
++                .background(brush = MaterialTheme.themePalette.accentBrush(), shape = tokens.shapes.chip))
++        }
+     }
+ }
+ 

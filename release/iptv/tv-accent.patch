@@ -1,0 +1,160 @@
+--- a/app/src/main/java/com/nuvio/tv/data/local/LayoutPreferenceDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/LayoutPreferenceDataStore.kt
+@@ -87,6 +87,7 @@
+     private val posterLabelsEnabledKey = booleanPreferencesKey("poster_labels_enabled")
+     private val modernPosterLabelsEnabledKey = booleanPreferencesKey("modern_poster_labels_enabled")
+     private val catalogAddonNameEnabledKey = booleanPreferencesKey("catalog_addon_name_enabled")
++    private val catalogAccentEnabledKey = booleanPreferencesKey("catalog_accent_enabled")
+     private val catalogTypeSuffixEnabledKey = booleanPreferencesKey("catalog_type_suffix_enabled")
+     private val classicFocusGradientEnabledKey = booleanPreferencesKey("classic_focus_gradient_enabled")
+     private val focusedPosterBackdropExpandEnabledKey = booleanPreferencesKey("focused_poster_backdrop_expand_enabled")
+@@ -294,6 +295,9 @@
+     val catalogAddonNameEnabled: Flow<Boolean> = profileFlow { prefs ->
+         prefs[catalogAddonNameEnabledKey] ?: true
+     }
++    val catalogAccentEnabled: Flow<Boolean> = profileFlow { prefs ->
++        prefs[catalogAccentEnabledKey] ?: false
++    }
+ 
+     val catalogTypeSuffixEnabled: Flow<Boolean> = profileFlow { prefs ->
+         prefs[catalogTypeSuffixEnabledKey] ?: true
+@@ -670,6 +674,11 @@
+             prefs[catalogAddonNameEnabledKey] = enabled
+         }
+     }
++    suspend fun setCatalogAccentEnabled(enabled: Boolean) {
++        store().edit { prefs ->
++            prefs[catalogAccentEnabledKey] = enabled
++        }
++    }
+ 
+     suspend fun setCatalogTypeSuffixEnabled(enabled: Boolean) {
+         store().edit { prefs ->
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutSettingsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutSettingsViewModel.kt
+@@ -58,6 +58,7 @@
+     val posterLabelsEnabled: Boolean = true,
+     val modernPosterLabelsEnabled: Boolean = false,
+     val catalogAddonNameEnabled: Boolean = true,
++    val catalogAccentEnabled: Boolean = false,
+     val catalogTypeSuffixEnabled: Boolean = true,
+     val classicFocusGradientEnabled: Boolean = false,
+     val focusedPosterBackdropExpandEnabled: Boolean = true,
+@@ -124,6 +125,7 @@
+     data class SetPosterLabelsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetModernPosterLabelsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetCatalogAddonNameEnabled(val enabled: Boolean) : LayoutSettingsEvent()
++    data class SetCatalogAccentEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetCatalogTypeSuffixEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetClassicFocusGradientEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+     data class SetFocusedPosterBackdropExpandEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+@@ -289,6 +291,11 @@
+             }
+         }
+         viewModelScope.launch {
++            layoutPreferenceDataStore.catalogAccentEnabled.distinctUntilChanged().collectLatest { enabled ->
++                updateUiStateIfChanged { it.copy(catalogAccentEnabled = enabled) }
++            }
++        }
++        viewModelScope.launch {
+             layoutPreferenceDataStore.catalogTypeSuffixEnabled.distinctUntilChanged().collectLatest { enabled ->
+                 updateUiStateIfChanged { it.copy(catalogTypeSuffixEnabled = enabled) }
+             }
+@@ -520,6 +527,7 @@
+             is LayoutSettingsEvent.SetPosterLabelsEnabled -> setPosterLabelsEnabled(event.enabled)
+             is LayoutSettingsEvent.SetModernPosterLabelsEnabled -> setModernPosterLabelsEnabled(event.enabled)
+             is LayoutSettingsEvent.SetCatalogAddonNameEnabled -> setCatalogAddonNameEnabled(event.enabled)
++            is LayoutSettingsEvent.SetCatalogAccentEnabled -> setCatalogAccentEnabled(event.enabled)
+             is LayoutSettingsEvent.SetCatalogTypeSuffixEnabled -> setCatalogTypeSuffixEnabled(event.enabled)
+             is LayoutSettingsEvent.SetClassicFocusGradientEnabled -> setClassicFocusGradientEnabled(event.enabled)
+             is LayoutSettingsEvent.SetFocusedPosterBackdropExpandEnabled -> setFocusedPosterBackdropExpandEnabled(event.enabled)
+@@ -730,6 +738,12 @@
+             layoutPreferenceDataStore.setCatalogAddonNameEnabled(enabled)
+         }
+     }
++    private fun setCatalogAccentEnabled(enabled: Boolean) {
++        if (_uiState.value.catalogAccentEnabled == enabled) return
++        viewModelScope.launch {
++            layoutPreferenceDataStore.setCatalogAccentEnabled(enabled)
++        }
++    }
+ 
+     private fun setCatalogTypeSuffixEnabled(enabled: Boolean) {
+         if (_uiState.value.catalogTypeSuffixEnabled == enabled) return
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
+@@ -168,6 +168,12 @@
+         )
+     }
+     SettingsToggleRow(
++        title = "Catalog accent underline",
++        subtitle = "Underline shelf titles in Classic and Modern Home.",
++        checked = uiState.catalogAccentEnabled,
++        onToggle = { onEvent(LayoutSettingsEvent.SetCatalogAccentEnabled(!uiState.catalogAccentEnabled)) }
++    )
++    SettingsToggleRow(
+         title = stringResource(R.string.layout_catalog_type),
+         subtitle = stringResource(R.string.layout_catalog_type_sub),
+         checked = uiState.catalogTypeSuffixEnabled,
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+@@ -437,7 +437,11 @@
+                                 )
+                         }
+                     ) {
+-                        CompositionLocalProvider(LocalHomeContinueWatchingDownload provides continueWatchingDownload) {
++                        CompositionLocalProvider(
++                            LocalCatalogAccent provides viewModel.layoutPreferenceDataStore.catalogAccentEnabled
++                                .collectAsStateWithLifecycle(initialValue = false).value,
++                            LocalHomeContinueWatchingDownload provides continueWatchingDownload
++                        ) {
+                             when (uiState.homeLayout) {
+                                 HomeLayout.CLASSIC -> ClassicHomeRoute(
+                                     viewModel = viewModel,
+--- a/app/src/main/java/com/nuvio/tv/ui/components/CatalogRowSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/CatalogRowSection.kt
+@@ -38,6 +38,7 @@
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.ExperimentalComposeUiApi
+ import androidx.compose.ui.graphics.Color
++import com.nuvio.tv.ui.screens.home.catalogAccent
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.semantics.clearAndSetSemantics
+ import androidx.compose.ui.focus.FocusRequester
+@@ -297,6 +298,7 @@
+             Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
+                 Row(verticalAlignment = Alignment.CenterVertically) {
+                     Text(
++                        modifier = Modifier.catalogAccent(catalogTitle.isNotBlank()),
+                         text = catalogTitle.ifBlank { " " },
+                         style = MaterialTheme.typography.headlineMedium.copy(
+                             textDirection = catalogTitle.contentTextDirection()
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
+@@ -561,6 +561,7 @@
+         Row(modifier = textModifier, verticalAlignment = Alignment.CenterVertically) {
+             Text(
+                 text = rowTitle,
++                modifier = Modifier.catalogAccent(rowTitle.isNotBlank()),
+                 style = rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection()),
+                 color = textColor
+             )
+@@ -1654,3 +1655,18 @@
+     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) =
+         measurable.maxIntrinsicHeight(width)
+ }
++
++internal val LocalCatalogAccent = androidx.compose.runtime.staticCompositionLocalOf { false }
++
++@androidx.compose.runtime.Composable
++internal fun Modifier.catalogAccent(visible: Boolean): Modifier {
++    if (!visible || !LocalCatalogAccent.current) return this
++    val tint = NuvioTheme.colors.FocusBackground
++    return drawBehind {
++        val length = minOf(size.width, 48.dp.toPx())
++        val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - length else 0f
++        drawRoundRect(color = tint, topLeft = androidx.compose.ui.geometry.Offset(start, size.height - 3.dp.toPx()),
++            size = androidx.compose.ui.geometry.Size(length, 3.dp.toPx()),
++            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
++    }.padding(bottom = 6.dp)
++}
