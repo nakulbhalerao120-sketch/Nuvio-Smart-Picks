@@ -1,0 +1,118 @@
+--- a/app/src/main/java/com/nuvio/tv/core/player/BestFilters.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/BestFilters.kt
+@@ -6,7 +6,67 @@
+ 
+ internal object BestFilters {
+     private lateinit var prefs: android.content.SharedPreferences
+-    private var displayHeight = 0
++    private var appContext: Context? = null
++    internal data class PlaybackLimits(
++        val lines: Int,
++        val codecs: Set<String>?,
++        val hdrTypes: Set<Int>?,
++        val constrained: Boolean,
++    )
++
++    private val hardwareCodecs by lazy {
++        runCatching {
++            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
++                .filter { codec ->
++                    !codec.isEncoder && if (android.os.Build.VERSION.SDK_INT >= 29) codec.isHardwareAccelerated
++                    else !codec.name.lowercase().let { it.startsWith("omx.google.") || it.startsWith("c2.android.") || ".sw." in it }
++                }
++                .flatMap { it.supportedTypes.toList() }.map { it.lowercase() }.toSet()
++        }.getOrNull()
++    }
++
++    private fun playbackLimits(): PlaybackLimits {
++        val context = appContext ?: return PlaybackLimits(0, null, null, false)
++        val display = runCatching {
++            context.getSystemService(android.hardware.display.DisplayManager::class.java)
++                ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
++        }.getOrNull()
++        val mode = runCatching { display?.mode }.getOrNull()
++        val lines = mode?.let { minOf(it.physicalWidth, it.physicalHeight) } ?: 0
++        val metered = runCatching {
++            context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered
++        }.getOrNull() == true
++        val lowMemory = runCatching {
++            val info = android.app.ActivityManager.MemoryInfo()
++            context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(info)
++            info.totalMem in 1L..(3L shl 30)
++        }.getOrDefault(false)
++        val hdrTypes = runCatching { display?.hdrCapabilities?.supportedHdrTypes?.toSet() }.getOrNull()
++        return PlaybackLimits(lines, hardwareCodecs, hdrTypes, lowMemory || metered)
++    }
++
++    private val av1Label = Regex("""(?i)\bav0?1\b""")
++    private val hevcLabel = Regex("""(?i)\b(hevc|[hx][ ._-]?265)\b""")
++    private val visionLabel = Regex("""(?i)\b(dolby[ ._-]?vision|dv|dovi)\b""")
++
++    internal fun devicePreference(label: String, limits: PlaybackLimits): Int {
++        val target = if (limits.constrained) minOf(limits.lines, 1080) else limits.lines
++        val codec = when {
++            av1Label.containsMatchIn(label) -> "video/av01"
++            hevcLabel.containsMatchIn(label) -> "video/hevc"
++            else -> null
++        }
++        val missingCodec = codec != null && limits.codecs != null && codec !in limits.codecs
++        val vision = visionLabel.containsMatchIn(label)
++        val missingHdr = when {
++            vision -> limits.hdrTypes?.contains(android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == false ||
++                limits.codecs?.contains("video/dolby-vision") == false
++            hdr.containsMatchIn(label) -> limits.hdrTypes?.contains(android.view.Display.HdrCapabilities.HDR_TYPE_HDR10) == false
++            else -> false
++        }
++        val penalty = if (missingCodec || missingHdr) 20_000 else 0
++        return penalty + resolutionPreference(label, target)
++    }
+     private val resolutionLabel = Regex("""(?i)\b(4320|2160|1440|1080|720|576|540|480|360)p?\b|\b([48])k\b""")
+ 
+     internal fun resolutionPreference(label: String, target: Int): Int {
+@@ -18,10 +78,7 @@
+     }
+ 
+     fun init(context: Context) {
+-        val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+-            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+-        val mode = if (android.os.Build.VERSION.SDK_INT >= 23) display?.mode else null
+-        displayHeight = mode?.let { minOf(it.physicalWidth, it.physicalHeight) } ?: 0
++        appContext = context.applicationContext
+         prefs = context.getSharedPreferences("play_best_filters", Context.MODE_PRIVATE)
+     }
+     private val choices = linkedMapOf(
+@@ -56,6 +113,7 @@
+     private data class Candidate(val stream: Stream, val rank: Int, val imax: Boolean, val hdr: Boolean, val bytes: Long, val resolutionPreference: Int)
+     fun choose(streams: List<Stream>, rank: (Stream) -> Int): Stream? {
+         val resolution = index("Resolution")
++        val limits = if (resolution == 0) playbackLimits() else null
+         val range = index("Dynamic range")
+         val imaxMode = index("IMAX")
+         val sizeMode = index("File size")
+@@ -80,7 +138,7 @@
+                 (resolution == 2 && !text.contains("1080")) || (resolution == 3 && !fourK) ||
+                 (range == 2 && isHdr) || (imaxMode == 2 && !imax) || (hideCam && r >= 8) ||
+                 (cap > 0 && bytes > cap) || !codec.containsMatchIn(compact) || !source.containsMatchIn(compact)) null
+-            else Candidate(s,r,imax,isHdr,bytes, if (resolution == 0) resolutionPreference(text, displayHeight) else 0)
++            else Candidate(s,r,imax,isHdr,bytes, if (limits != null) devicePreference(text, limits) else 0)
+         }
+         val largest = if (sizeMode == 2) candidates.maxOfOrNull { it.bytes } else null
+         return candidates.asSequence().filter { largest == null || it.bytes == largest }
+--- a/app/src/test/java/com/nuvio/tv/core/player/StreamAutoPlaySelectorTest.kt
++++ b/app/src/test/java/com/nuvio/tv/core/player/StreamAutoPlaySelectorTest.kt
+@@ -14,6 +14,15 @@
+ import org.junit.Test
+ 
+ class StreamAutoPlaySelectorTest {
++    @Test
++    fun `automatic ranking penalizes unsupported formats and limits metered playback`() {
++        val limits = BestFilters.PlaybackLimits(2160, setOf("video/hevc"), emptySet(), false)
++        val labels = listOf("2160p AV1", "2160p DV", "2160p HDR10", "1080p H264", "4K HEVC")
++        assertEquals("4K HEVC", labels.minBy { BestFilters.devicePreference(it, limits) })
++        assertEquals("1080p H264", labels.minBy { BestFilters.devicePreference(it, limits.copy(constrained = true)) })
++        assertEquals(0, BestFilters.devicePreference("2160p AV1", limits.copy(codecs = null)))
++    }
++
+     @Test
+     fun `automatic resolution fits the display and keeps unknown streams eligible`() {
+         val labels = listOf("4K HDR", "unlabelled", "720p", "1080p")

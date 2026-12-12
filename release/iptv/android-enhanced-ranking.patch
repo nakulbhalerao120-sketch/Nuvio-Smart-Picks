@@ -1,0 +1,67 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
+@@ -69,7 +69,8 @@
+         val lines = when (settings.resolutionLimit) {
+             SmartResolutionLimit.AUTO -> {
+                 val capable = if (device.memoryTier == SmartMemoryTier.AMPLE) device.maxComfortableLines else 1080
+-                if (saveData) min(capable, 1080) else capable
++                val aim = min(device.videoLines, capable)
++                if (saveData) min(aim, 1080) else aim
+             }
+             SmartResolutionLimit.P1080 -> 1080
+             SmartResolutionLimit.P4K -> 2160
+@@ -226,11 +227,12 @@
+     internal fun languageScore(languages: SmartStreamLanguages, preferred: List<String>): Double {
+         val primary = preferred.firstOrNull() ?: return 0.0
+         val secondary = preferred.drop(1).toSet()
++        val codes = if (primary == "en" && languages.codes.isEmpty() && !languages.multiAudio) setOf("en") else languages.codes
+         return when {
+-            primary in languages.codes -> 30.0
+-            languages.codes.any { it in secondary } -> 20.0
+-            languages.multiAudio && languages.codes.isEmpty() -> 8.0
+-            languages.codes.isNotEmpty() -> -25.0
++            primary in codes -> 30.0
++            codes.any { it in secondary } -> 20.0
++            languages.multiAudio && codes.isEmpty() -> 8.0
++            codes.isNotEmpty() -> -25.0
+             else -> 0.0
+         }
+     }
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/streams/EnhancedRankingTest.kt
+@@ -0,0 +1,35 @@
++package com.nuvio.app.features.streams
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class EnhancedRankingTest {
++    private val screen = SmartScreenInfo(
++        longSidePx = 3840, shortSidePx = 2160, hdrFormats = emptySet(),
++        hevcHardware = true, av1Hardware = true, decodes4k = true,
++        externalDisplay = false, isTablet = false
++    )
++    private val device = SmartDeviceProfile(screen, onWifi = true, memoryMb = 8192)
++
++    @Test
++    fun automaticQualityRespectsScreenMemoryDecoderAndDataLimits() {
++        fun lines(profile: SmartDeviceProfile) =
++            SmartStreamRanking.target(profile, SmartStreamSettings()).lines
++        assertEquals(2160, lines(device))
++        assertEquals(720, lines(device.copy(screen = screen.copy(shortSidePx = 720))))
++        assertEquals(1080, lines(device.copy(screen = screen.copy(decodes4k = false))))
++        assertEquals(1080, lines(device.copy(memoryMb = 2048)))
++        assertEquals(1080, lines(device.copy(onWifi = false)))
++    }
++
++    @Test
++    fun unlabelledSourcesKeepHindiPriorityAndEnglishFallback() {
++        val unknown = SmartStreamLanguages(emptySet(), multiAudio = false)
++        val hindiFirst = listOf("hi", "en")
++        assertEquals(0.0, SmartStreamRanking.languageScore(unknown, hindiFirst))
++        assertEquals(30.0, SmartStreamRanking.languageScore(unknown, listOf("en")))
++        assertEquals(8.0, SmartStreamRanking.languageScore(unknown.copy(multiAudio = true), listOf("en")))
++        assertEquals(30.0, SmartStreamRanking.languageScore(unknown.copy(codes = setOf("hi")), hindiFirst))
++        assertEquals(20.0, SmartStreamRanking.languageScore(unknown.copy(codes = setOf("en")), hindiFirst))
++    }
++}
