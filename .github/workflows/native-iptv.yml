@@ -102,6 +102,7 @@ jobs:
           git apply "../release/iptv/$TARGET-release-match.patch"
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-stretch.patch; fi
           git apply "../release/iptv/$TARGET-threshold.patch"
+          git apply "../release/iptv/$TARGET-overlays.patch"
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi

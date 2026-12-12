@@ -1,0 +1,23 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -1622,6 +1622,8 @@
+         val skipIntroCanFocus = isSkipIntroCanFocus(
+             subtitleOverlayVisible = uiState.showSubtitleOverlay,
+         )
++        // Keep left/right D-pad traversal intact when two actions share the row.
++        val splitActions = postPlayOverlayMode != null || postPlayRecommendationState.isVisible
+         SkipIntroButton(
+             interval = if (uiState.showPauseOverlay || uiState.showLoadingOverlay || postPlayRecommendationState.isVisible) {
+                 null
+@@ -1661,8 +1663,9 @@
+                 else viewModel.onEvent(PlayerEvent.OnToggleControls)
+             },
+             modifier = Modifier
+-                .align(Alignment.BottomStart)
+-                .padding(start = NuvioTheme.spacing.xxl, bottom = skipButtonBottomPadding)
++                .align(if (splitActions) Alignment.BottomStart else Alignment.BottomEnd)
++                .padding(horizontal = NuvioTheme.spacing.xxl)
++                .padding(bottom = skipButtonBottomPadding)
+                 .zIndex(2.1f)
+                 .then(playerControlsDim)
+                 .reportSubtitleClearance(subtitleClearanceGapPx) { skipClearancePx = it }
