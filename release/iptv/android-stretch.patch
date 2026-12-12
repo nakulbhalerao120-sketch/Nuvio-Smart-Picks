@@ -1,0 +1,30 @@
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+@@ -2557,13 +2557,15 @@
+ 
+     fun applyResizeMode(resizeMode: PlayerResizeMode) {
+         executeMpv {
++            // Fill is the persisted name for Stretch. Restore aspect preservation on exit.
++            mpv.setPropertyBoolean("keepaspect", resizeMode != PlayerResizeMode.Fill)
+             when (resizeMode) {
+                 PlayerResizeMode.Fit -> {
+                     mpv.setPropertyDouble("panscan", 0.0)
+                     mpv.setPropertyString("video-aspect-override", "no")
+                 }
+                 PlayerResizeMode.Fill -> {
+-                    mpv.setPropertyDouble("panscan", 1.0)
++                    mpv.setPropertyDouble("panscan", 0.0)
+                     mpv.setPropertyString("video-aspect-override", "no")
+                 }
+                 PlayerResizeMode.Zoom -> {
+--- a/composeApp/src/commonMain/composeResources/values/strings.xml
++++ b/composeApp/src/commonMain/composeResources/values/strings.xml
+@@ -464,7 +464,7 @@
+     <string name="compose_player_reload">Reload</string>
+     <string name="compose_player_reset">Reset</string>
+     <string name="compose_player_reset_defaults">Reset Defaults</string>
+-    <string name="compose_player_resize_fill">Fill</string>
++    <string name="compose_player_resize_fill">Stretch</string>
+     <string name="compose_player_resize_fit">Fit</string>
+     <string name="compose_player_resize_zoom">Zoom</string>
+     <string name="compose_player_seek_back_10">Seek backward 10 seconds</string>
