@@ -1,0 +1,84 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/StyledSubtitle.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/StyledSubtitle.kt
+@@ -178,10 +178,23 @@
+                 )
+             }
+             if (style.outlineEnabled && outline > 0) {
+-                drawText(
+-                    outlineLayout, color = style.outlineColor.copy(alpha = style.outlineColor.alpha * style.textColor.alpha),
+-                    topLeft = origin, drawStyle = Stroke(outline * 2), shadow = Shadow.None,
+-                )
++                // Concentric strokes approximate a soft edge on older Fire OS too.
++                // Draw outside-in and compensate alpha so transparent outlines stay transparent.
++                val spread = with(density) { (style.appearance.outlineBlur.coerceIn(0, 10).dp * scale).toPx() } * 0.4f
++                val steps = if (spread > 0f) 5 else 1
++                val opacity = style.outlineColor.alpha * style.textColor.alpha
++                var accumulated = 0f
++                for (step in 1..steps) {
++                    val fraction = step.toFloat() / steps
++                    val target = opacity * fraction * fraction * (3f - 2f * fraction)
++                    val layer = (target - accumulated) / (1f - accumulated).coerceAtLeast(0.0001f)
++                    val width = (outline * 2f + spread * (1.5f - 2f * fraction)).coerceAtLeast(0.1f)
++                    drawText(
++                        outlineLayout, color = style.outlineColor.copy(alpha = layer.coerceIn(0f, 1f)),
++                        topLeft = origin, drawStyle = Stroke(width), shadow = Shadow.None,
++                    )
++                    accumulated = target
++                }
+             }
+             drawText(
+                 layout, color = style.textColor, topLeft = origin, drawStyle = Fill,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearance.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearance.kt
+@@ -14,6 +14,7 @@
+     val shadowSize: Int = 2,
+     val customizeAss: Boolean = false,
+     val backgroundPerLine: Boolean = true,
++    val outlineBlur: Int = 0,
+ ) {
+     // Keep the existing constructor used by Swift callers.
+     constructor(
+@@ -29,6 +30,7 @@
+         backgroundRadius = backgroundRadius.coerceIn(0, 24),
+         shadowOpacity = shadowOpacity.coerceIn(0, 100),
+         shadowSize = shadowSize.coerceIn(1, 8),
++        outlineBlur = outlineBlur.coerceIn(0, 10),
+     )
+ }
+ 
+@@ -89,7 +91,7 @@
+ internal val SubtitleStyleState.usesStyledOverlay: Boolean
+     get() = appearance.fontId != "default" ||
+         backgroundColor.alpha > 0f ||
+-        appearance.shadowEnabled ||
++        appearance.shadowEnabled || (outlineEnabled && appearance.outlineBlur > 0) ||
+         (outlineEnabled && outlineWidth != SUBTITLE_OUTLINE_WIDTH_DEFAULT)
+ 
+ object SubtitleRendering {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SubtitleAppearanceSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SubtitleAppearanceSettings.kt
+@@ -123,6 +123,12 @@
+                     valueRange = subtitleOutlineWidthRange, step = 1, isTablet = isTablet, enabled = enabled,
+                     onValueChange = { onStyleChanged(style.copy(outlineWidth = it)) },
+                 )
++                SettingsSliderRow(
++                    title = "Outline blur",
++                    value = style.appearance.outlineBlur, valueText = { it.toString() },
++                    valueRange = 0..10, step = 1, isTablet = isTablet, enabled = enabled,
++                    onValueChange = { onStyleChanged(style.copy(appearance = style.appearance.copy(outlineBlur = it))) },
++                )
+             }
+             SettingsGroupDivider(isTablet)
+             SettingsSwitchRow(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearanceControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleAppearanceControls.kt
+@@ -112,6 +112,9 @@
+             SubtitleValueControl(
+                 stringResource(Res.string.subtitle_outline_width), style.outlineWidth, subtitleOutlineWidthRange, 1,
+             ) { onStyleChanged(style.copy(outlineWidth = it)) }
++            SubtitleValueControl("Outline blur", style.appearance.outlineBlur, 0..10, 1) {
++                onStyleChanged(style.copy(appearance = style.appearance.copy(outlineBlur = it)))
++            }
+         }
+         SubtitleToggleControl("Background per line", style.appearance.backgroundPerLine) {
+             onStyleChanged(style.copy(appearance = style.appearance.copy(backgroundPerLine = it)))

@@ -1,0 +1,182 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
+@@ -355,7 +355,10 @@
+             country to Meta(it.key, "", it.name, it.logo, null)
+         }.groupBy({ it.first }, { it.second })
+         val keys = clownGroups(candidates.toList()).flatMap { it.second }.mapTo(HashSet()) { it.id }
+-        return rows.filter { it.sourceId !in ids || it.key in keys }
++        return rows.filter { it.sourceId !in ids || it.key in keys }.map { ch ->
++            if (ch.sourceId !in ids) ch else ch.copy(group = "Clown IPTV",
++                groupId = if (ch.groupId.startsWith("${ch.sourceId}::")) "${ch.sourceId}::Clown IPTV" else "Clown IPTV")
++        }
+     }
+ 
+     private val hindiStations = setOf(
+--- a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvPlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvPlayerScreen.kt
+@@ -2183,7 +2183,7 @@
+         ?: all.firstOrNull { it.key != playingKey }?.key ?: all.first().key
+     // A small flyout above the button (a centered panel if the button's spot isn't known yet).
+     LiveDialog(onDismiss = onDismiss, width = 260.dp, anchor = anchor, minWidth = 240.dp, corner = 12.dp, pad = 10.dp) {
+-        LiveText("Backups", size = 13.sp, weight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
++        LiveText("Sources", size = 13.sp, weight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+         if (gameTitle.isNotBlank() && gameChannels.isNotEmpty()) LiveText(
+             androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.livetv_backups_also_showing, gameTitle),
+             size = 10.sp, color = colors.TextSecondary, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp)
+--- a/app/src/main/java/com/nuvio/tv/livetv/player/LiveTvPlaybackController.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/player/LiveTvPlaybackController.kt
+@@ -1666,7 +1666,7 @@
+         val buffered = p.bufferedPosition
+         val stillLoading = p.playbackState == Player.STATE_BUFFERING && lastBuffered >= 0 && buffered > lastBuffered
+         lastBuffered = buffered
+-        if (moving) {
++        if (moving && (ch.sourceId != com.nuvio.tv.livetv.sports.SportsAddonSource.SOURCE_ID || _state.value.hasRenderedVideoFrame)) {
+             lastProgressAt = now
+             if (_state.value.catchupTitle != null) { archiveStarted = true; catchupRestarts = 0 }
+             return
+@@ -1675,6 +1675,14 @@
+         // it's reloaded: a reload drops the connection, and Dispatcharr can then move to the
+         // channel's next, lower-quality stream. Other channels reload on time, as before.
+         if (stillLoading && slowStarter() && now - lastProgressAt < STALL_MS + SLOW_START_EXTRA_MS) return
++        if (ch.sourceId == com.nuvio.tv.livetv.sports.SportsAddonSource.SOURCE_ID &&
++            _state.value.catchupTitle == null && now - lastProgressAt >= 12_000L) {
++            lastProgressAt = now
++            if (tryChannelBackup(ch, "stalled", allowStationBackup = false)) return
++            p.pause()
++            com.nuvio.tv.livetv.record.LiveTvNotice.show("Stream stalled. Open Sources to choose another feed.")
++            return
++        }
+         if (now - lastProgressAt < STALL_MS || !autoReconnect) return
+         lastProgressAt = now
+         if (fastLive != null) { bufferFailed(); return }
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsViewModel.kt
+@@ -39,13 +39,15 @@
+ ) : ViewModel() {
+     internal suspend fun readyWatchChoices(ev: SportsEvent): List<ChannelMatch> {
+         val choices = repo.watchCandidates(ev)
++        val rejected = mutableSetOf<String>()
+         val ready = choices.firstOrNull { m ->
+             try {
+-                watchProbe.check(m.channel).status ==
+-                    com.nuvio.tv.livetv.sports.probe.SportsProbeStatus.WORKING
++                val status = watchProbe.check(m.channel).status
++                if (status == com.nuvio.tv.livetv.sports.probe.SportsProbeStatus.UNAVAILABLE) rejected += m.channel.key
++                status == com.nuvio.tv.livetv.sports.probe.SportsProbeStatus.WORKING
+             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+-        } ?: return choices
+-        return listOf(ready) + choices.filter { it.channel.key != ready.channel.key }
++        }
++        return listOfNotNull(ready) + choices.filter { it.channel.key != ready?.channel?.key && it.channel.key !in rejected }
+     }
+     private val channelProbeHost = probeHost.bind(viewModelScope)
+     internal val channelChecks get() = channelProbeHost.results
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsScreen.kt
+@@ -421,6 +421,30 @@
+     var pendingPlay by remember { mutableStateOf<SportsEvent?>(null) }
+     val autoplayPickSource = stringResource(R.string.iptv_sports_autoplay_pick_source)
+     data class WatchRequest(val event: SportsEvent, val mode: SportsAutoplayMode, val matches: List<ChannelMatch>)
++    var manualEvent by remember { mutableStateOf<SportsEvent?>(null) }
++    manualEvent?.let { event ->
++        val links = viewModel.repo.linksForEvent(event.id)
++        com.nuvio.tv.livetv.ui.LiveDialog(onDismiss = { manualEvent = null }, width = 520.dp) {
++            LiveText("Sources · No verified stream", size = 18.sp, weight = FontWeight.Bold)
++            LazyColumn(Modifier.heightIn(max = 320.dp)) {
++                items(links.size) { i ->
++                    val m = links[i]
++                    var focused by remember { mutableStateOf(false) }
++                    val firstLink = remember { FocusRequester() }
++                    if (i == 0) LaunchedEffect(Unit) { firstLink.requestFocus() }
++                    LiveText("${i+1}. ${m.channel.sourceName} · ${m.channel.name}", size = 15.sp,
++                        modifier = Modifier.fillMaxWidth().focusRequester(firstLink).onFocusChanged { focused = it.isFocused }
++                            .background(if (focused) Color.DarkGray else Color.Transparent).clickable {
++                                manualEvent = null
++                                scope.launch {
++                                    viewModel.repo.startWatchQueue(listOf(m))
++                                    if (viewModel.startAutoplay(event, m)) onOpenLive()
++                                }
++                            }.padding(12.dp))
++                }
++            }
++        }
++    }
+     var watchRequest by remember { mutableStateOf<WatchRequest?>(null) }
+ 
+     fun watchNow(event: SportsEvent, visibleMatches: List<ChannelMatch> = matches[event.id].orEmpty()) {
+@@ -455,7 +479,8 @@
+                     break
+                 }
+             }
+-            if (!started) {
++            if (!started && viewModel.repo.linksForEvent(request.event.id).isNotEmpty()) manualEvent = request.event
++            else if (!started) {
+                 viewModel.repo.startWatchQueue(emptyList())
+                 LiveTvNotice.show("No playable source is available yet")
+             }
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -836,14 +836,44 @@
+     /** One look through your sports addons for [ev], shown add-on by add-on as each answers; true when something was found. */
+     private val watchQueue = MutableStateFlow<List<ChannelMatch>>(emptyList())
+ 
++    private var linkProfile = -1
++    private var linkEvent = ""
++    internal fun linksForEvent(id: String): List<ChannelMatch> =
++        if (linkProfile == prefs.currentProfile && linkEvent == id) eventLinks.value else emptyList()
++    private val eventLinks = MutableStateFlow<List<ChannelMatch>>(emptyList())
++    internal fun eventSources(key: String?): List<ChannelMatch> =
++        eventLinks.value.takeIf { list -> linkProfile == prefs.currentProfile && list.any { it.channel.key == key } }.orEmpty()
++
+     internal suspend fun watchCandidates(ev: SportsEvent): List<ChannelMatch> {
++        val owner = prefs.currentProfile
+         val addons = addonSource.findLive(ev)
+         _addonLive.update { it + (ev.id to addons) }
+         fun height(m: ChannelMatch) = reportedSportsQuality(m.quality.orEmpty() + " " + m.channel.name)?.height ?: 0
+-        return (addons + matches.value[ev.id].orEmpty())
++        // Never pick a stale add-on entry from the asynchronous guide cache.
++        val stations = matches.value[ev.id].orEmpty().filter {
++            it.channel.sourceId != SportsAddonSource.SOURCE_ID && it.sure && !it.catchup &&
++                (it.program?.title ?: it.cachedGuideTitle) != null
++        }
++        val ranked = (addons + stations)
+             .sortedWith(compareByDescending<ChannelMatch> { height(it) >= 720 }
+                 .thenBy { it.languagePriority }.thenByDescending { height(it) }.thenByDescending { it.score })
+             .distinctBy { it.channel.key }
++        if (owner != prefs.currentProfile) return emptyList()
++        linkProfile = owner
++        linkEvent = ev.id
++        eventLinks.value = ranked
++        val wrestling = SportsCatalog.league(ev.leagueId)?.sport == Sport.WRESTLING
++        val show = SportsCatalog.norm(ev.title.substringBefore('#')).trim()
++            .removePrefix("wwe ").removePrefix("aew ").removePrefix("monday night ").removePrefix("friday night ")
++        return ranked.filter { m ->
++            val label = SportsCatalog.norm(m.channel.name)
++            val guide = SportsCatalog.norm((m.program?.title ?: m.cachedGuideTitle).orEmpty())
++            val named = show.isNotBlank() && (label.contains(" $show ") || guide.contains(" $show "))
++            // Generic ESPN multiplexes often play a different programme. Keep them manual.
++            val ambiguous = Regex("""\bespn\s*(unlimited|plus)\b""").containsMatchIn(label)
++            (!wrestling || named || (m.channel.sourceId == SportsAddonSource.SOURCE_ID && !ambiguous)) &&
++                !Regex("""\b(replay|recap|highlights?)\b""").containsMatchIn(label)
++        }.distinctBy { it.channel.url to it.channel.headers }
+     }
+ 
+     internal fun startWatchQueue(choices: List<ChannelMatch>) { watchQueue.value = choices }
+@@ -916,7 +946,7 @@
+      */
+     private fun nextChannelForGame(failedKey: String, canTry: (LiveChannel) -> Boolean): LiveChannel? {
+         nextWatchSource(failedKey, canTry)?.let { return it }
+-        if (!backupOn.value) return null
++        if (eventSources(failedKey).isNotEmpty() || !backupOn.value) return null
+         val now = System.currentTimeMillis()
+         val evs = events.value.associateBy { it.id }
+         val list = matches.value.entries.firstOrNull { (id, l) ->
+@@ -972,6 +1002,8 @@
+      * off, or there is nothing else.
+      */
+     fun gameChannelsFor(channelKey: String, exclude: Set<String> = emptySet()): GameChannels? {
++        val sources = eventSources(channelKey)
++        if (sources.isNotEmpty()) return GameChannels("Sources", sources.map { it.channel }, matched = sources.associateBy { it.channel.key })
+         if (!settings.value.showInSidebar) return null
+         val (ev, list) = liveGameOn(channelKey) ?: return null
+         val playing = list.first { it.channel.key == channelKey }
