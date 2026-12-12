@@ -35,7 +35,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Subtitle shadow** — Pending source and device review.
 - **Outline blur** — Pending source and device review.
 - **Subtitle style per device** — Pending source and device review.
-- **Custom subtitle fonts** — Fire TV has SubtitleFontPicker, SubtitleFontUploadServer and SubtitleFonts.kt validation for TTF and OTF. Android host CI passed SubtitleFontImportTest for importing, reloading, duplicate detection and malformed file rejection. TV validation and line-height tests have been added to CI. On-device rendering and script fallback still require verification.
+- **Custom subtitle fonts** — Fire TV has SubtitleFontPicker, SubtitleFontUploadServer and SubtitleFonts.kt validation for TTF and OTF. Android host CI passed SubtitleFontImportTest for importing, reloading, duplicate detection and malformed file rejection. Fire TV font validation, line height and low-memory worker policy passed in GitHub Actions run 48915626007. On-device rendering and script fallback still require verification.
 - **Hebrew subtitle punctuation fix** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Sync subtitles by ear** — Pending source and device review.
 - **Buffered range on the legacy seek bar** — Pending source and device review.
