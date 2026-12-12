@@ -1,0 +1,141 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
+@@ -190,6 +190,83 @@
+ 
+     // ------------------------------------------------------------------ reading a list
+ 
++    private val hindiStations = setOf(
++        "star plus", "star bharat", "star utsav", "colors", "colors rishtey", "sony", "sony sab",
++        "sony pal", "zee tv", "zee anmol", "and tv", "dd national", "dangal", "dangal 2", "shemaroo tv",
++        "star gold", "star gold 2", "star gold select", "star gold thrills", "star gold romance",
++        "star utsav movies", "sony max", "sony max 2", "sony wah", "zee cinema", "zee bollywood",
++        "zee action", "zee anmol cinema", "and pictures", "and xplor", "colors cineplex",
++        "colors cineplex bollywood", "colors cineplex superhits", "b4u movies", "b4u kadak",
++        "utv movies", "utv action", "aaj tak", "abp news", "zee news", "india tv", "ndtv india",
++        "news18 india", "republic bharat", "tv9 bharatvarsh", "news24", "dd news", "good news today",
++        "9xm", "mtv india", "b4u music", "zing", "mastiii", "sony sports ten 3", "dd sports",
++        "star sports 1 hindi", "star sports 2 hindi", "sports 18 3 hindi", "discovery hindi",
++        "nat geo hindi", "cartoon network hindi", "pogo hindi", "nick hindi", "disney channel hindi"
++    )
++    private val marathiStations = setOf(
++        "zee marathi", "zee yuva", "zee talkies", "zee chitramandir", "star pravah", "pravah picture",
++        "colors marathi", "sony marathi", "sun marathi", "dd sahyadri", "fakt marathi", "sangeet marathi",
++        "abp majha", "zee 24 taas", "tv9 marathi", "saam tv", "news18 lokmat", "lokshahi",
++        "lokshahi marathi", "jai maharashtra", "9x jhakaas", "nat geo marathi", "star sports 1 marathi"
++    )
++    private val qualityTag = Regex("""\b(4k|uhd|2160p?|fhd|full hd|1080[pi]?|hd|720p?|sd|480p?|576[pi]?)\b""")
++    private val stationSpaces = Regex("""[^\p{L}\p{N}+]+""")
++    private val countryPrefix = Regex("""^(?:(?:asia|uk|us)-)?(?:in|india|usa?|united states)\s*[:|]\s*""")
++
++    private fun clownGroups(groups: List<Pair<String, List<Meta>>>): List<Pair<String, List<Meta>>> {
++        val best = linkedMapOf<Pair<String, String>, Pair<Int, Meta>>()
++        for ((country, entries) in groups) for (m in entries) {
++            val raw = m.name.trim().lowercase().replaceFirst(countryPrefix, "")
++            val quality = qualityTag.findAll(raw).maxOfOrNull {
++                when (it.value) {
++                    "4k", "uhd", "2160", "2160p" -> 4
++                    "fhd", "full hd", "1080", "1080p", "1080i" -> 3
++                    "hd", "720", "720p" -> 2
++                    else -> 1
++                }
++            } ?: 0
++            var name = raw.replace(qualityTag, " ").replace("&", " and ").replace(stationSpaces, " ").trim()
++            if (name.isEmpty()) continue
++            val group = when (country) {
++                "United States" -> "USA"
++                "India" -> {
++                    name = name.removeSuffix(" uk").replace("tv 9 ", "tv9 ").replace("news 18 ", "news18 ")
++                    name = when (name) {
++                        "sony tv", "sony entertainment television", "sony channel", "set india" -> "sony"
++                        "aapka colors", "colors tv" -> "colors"
++                        "fakht marathi" -> "fakt marathi"
++                        "saam marathi", "saam tv marathi" -> "saam tv"
++                        "sony ten 3", "sony ten 3 hindi", "sony sports ten 3 hindi" -> "sony sports ten 3"
++                        else -> name
++                    }
++                    when {
++                        name in marathiStations -> "Marathi"
++                        name.removeSuffix(" marathi") in marathiStations -> {
++                            name = name.removeSuffix(" marathi")
++                            "Marathi"
++                        }
++                        name in hindiStations -> "Hindi"
++                        name.removeSuffix(" hindi") in hindiStations -> {
++                            name = name.removeSuffix(" hindi")
++                            "Hindi"
++                        }
++                        else -> continue
++                    }
++                }
++                else -> continue
++            }
++            val key = group to name
++            val previous = best[key]
++            if (previous == null || quality > previous.first ||
++                (quality == previous.first && previous.second.logo == null && m.logo != null)) {
++                best[key] = quality to m
++            }
++        }
++        return listOf("Hindi", "Marathi", "USA").map { group ->
++            group to best.filterKeys { it.first == group }.values.map { it.second }.sortedBy { it.name.lowercase() }
++        }
++    }
++
+     private data class Meta(val id: String, val type: String, val name: String, val logo: String?, val genre: String?)
+ 
+     /** What [download] found: the groups in the add-on's order, and whether the list brings its own guide. */
+@@ -218,8 +295,12 @@
+             }
+             ?: throw AddonLinkException("The add-on no longer offers \"${pl.name}\". It may have been changed or removed.")
+         // Jio returns its complete lineup for every genre, including repeated channel IDs.
+-        val firstClownImport = pl.addonCatalog == "cnc_ClownIPTV_tv" && pl.lastUpdatedMs == 0L && profileUrl.matches(pl.url)
+-        val genres = if (firstClownImport || pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url)) emptyList() else genreOptions(catalog)
++        val clown = pl.addonCatalog == "cnc_ClownIPTV_tv"
++        val genres = when {
++            clown -> listOf("India", "United States")
++            pl.addonCatalog == "cnc_JioTvPlus_tv" && profileUrl.matches(pl.url) -> emptyList()
++            else -> genreOptions(catalog)
++        }
+         val limit = pageLimit(catalog)
+         val totalLock = Mutex()
+         var seenTotal = HashSet<String>()
+@@ -231,7 +312,7 @@
+                 async {
+                     gate.withPermit {
+                         val result = try {
+-                            Result.success(readAll(pl, genre, seenTotal, totalLock, limit = limit, firstPageOnly = firstClownImport))
++                            Result.success(readAll(pl, genre, seenTotal, totalLock, limit = limit))
+                         } catch (e: kotlinx.coroutines.CancellationException) {
+                             throw e
+                         } catch (e: Throwable) {
+@@ -248,7 +329,7 @@
+         }
+         // Nothing came back the usual way, but the list can also be asked for one day (lists with
+         // their own guide, like PenguPlay's "Channels - TV"): that answer lists the same channels.
+-        if (groups.all { it.second.isEmpty() } && "date" in extraNames(catalog)) {
++        if (!clown && groups.all { it.second.isEmpty() } && "date" in extraNames(catalog)) {
+             seenTotal = HashSet()
+             val byDay = try {
+                 Result.success(readAll(pl, null, seenTotal, totalLock, date = utcDate(LiveTvClock.nowMs()), limit = limit))
+@@ -266,6 +347,7 @@
+             } else if (byDay.isFailure) failures++
+         }
+         if (groups.all { it.second.isEmpty() } && failures > 0) throw unreachable(pl.name, firstError)
++        if (clown) groups = clownGroups(groups)
+         val order = ArrayList<String>()
+         var count = 0
+         emit("#EXTM3U")
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
+@@ -619,7 +619,10 @@
+         for (pl in playlists) {
+             val file = playlistFile(pl.id)
+             val exists = LiveTvFiles.exists(LiveTvDirs.PLAYLISTS, file)
+-            val stale = !exists || now - LiveTvFiles.lastModified(LiveTvDirs.PLAYLISTS, file) > settings.playlistRefreshHours.coerceAtLeast(1) * HOUR
++            // Refresh Clown lists cached before the country filter shipped.
++            val oldClownList = pl.isAddon && pl.addonCatalog == "cnc_ClownIPTV_tv" &&
++                pl.lastUpdatedMs < 1797064800000L
++            val stale = oldClownList || !exists || now - LiveTvFiles.lastModified(LiveTvDirs.PLAYLISTS, file) > settings.playlistRefreshHours.coerceAtLeast(1) * HOUR
+             if (!(forcePlaylists || stale || pl.id in forceIds)) {
+                 if (pl.isM3u && pl.m3uLogin == null && !pl.vodInPlaylist && exists && linkLoginChecked.add(pl.id)) {
+                     // Playlists saved before movies, series and logins were read from their links:

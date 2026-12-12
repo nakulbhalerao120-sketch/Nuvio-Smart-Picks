@@ -1,0 +1,42 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -929,6 +929,39 @@
+                         uiState.error != null
+                 if (panelOrDialogOpen) return@onKeyEvent false
+ 
++                // A Bluetooth keyboard reports arrow keys as DPAD events too.
++                // Keep remotes, gamepads and focused controls on the normal navigation path.
++                val keyboardEvent = keyEvent.nativeKeyEvent
++                if (keyboardEvent.device?.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
++                    keyboardEvent.isFromSource(android.view.InputDevice.SOURCE_KEYBOARD) &&
++                    keyboardEvent.hasNoModifiers() && !uiState.showControls
++                ) {
++                    val down = keyboardEvent.action == KeyEvent.ACTION_DOWN
++                    when (keyboardEvent.keyCode) {
++                        KeyEvent.KEYCODE_SPACE -> {
++                            if (down && keyboardEvent.repeatCount == 0) viewModel.onEvent(PlayerEvent.OnPlayPause)
++                            return@onKeyEvent true
++                        }
++                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
++                            if (down) viewModel.onEvent(PlayerEvent.OnSeekBy(
++                                if (keyboardEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -10_000L else 10_000L
++                            ))
++                            return@onKeyEvent true
++                        }
++                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
++                            if (down) {
++                                val audio = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
++                                if (audio != null && !audio.isVolumeFixed) {
++                                    val direction = if (keyboardEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP)
++                                        android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER
++                                    audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI)
++                                }
++                            }
++                            return@onKeyEvent true
++                        }
++                    }
++                }
++
+                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
+                     when (keyEvent.nativeKeyEvent.keyCode) {
+                         KeyEvent.KEYCODE_DPAD_LEFT,
