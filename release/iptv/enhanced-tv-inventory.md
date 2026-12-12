@@ -90,9 +90,9 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Pinned sources** — Pending source and device review.
 - **Search bar** — Pending source and device review.
-- **Smart Sorting toggle** — Pending source and device review.
-- **Smart Streams: sort & filters** — Pending source and device review.
-- **Play best for this device** — Pending source and device review.
+- **Smart Sorting toggle** — Android SmartSortMode.ADDON_ORDER restores provider order. Separate Layout switch and TV equivalent still need review.
+- **Smart Streams: sort & filters** — Android SmartStreamSettings defines all five modes and SmartStreamControls exposes filters. TV BestFilters applies device and file preferences to selection. Full TV list sorting parity remains open.
+- **Play best for this device** — Android SmartStreamRanking and TV StreamAutoPlaySelector.playBest with BestFilters are present. Verify the long-press explanation and real-device playback.
 - **Device-aware ranking** — TV display resolution tie-breaking passed CI in PR #13. PR #14 passed branch CI for device limits on TV and Android. See run 48934760115. Device testing pending.
 - **Preferred audio language** — Pending source and device review.
 - **Smart auto-play** — Pending source and device review.
@@ -106,8 +106,8 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Downloads
 
-- **Wi-Fi-only downloads** — Pending source and device review.
-- **Custom download location** — Pending source and device review.
+- **Wi-Fi-only downloads** — Android SmartStreamDevice reads DownloadNetworkGuard for ranking. The common download path does not use that guard. Verify scheduler enforcement and add download controls. TV must also allow Ethernet.
+- **Custom download location** — Android PlaylistDownloadFolderPicker and AndroidDownloadDocuments handle document folders. Native TV PlaylistDownloadFolderPicker calls chooseFolder and checkFolder. Verify USB storage on hardware.
 - **Background downloads (iOS)** — iOS process lifecycle only. Android download persistence needs separate device testing.
 - **Legacy download** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 
