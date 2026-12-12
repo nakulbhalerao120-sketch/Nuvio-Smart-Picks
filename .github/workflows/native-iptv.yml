@@ -94,6 +94,7 @@ jobs:
           git apply "../release/iptv/$TARGET-keyboard.patch"
           git apply "../release/iptv/$TARGET-clown.patch"
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-swipe.patch; fi
+          git apply "../release/iptv/$TARGET-blur.patch"
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
