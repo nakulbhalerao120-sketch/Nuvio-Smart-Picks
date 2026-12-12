@@ -41,10 +41,62 @@
          val order = ArrayList<String>()
          var count = 0
          out.append("#EXTM3U\n")
-@@ -299,6 +304,83 @@
+@@ -299,6 +304,143 @@
          val guide = hasGuide(manifest, catalog)
          if (guide) LiveTvLoadReport.add("Add-on list \"${pl.name}\": brings its own guide")
          Downloaded(order, guide)
++    }
++
++    // Canonical networks only. Never use a substring match for event feeds or local affiliates.
++    private val usNetworks = setOf(
++        "abc", "cbs", "nbc", "fox", "the cw", "pbs", "usa network", "tnt", "tbs",
++        "espn", "espn2", "espnu", "espnews", "fs1", "fs2", "cbs sports network",
++        "nfl network", "nfl redzone", "nba tv", "mlb network", "nhl network",
++        "tennis channel", "golf channel", "willow", "wwe network",
++        "cnn", "fox news", "msnbc", "cnbc", "bbc america",
++        "hbo", "showtime", "starz", "amc", "fx", "paramount network", "bravo", "a and e",
++        "comedy central", "discovery", "national geographic", "history", "animal planet",
++        "tlc", "food network", "hgtv", "disney channel", "nickelodeon", "cartoon network"
++    )
++    private val usVariant = Regex("""(?: (?:east|west|eastern|western|pacific|backup|bk|60fps|50fps|30fps|east coast|west coast))+$""")
++    private fun usNetwork(raw: String): String? {
++        val key = when (val n = raw.replace(usVariant, "")) {
++            "usa" -> "usa network"
++            "cw" -> "the cw"
++            "fox sports 1", "fox sports one", "fs 1" -> "fs1"
++            "fox sports 2", "fox sports two", "fs 2" -> "fs2"
++            "espn 1", "espn us" -> "espn"
++            "espn 2" -> "espn2"
++            "espn u" -> "espnu"
++            "espn news" -> "espnews"
++            "nfl red zone" -> "nfl redzone"
++            "willow cricket", "willow tv", "willow sports" -> "willow"
++            "fox news channel" -> "fox news"
++            "discovery channel" -> "discovery"
++            "nat geo", "national geographic channel" -> "national geographic"
++            "history channel" -> "history"
++            "nick" -> "nickelodeon"
++            "disney" -> "disney channel"
++            else -> n
++        }
++        return key.takeIf { it in usNetworks }
++    }
++
++    // Apply the same rules before publishing cached channels, even if the provider is offline.
++    internal fun visibleClownChannels(rows: List<LiveChannel>, sources: List<PlaylistSource>): List<LiveChannel> {
++        val ids = sources.filter { it.isAddon && it.addonCatalog == "cnc_ClownIPTV_tv" }.map { it.id }.toSet()
++        if (ids.isEmpty()) return rows
++        val candidates = rows.filter { it.sourceId in ids }.map {
++            val country = when {
++                it.name.startsWith("US|", true) || it.group in setOf("USA", "United States") -> "United States"
++                it.name.substringBefore('|').uppercase() in setOf("IN", "ASIA-IN", "UK-IN", "US-IN") ||
++                    it.group in setOf("India", "Hindi", "Marathi") -> "India"
++                else -> ""
++            }
++            country to Meta(it.key, "", it.name, it.logo, null)
++        }.groupBy({ it.first }, { it.second })
++        val keys = clownGroups(candidates.toList()).flatMap { it.second }.mapTo(HashSet()) { it.id }
++        return rows.filter { it.sourceId !in ids || it.key in keys }
 +    }
 +
 +    private val hindiStations = setOf(
@@ -74,7 +126,7 @@
 +        val best = linkedMapOf<Pair<String, String>, Pair<Int, Meta>>()
 +        for ((country, entries) in groups) for (m in entries) {
 +            val raw = m.name.trim().lowercase().replaceFirst(countryPrefix, "")
-+            val quality = qualityTag.findAll(raw).maxOfOrNull {
++            val resolution = qualityTag.findAll(raw).maxOfOrNull {
 +                when (it.value) {
 +                    "4k", "uhd", "2160", "2160p" -> 4
 +                    "fhd", "full hd", "1080", "1080p", "1080i" -> 3
@@ -82,10 +134,18 @@
 +                    else -> 1
 +                }
 +            } ?: 0
++            val quality = resolution * 10 + when {
++                "[bk]" in raw || "backup" in raw -> 0
++                "west" in raw -> 1
++                else -> 2
++            }
 +            var name = raw.replace(qualityTag, " ").replace("&", " and ").replace(stationSpaces, " ").trim()
 +            if (name.isEmpty()) continue
 +            val group = when (country) {
-+                "United States" -> "USA"
++                "United States" -> {
++                    name = usNetwork(name) ?: continue
++                    "USA"
++                }
 +                "India" -> {
 +                    name = name.removeSuffix(" uk").replace("tv 9 ", "tv9 ").replace("news 18 ", "news18 ")
 +                    name = when (name) {
@@ -134,8 +194,33 @@
 -            val stale = !file.exists() ||
 +            // Refresh Clown lists cached before the country filter shipped.
 +            val oldClownList = pl.isAddon && pl.addonCatalog == "cnc_ClownIPTV_tv" &&
-+                pl.lastUpdatedMs < 1797064800000L
++                pl.lastUpdatedMs < 1797072600000L
 +            val stale = oldClownList || !file.exists() ||
                  now - file.lastModified() > settings.playlistRefreshHours.coerceAtLeast(1) * HOUR
              if (forcePlaylists || stale || pl.id in forceIds) {
                  LIVE_REPORT.add("Checking playlist \"${pl.name}\" for updates")
+@@ -1157,13 +1160,13 @@
+                     // one, left the saved list out of date and every start looked like a reload.)
+                     if (list.isNotEmpty()) {
+                         loadGroupOrder()
+-                        _channels.value = list
++                        _channels.value = AddonChannels.visibleClownChannels(list, prefs.currentPlaylists())
+                         builtSegments = savedSegments
+                     }
+                     return@withContext false
+                 }
+                 loadGroupOrder()
+-                _channels.value = list
++                _channels.value = AddonChannels.visibleClownChannels(list, prefs.currentPlaylists())
+                 builtSegments = segmentsOf(stored)
+                 true
+             }
+@@ -2801,7 +2804,7 @@
+         // (it was already taken out of the guide, and this would have put it back).
+         val stillOn = prefs.currentPlaylists().filter { it.liveEnabled }.mapTo(HashSet()) { it.id }
+         val kept = if (out.all { it.sourceId in stillOn }) out else out.filter { it.sourceId in stillOn }
+-        _channels.value = kept
++        _channels.value = AddonChannels.visibleClownChannels(kept, prefs.currentPlaylists())
+         carryOverRenamedChannels(before, kept)
+         // Copies converted before their playlist was read again get their saved order back too.
+         runCatching { prefs.convertCopiesToPlacements(kept) }
