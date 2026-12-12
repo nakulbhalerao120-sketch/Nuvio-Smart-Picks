@@ -91,6 +91,7 @@ jobs:
           git apply "../release/iptv/$TARGET-ear.patch"
           git apply "../release/iptv/$TARGET-lines.patch"
           git apply "../release/iptv/$TARGET-one-click.patch"
+          git apply "../release/iptv/$TARGET-keyboard.patch"
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi

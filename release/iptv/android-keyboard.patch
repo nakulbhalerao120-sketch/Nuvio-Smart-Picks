@@ -1,0 +1,19 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -158,8 +158,15 @@
+             .clipToBounds()
+             .onSizeChanged { layoutSize = it }
+             .onKeyEvent { event ->
+-                if (event.type != KeyEventType.KeyDown || playerControlsLocked) return@onKeyEvent false
++                if (event.type != KeyEventType.KeyDown || playerControlsLocked || isPanelOpen ||
++                    showChaptersPanel || showSwitchEngineConfirm || showParentalGuide || showPartyChat ||
++                    pendingP2pSwitch != null || isInPip
++                ) return@onKeyEvent false
+                 when {
++                    event.key == Key.Escape -> {
++                        flushWatchProgress()
++                        args.onBack()
++                    }
+                     event.key == Key.Spacebar -> togglePlayback()
+                     event.key == Key.DirectionLeft && playbackGesturesEnabled -> seekBy(-10_000L)
+                     event.key == Key.DirectionRight && playbackGesturesEnabled -> seekBy(10_000L)
