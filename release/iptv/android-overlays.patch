@@ -1,0 +1,68 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerPlaybackOverlays.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerPlaybackOverlays.kt
+@@ -3,6 +3,13 @@
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.fadeIn
+ import androidx.compose.animation.fadeOut
++import androidx.compose.foundation.layout.Box
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.foundation.layout.BoxScope
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.padding
+@@ -116,20 +123,29 @@
+         horizontalPadding = metrics.horizontalPadding,
+     )
+ 
++    var skipHeightPx by remember(playerControlsLocked) { mutableIntStateOf(0) }
++    val stackBottom = overlayBottomPadding + 8.dp
++    val cardBottom = if (skipHeightPx > 0) {
++        stackBottom + with(LocalDensity.current) { skipHeightPx.toDp() } + 8.dp
++    } else overlayBottomPadding
++
+     if (!playerControlsLocked) {
+-        SkipIntroButton(
+-            interval = if (!initialLoadCompleted || pausedOverlayVisible) null else activeSkipInterval,
+-            skipsToPostCredits = skipsToPostCredits,
+-            dismissed = skipIntervalDismissed,
+-            controlsVisible = controlsVisible,
+-            onSkip = {
+-                activeSkipInterval?.let(onSkipInterval)
+-            },
+-            onDismiss = onDismissSkipInterval,
+-            modifier = Modifier
+-                .align(Alignment.BottomStart)
+-                .padding(start = sliderEdgePadding, bottom = overlayBottomPadding),
+-        )
++        Box(
++            Modifier.align(Alignment.BottomEnd)
++                .padding(end = sliderEdgePadding, bottom = stackBottom)
++                .onSizeChanged { skipHeightPx = it.height },
++        ) {
++            SkipIntroButton(
++                interval = if (!initialLoadCompleted || pausedOverlayVisible) null else activeSkipInterval,
++                skipsToPostCredits = skipsToPostCredits,
++                dismissed = skipIntervalDismissed,
++                controlsVisible = controlsVisible,
++                onSkip = {
++                    activeSkipInterval?.let(onSkipInterval)
++                },
++                onDismiss = onDismissSkipInterval,
++            )
++        }
+     }
+ 
+     if (isSeries && (!playerControlsLocked || stillWatchingCountdown != null)) {
+@@ -146,7 +162,7 @@
+             onDismiss = if (stillWatchingCountdown != null) onExitStillWatching else onDismissNextEpisode,
+             modifier = Modifier
+                 .align(Alignment.BottomEnd)
+-                .padding(end = sliderEdgePadding, bottom = overlayBottomPadding),
++                .padding(end = sliderEdgePadding, bottom = cardBottom),
+         )
+     }
+ 

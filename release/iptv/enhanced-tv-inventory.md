@@ -22,12 +22,12 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Player
 
-- **Tap-to-seek on the timeline** — Pending source and device review.
+- **Tap-to-seek on the timeline** — Android PlayerTimeline uses the same Material Slider change and finish callbacks as Enhanced beta 7. TV PlayerScreen supports remote seeking. Verify taps and remote response on devices.
 - **Volume Boost** — Android AudioTrackModal and TV PlayerScreen expose audio amplification on supported engines. Enhanced swipe above 100% on mobile remains to verify.
 - **Stream Quality Chooser** — Pending source and device review.
 - **Info Button** — Pending source and device review.
 - **Picture in Picture button** — Pending source and device review.
-- **Gesture readouts** — Pending source and device review.
+- **Gesture readouts** — Android PlayerScreenRuntimeGestureActions populates seek target, signed delta and volume/brightness level. PlayerGestureOverlay renders both layouts. Fire TV uses remote input. Verify readings on hardware.
 - **Swipe to Seek toggle** — Independent mobile touch setting in PlaybackInterfaceSettings, default on with profile storage. Fire TV uses remote seek in PlayerScreen and has no touch surface. Regression test passed and released in Android 204.
 - **Hardware keyboard shortcuts** — PlayerScreenRuntimeUi guards panels and saves progress on Escape. PlayerScreen uses alphabetic keyboard input for space, seek and volume when controls are hidden. Released with Android 202 and TV 1122. Verify with Bluetooth hardware and a remote.
 - **Adjustable subtitle transparency** — Both settings editors expose background and text opacity. Checked SubtitleAppearanceSettings and SubtitleAppearanceEditor. Device review pending.
@@ -49,7 +49,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Plain controls** — Pending source and device review.
 - **Title logo in the player** — Pending source and device review.
 - **Skip Intro timing** — Pending source and device review.
-- **Skip buttons on the right** — Pending source and device review.
+- **Skip buttons on the right** — PlayerPlaybackOverlays stacks Next Episode above the measured skip control on Android. TV PlayerScreen places Skip at the end unless post-play actions coexist, preserving left/right focus. Device review pending.
 - **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.
 - **Download speed while loading** — Pending source and device review.
 - **Mini player** — Pending source and device review.
