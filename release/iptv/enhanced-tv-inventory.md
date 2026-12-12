@@ -50,7 +50,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Title logo in the player** — Pending source and device review.
 - **Skip Intro timing** — Pending source and device review.
 - **Skip buttons on the right** — Pending source and device review.
-- **Watched threshold** — Pending source and device review.
+- **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.
 - **Download speed while loading** — Pending source and device review.
 - **Mini player** — Pending source and device review.
 - **Private viewing** — Pending source and device review.

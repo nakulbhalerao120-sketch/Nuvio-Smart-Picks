@@ -1,0 +1,55 @@
+diff --git a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+index bc06dfa6f..bbb615e4d 100644
+--- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
++++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+@@ -114,6 +114,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
+             return
+         }
+         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
++        com.nuvio.tv.domain.model.WatchProgress.watchedPercent =
++            getSharedPreferences("watch_progress_settings", MODE_PRIVATE).getInt("threshold", 90)
+         val sharingPrefs=getSharedPreferences("settings_sharing",MODE_PRIVATE)
+         com.nuvio.tv.settings.sharing.SharingPolicy.install(sharingPrefs.getString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,null)) {
+             sharingPrefs.edit().putString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,it).commit()
+diff --git a/app/src/main/java/com/nuvio/tv/domain/model/WatchProgress.kt b/app/src/main/java/com/nuvio/tv/domain/model/WatchProgress.kt
+index a6c7d7ba8..919166bd2 100644
+--- a/app/src/main/java/com/nuvio/tv/domain/model/WatchProgress.kt
++++ b/app/src/main/java/com/nuvio/tv/domain/model/WatchProgress.kt
+@@ -59,7 +59,10 @@ data class WatchProgress(
+         const val SOURCE_SIMKL_PLAYBACK = "simkl_playback"
+         const val SOURCE_REMOTE_PLAYBACK = "remote_playback"
+         const val SOURCE_REMOTE_HISTORY = "remote_history"
+-        const val COMPLETED_THRESHOLD = 0.90f
++        val watchedOptions = listOf(80, 85, 90, 95, 99)
++        @Volatile var watchedPercent = 90
++            set(value) { field = value.takeIf { it in watchedOptions } ?: 90 }
++        val COMPLETED_THRESHOLD: Float get() = watchedPercent / 100f
+         const val SIMKL_COMPLETED_THRESHOLD = 0.80f
+     }
+ 
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAutoPlaySettings.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAutoPlaySettings.kt
+index d0083fc92..980270a9e 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAutoPlaySettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAutoPlaySettings.kt
+@@ -102,6 +102,21 @@ internal fun PlaybackStreamSelectionSection(
+ 
+     // Live TV fork: Best quality (Quality rules for every source) and the source list order.
+     QualityRulesRows(settings = settings, onUpdate = onUpdate)
++    val deviceContext = androidx.compose.ui.platform.LocalContext.current
++    val progressSettings = com.nuvio.tv.domain.model.WatchProgress.Companion
++    var watchedPercent by remember { mutableStateOf(progressSettings.watchedPercent) }
++    SettingsActionRow(
++        title = "Watched threshold",
++        subtitle = "Press Select to change when local playback counts as watched on this device.",
++        value = "$watchedPercent%",
++        onClick = {
++            val options = progressSettings.watchedOptions
++            watchedPercent = options[(options.indexOf(watchedPercent) + 1) % options.size]
++            progressSettings.watchedPercent = watchedPercent
++            deviceContext.getSharedPreferences("watch_progress_settings", android.content.Context.MODE_PRIVATE)
++                .edit().putInt("threshold", watchedPercent).apply()
++        }
++    )
+     val filterContext = androidx.compose.ui.platform.LocalContext.current
+     SettingsActionRow(title = "Play Best filters", subtitle = "Resolution, IMAX, file size and source", value = "Open",
+         onClick = { com.nuvio.tv.core.player.BestFilters.show(filterContext) })
