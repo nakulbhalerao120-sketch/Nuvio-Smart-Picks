@@ -1,0 +1,203 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsEventListings.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsEventListings.kt
+@@ -60,6 +60,7 @@
+     private fun at(event: SportsEvent, now: Long): SportsEvent {
+         if (event.source == EventSource.ESPN || !event.hasTime || event.state == GameState.OFF ||
+             event.home != null || event.away != null) return event
++        if (event.status == "Final") return event
+         val end = event.endMs ?: return event
+         val state = when {
+             now >= end -> GameState.POST
+@@ -69,3 +70,36 @@
+         return if (event.state == state) event else event.copy(state = state)
+     }
+ }
++
++// Score feeds own their results. Clock-only listings need a separate overrun policy.
++internal object BroadcastWindow {
++    private const val HOUR = 3_600_000L
++    fun estimate(title: String, sport: Sport?, minutes: Int): Long {
++        val name = SportsCatalog.norm(title)
++        val premium = sport == Sport.WRESTLING && SportsCatalog.PREMIUM_EVENTS.any {
++            SportsCatalog.hasWord(name, SportsCatalog.norm(it).trim())
++        }
++        return when {
++            premium -> maxOf(minutes, 240)
++            sport == Sport.WRESTLING && SportsCatalog.hasWord(name, "raw") -> maxOf(minutes, 180)
++            else -> minutes
++        } * 60_000L
++    }
++
++    fun clockOnly(e: SportsEvent) = e.hasTime && e.source != EventSource.ESPN &&
++        e.home == null && e.away == null && e.state != GameState.OFF &&
++        e.status != "Final" && SportsCatalog.league(e.leagueId)?.sport in SportsCatalog.hubSports
++
++    fun check(e: SportsEvent, now: Long): Boolean {
++        val end = e.endMs ?: return false
++        return clockOnly(e) && now >= e.startMs && now in (end - 10 * 60_000L)..(end + 6 * HOUR)
++    }
++
++    fun update(e: SportsEvent, now: Long, until: Long?): SportsEvent {
++        if (!clockOnly(e) || now < e.startMs) return e
++        val end = e.endMs ?: return e
++        val extended = maxOf(end, until ?: end)
++        val state = if (now < extended) GameState.LIVE else GameState.POST
++        return if (e.state == state && end == extended) e else e.copy(state = state, endMs = extended)
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsFeeds.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsFeeds.kt
+@@ -475,7 +475,9 @@
+                     val raw0 = e.str("name") ?: continue
+                     // "NXT - October 20th 2026" -> "NXT" (the card shows the date).
+                     val name = if (league.sport == Sport.WRESTLING) withoutAirDate(raw0) else raw0
+-                    val end = start + league.minutes * 60_000L
++                    val reportedFinal = e.str("state")?.lowercase() in setOf("post", "final", "finished", "ended")
++                    val end = parseIso(e.str("end") ?: e.str("endDate"))?.takeIf { it > start }
++                        ?: (start + BroadcastWindow.estimate(name, league.sport, league.minutes))
+                     out += SportsEvent(
+                         id = "tsdb:${league.id}:$id",
+                         leagueId = league.id,
+@@ -484,13 +486,13 @@
+                         state = when {
+                             // A date only (Zuffa Boxing's cards): over once that day is.
+                             !hasTime -> if (now >= start + DATE_ONLY_OVER_MS) GameState.POST else GameState.PRE
+-                            now >= end -> GameState.POST
++                            reportedFinal || now >= end -> GameState.POST
+                             now >= start -> GameState.LIVE
+                             else -> GameState.PRE
+                         },
+                         title = name,
+                         subtitle = listOfNotNull(e.str("venue"), e.str("city"), e.str("country")).joinToString(", ").ifBlank { null },
+-                        status = null,
++                        status = if (reportedFinal) "Final" else null,
+                         away = null, home = null,
+                         source = EventSource.FIXTURES,
+                         endMs = end,
+@@ -689,7 +691,9 @@
+                     if (p.size != 3) continue
+                     Calendar.getInstance().apply { clear(); set(p[0], p[1] - 1, p[2], 0, 0, 0) }.timeInMillis
+                 }
+-                val end = start + (league?.minutes ?: 120) * 60_000L
++                val reportedFinal = e.str("state")?.lowercase() in setOf("post", "final", "finished", "ended")
++                val end = parseIso(e.str("end") ?: e.str("endDate"))?.takeIf { it > start }
++                    ?: (start + BroadcastWindow.estimate(name, league?.sport, league?.minutes ?: 120))
+                 out.getOrPut(leagueId) { ArrayList() } += SportsEvent(
+                     id = "tsdb:" + (e.str("id") ?: "$leagueId:$name:$start"),
+                     leagueId = leagueId,
+@@ -697,13 +701,13 @@
+                     hasTime = hasTime,
+                     state = when {
+                         !hasTime -> if (now >= start + DATE_ONLY_OVER_MS) GameState.POST else GameState.PRE
+-                        now >= end -> GameState.POST
++                        reportedFinal || now >= end -> GameState.POST
+                         now >= start -> GameState.LIVE
+                         else -> GameState.PRE
+                     },
+                     title = name,
+                     subtitle = listOfNotNull(e.str("venue"), e.str("city"), e.str("country")).joinToString(", ").ifBlank { null },
+-                    status = null,
++                    status = if (reportedFinal) "Final" else null,
+                     away = null, home = null,
+                     source = EventSource.FIXTURES,
+                     endMs = end,
+@@ -926,7 +930,11 @@
+             val name = type?.str("name").orEmpty()
+             val state = when {
+                 OFF_STATUS.containsMatchIn(name) -> GameState.OFF
++                league.sport in SportsCatalog.hubSports && type?.optBoolean("completed", false) == true -> GameState.POST
+                 stateRaw == "in" -> GameState.LIVE
++                stateRaw == "post" && league.sport in SportsCatalog.hubSports &&
++                    type?.optBoolean("completed", true) == false &&
++                    Regex("HALFTIME|EXTRA_TIME|PENALTIES|IN_PROGRESS|INNINGS_BREAK|STUMPS|RAIN_DELAY").containsMatchIn(name) -> GameState.LIVE
+                 stateRaw == "post" -> GameState.POST
+                 else -> GameState.PRE
+             }
+@@ -984,7 +992,7 @@
+                 // yet that day): it's under way.
+                 val nowMs = System.currentTimeMillis()
+                 // (The end date is the start of the last day, so the last day counts too.)
+-                val underWay = multiDay && end != null && end + 24 * 3_600_000L > nowMs && start <= nowMs
++                val underWay = league.sport !in SportsCatalog.hubSports && multiDay && end != null && end + 24 * 3_600_000L > nowMs && start <= nowMs
+                 val evState = if (underWay && (state == GameState.POST || state == GameState.PRE)) GameState.LIVE else state
+                 return SportsEvent(
+                     id = "espn:${league.id}:$espnId",
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
+@@ -133,6 +133,21 @@
+     }
+ 
+     // ------------------------------------------------------------------ live
++
++    // Catalog metadata only. Never open a stream to decide if a match has ended.
++    internal suspend fun reportsLive(ev: SportsEvent): Boolean {
++        val installed = addons.getInstalledAddons().first().orEmpty().enabledAddons()
++        return installed.any { a ->
++            val catalogs = forGame(a.catalogs.filter { isLiveCatalog(it) }, ev, replay = false)
++            catalogs.any { c ->
++                gamesOf(a, c, emptyMap(), LIVE_TTL).any { game ->
++                    gameScore(ev, game, false) > 0 &&
++                        (game.nameNorm.contains(" live ") || game.name.contains("🔴") || c.name.contains("Live Now", true)) &&
++                        !Regex("""\b(replay|highlights?|recap|ended|final score|upcoming|preview)\b""").containsMatchIn(game.nameNorm)
++                }
++            }
++        }
++    }
+ 
+     private suspend fun liveFor(a: Addon, cats: List<CatalogDescriptor>, ev: SportsEvent): List<ChannelMatch> = coroutineScope {
+         val use = cats
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -299,8 +299,11 @@
+      * Every game and event on the page's days (yesterday to a week ahead), with your country's
+      * channels from the TV listings, and scores as late as Score Delay says.
+      */
+-    val events: StateFlow<List<SportsEvent>> = combine(withChannels, scoreDelayMs, delayTick) { ev, delayMs, _ ->
+-        scoreDelay.apply(ev.filter(SportsCatalog::hubEvent), delayMs, System.currentTimeMillis())
++    private val liveUntil = MutableStateFlow<Map<String, Long>>(emptyMap())
++    val events: StateFlow<List<SportsEvent>> = combine(withChannels, scoreDelayMs, delayTick, liveUntil) { ev, delayMs, _, holds ->
++        val instant = System.currentTimeMillis()
++        val current = ev.filter(SportsCatalog::hubEvent).map { BroadcastWindow.update(it, instant, holds[it.id]) }
++        scoreDelay.apply(current, delayMs, System.currentTimeMillis())
+     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+ 
+     /** What [plainEvents] worked out for everything that isn't an ESPN game, and what it was worked out from. */
+@@ -445,6 +448,7 @@
+     private fun timed(ev: SportsEvent, now: Long, next: java.util.IdentityHashMap<SportsEvent, SportsEvent>): SportsEvent {
+         // Only events without two teams (fights, races, shows): a team game's state comes from its feed.
+         if (ev.source == EventSource.ESPN || !ev.hasTime || ev.state == GameState.OFF || ev.home != null || ev.away != null) return ev
++        if (ev.status == "Final") return ev
+         val end = ev.endMs ?: return ev
+         val state = when {
+             now >= end -> GameState.POST
+@@ -1282,12 +1286,30 @@
+     }
+ 
+     private suspend fun updateLoop() {
++        var nextCheck = 0L
++        var checkingOverruns: kotlinx.coroutines.Job? = null
+         var lastKick = -1
+         var lastFixtures = 0L
+         var lastTv = 0L
+         var lastColors = 0L
+         var extrasJob: kotlinx.coroutines.Job? = null
+         while (true) {
++            val checkAt = System.currentTimeMillis()
++            if (foreground.value && viewers.value > 0 && checkAt >= nextCheck && checkingOverruns?.isActive != true) {
++                nextCheck = checkAt + 90_000L
++                checkingOverruns = scope.launch {
++                    val updated = liveUntil.value.filterValues { it > checkAt }.toMutableMap()
++                    for (item in withChannels.value) {
++                        if (!BroadcastWindow.check(item, checkAt) || !SportsCatalog.hubEvent(item)) continue
++                        val stillOn = try {
++                            addonSource.reportsLive(item)
++                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
++                          catch (_: Exception) { false }
++                        if (stillOn) updated[item.id] = checkAt + 4 * 60_000L
++                    }
++                    liveUntil.value = updated
++                }
++            }
+             val active = foreground.value && (settings.value.showInSidebar || viewers.value > 0)
+             if (active) indexMaxAge = if (sportsCatching { scoresWatched(System.currentTimeMillis()) }.getOrDefault(true)) MINUTE else 5 * MINUTE
+             // While video plays (Multiview, Live TV full screen, a movie) the scores are read on
