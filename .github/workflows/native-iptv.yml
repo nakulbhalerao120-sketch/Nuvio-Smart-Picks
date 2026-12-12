@@ -80,6 +80,7 @@ jobs:
             git apply ../release/iptv/tv-beta6-integrated.patch
             git apply ../release/iptv/tv-host-test-compat.patch
             git apply ../release/iptv/tv-display-ranking.patch
+            git apply ../release/iptv/tv-device-limits.patch
           fi
           python3 ../release/validate-xml-resources.py --root .
           git apply "../release/iptv/$TARGET-event-lookup.patch"
@@ -99,7 +100,15 @@ jobs:
           key=$(jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(length>0 and (test("[\\r\\n]")|not))' "$RUNNER_TEMP/service.json")
           printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
           sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
-          bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
+          run_gradle() {
+            bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}"
+          }
+          if ! run_gradle; then
+            [[ "$TARGET" == android ]] || exit 1
+            grep -rq 'org.robolectric.internal.dependency' composeApp/build/test-results || exit 1
+            export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2"
+            run_gradle
+          fi
 
           if [[ "$TARGET" == android ]]; then
             apk_dir=androidApp/build/outputs/apk/full/debug
