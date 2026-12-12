@@ -98,6 +98,7 @@ jobs:
           git apply "../release/iptv/$TARGET-playback-fix.patch"
           git apply "../release/iptv/$TARGET-trailer.patch"
           git apply "../release/iptv/$TARGET-overtime.patch"
+          git apply "../release/iptv/$TARGET-accent.patch"
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
