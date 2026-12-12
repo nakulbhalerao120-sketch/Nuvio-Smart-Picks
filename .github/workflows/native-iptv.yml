@@ -55,13 +55,13 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
             code=$(jq -er .code ../release/iptv/official-android.json)
             version=$(jq -er .version ../release/iptv/official-android.json)
-            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=$code -Pnuvio.app.versionName=$version :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
+            tasks=(:androidApp:assembleFullDebug -Pnuvio.app.versionCode=$code -Pnuvio.app.versionName=$version :composeApp:testAndroidHostTest --tests '*PlaylistFolderDownloadTest' --tests 'com.nuvio.app.features.player.SubtitleFontImportTest' --tests 'com.nuvio.app.features.player.LibassWorkerPolicyTest' --tests 'com.nuvio.app.features.livetv.*' -Pnuvio.android.distribution=full)
           else
             repo=NuvioPlusIPTV
             base=9a9c5dcb382e589cea7d395c810f944c7e4c2e21
             code=$(jq -er .tvCode ../release/iptv/upstream-cursors.json)
             tvtag=$(jq -er .tv.tag ../release/iptv/upstream-cursors.json)
-            tasks=(:app:assembleFullRelease -Pnuvio.tv.versionCode=$code -PlivetvVersionName=$tvtag.tv.$code)
+            tasks=(:app:assembleFullRelease :app:testFullReleaseUnitTest --tests com.nuvio.tv.core.player.SubtitleFontValidationTest --tests com.nuvio.tv.core.player.SubtitleFontLineHeightTest --tests com.nuvio.tv.core.player.LibassWorkerPolicyTest -Pnuvio.tv.versionCode=$code -PlivetvVersionName=$tvtag.tv.$code)
           fi
           git fetch --depth=1 "https://github.com/homelessbrian/$repo.git" "$base"
           git checkout --detach FETCH_HEAD
@@ -78,6 +78,7 @@ jobs:
             fi
           else
             git apply ../release/iptv/tv-beta6-integrated.patch
+            git apply ../release/iptv/tv-host-test-compat.patch
           fi
           python3 ../release/validate-xml-resources.py --root .
           git apply "../release/iptv/$TARGET-event-lookup.patch"

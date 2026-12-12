@@ -1,0 +1,32 @@
+--- a/app/src/test/java/com/nuvio/tv/livetv/data/LiveTvMenuProfilePreferencesTest.kt
++++ b/app/src/test/java/com/nuvio/tv/livetv/data/LiveTvMenuProfilePreferencesTest.kt
+@@ -38,7 +38,7 @@
+         }
+         activeProfile = MutableStateFlow(1)
+         val profileManager = mockk<ProfileManager> {
+-            every { activeProfileId } returns activeProfile
++            every { activeProfileId } returns this@LiveTvMenuProfilePreferencesTest.activeProfile
+             every { profiles } returns MutableStateFlow(
+                 listOf(
+                     UserProfile(1, "Primary", "#1E88E5"),
+--- a/app/src/test/java/com/nuvio/tv/livetv/ui/RecordingStartTest.kt
++++ b/app/src/test/java/com/nuvio/tv/livetv/ui/RecordingStartTest.kt
+@@ -210,7 +210,7 @@
+                 every { matches } returns MutableStateFlow(emptyMap())
+             }
+             viewModel = LiveTvViewModel(repository, prefs, playback, LiveTvSession(repository, prefs), channels, mockk(relaxed = true),
+-                mockk(relaxed = true), layout, mockk(relaxed = true), recorder, scheduler, mockk(relaxed = true), sports, mockk(relaxed = true))
++                mockk(relaxed = true), layout, mockk(relaxed = true), recorder, scheduler, mockk(relaxed = true), sports, mockk(relaxed = true), hooks = mockk(relaxed = true))
+             store.put("recording", viewModel)
+         }
+     }
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeLibraryPremieresStartupTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeLibraryPremieresStartupTest.kt
+@@ -215,6 +215,7 @@
+             serverCatalog = mockk(relaxed = true),
+             calendarRepository = calendarRepository,
+             trailerPlayerPool = mockk(relaxed = true),
++            homeLiveRows = mockk(relaxed = true),
+             backgroundTrailerController = mockk(relaxed = true)
+         )
+         viewModel.startupGracePeriodActive = false
