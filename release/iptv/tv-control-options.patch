@@ -1,0 +1,84 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerEndEstimate.kt
+@@ -0,0 +1,7 @@
++package com.nuvio.tv.ui.screens.player
++
++internal fun remainingWallTimeMs(position: Long, duration: Long, speed: Float): Long? {
++    if (duration <= 0L) return null
++    val rate = speed.takeIf { it.isFinite() && it > 0f } ?: 1f
++    return kotlin.math.ceil((duration - position.coerceIn(0L, duration)).toDouble() / rate).toLong()
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/PlayerEndEstimateTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.tv.ui.screens.player
++
++import org.junit.Test
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++
++class PlayerEndEstimateTest {
++    @Test fun handlesSpeedAndSeeks() {
++        assertEquals(500L, remainingWallTimeMs(500L, 1500L, 2f))
++        assertEquals(2000L, remainingWallTimeMs(-1L, 1000L, 0.5f))
++        assertEquals(0L, remainingWallTimeMs(1001L, 1000L, 1f))
++        assertEquals(1000L, remainingWallTimeMs(0L, 1000L, Float.NaN))
++        assertNull(remainingWallTimeMs(0L, 0L, 1f))
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
+@@ -175,6 +175,20 @@
+ ) {
+     val internalPlayer = settings.playerPreference != PlayerPreference.EXTERNAL
+ 
++    val preferences = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("player_control_options", 0)
++    val showEnd = androidx.compose.runtime.remember(preferences) {
++        androidx.compose.runtime.mutableStateOf(preferences.getBoolean("end_time", true))
++    }
++    SettingsToggleRow(
++        title = "Show end time",
++        subtitle = "Estimate when playback will finish at the current speed.",
++        checked = showEnd.value,
++        enabled = internalPlayer,
++        onToggle = {
++            showEnd.value = !showEnd.value
++            preferences.edit().putBoolean("end_time", showEnd.value).apply()
++        }
++    )
+     SettingsToggleRow(
+         title = stringResource(R.string.playback_loading_overlay),
+         subtitle = stringResource(R.string.playback_loading_overlay_sub),
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -3900,14 +3900,10 @@
+         }
+     }
+ 
+-    val effectiveSpeed = playbackSpeed.takeIf { it > 0f } ?: 1f
+-    val remainingMediaMs = (duration - currentPosition).coerceAtLeast(0L)
+-    val remainingMs = kotlin.math.ceil(remainingMediaMs.toDouble() / effectiveSpeed.toDouble()).toLong()
+-    val endTimeText = if (duration > 0L) {
+-        timeFormatter.format(Date(nowMs + remainingMs))
+-    } else {
+-        "--:--"
+-    }
++    val showEnd = remember(context) {
++        context.getSharedPreferences("player_control_options", 0).getBoolean("end_time", true)
++    }
++    val remainingMs = remainingWallTimeMs(currentPosition, duration, playbackSpeed)
+ 
+     Column(
+         modifier = Modifier
+@@ -3922,9 +3918,9 @@
+             ),
+             color = Color.White.copy(alpha = 0.96f)
+         )
+-        if (!isLive) {
++        if (!isLive && showEnd && remainingMs != null) {
+             Text(
+-                text = stringResource(R.string.player_ends_at, endTimeText),
++                text = stringResource(R.string.player_ends_at, timeFormatter.format(Date(nowMs + remainingMs))),
+                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
+                 color = Color.White.copy(alpha = 0.78f)
+             )
