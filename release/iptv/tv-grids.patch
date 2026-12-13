@@ -1,0 +1,83 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/components/PosterGridDensity.kt
+@@ -0,0 +1,8 @@
++package com.nuvio.tv.ui.components
++
++// Keep custom poster sizing and wide artwork intact. Reserve space for the rail,
++// focus scale, outer padding and six gutters on a seven-column TV grid.
++internal fun gridPosterWidth(width: Int, screenWidth: Int, wide: Boolean): Int {
++    if (wide || width != 126 || screenWidth <= 0) return width
++    return ((screenWidth - 204) / 7).coerceIn(104, width)
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
+@@ -183,9 +183,14 @@
+             keys.firstOrNull() // First in logical order = leftmost in LTR
+         }
+     }
++    val gridWidthDp = com.nuvio.tv.ui.components.gridPosterWidth(
++        uiState.posterCardWidthDp,
++        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
++        com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
++    )
+     val posterCardStyle = PosterCardDefaults.Style.copy(
+-        width = uiState.posterCardWidthDp.dp,
+-        height = (uiState.posterCardWidthDp * 3 / 2).dp,
++        width = gridWidthDp.dp,
++        height = (gridWidthDp * 3 / 2).dp,
+         cornerRadius = uiState.posterCardCornerRadiusDp.dp
+     )
+ 
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailScreen.kt
+@@ -417,9 +417,14 @@
+         }
+         currentTab.catalogRow != null -> {
+             val items = currentTab.catalogRow.items
++            val gridWidthDp = com.nuvio.tv.ui.components.gridPosterWidth(
++                uiState.posterCardWidthDp,
++                androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
++                com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
++            )
+             val posterCardStyle = PosterCardStyle(
+-                width = uiState.posterCardWidthDp.dp,
+-                height = (uiState.posterCardWidthDp * 1.5f).dp,
++                width = gridWidthDp.dp,
++                height = (gridWidthDp * 1.5f).dp,
+                 cornerRadius = uiState.posterCardCornerRadiusDp.dp
+             )
+             val itemFocusRequesters = remember(uiState.selectedTabIndex) { mutableMapOf<String, FocusRequester>() }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchDiscoverSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchDiscoverSection.kt
+@@ -530,8 +530,13 @@
+     val hasActionCell = actionType != DiscoverGridAction.None
+ 
+     val globalLandscape = com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
+-    val adaptiveStyle = remember(posterCardStyle) {
+-        val cardWidth = posterCardStyle.width
++    val gridWidthDp = com.nuvio.tv.ui.components.gridPosterWidth(
++        posterCardStyle.width.value.toInt(),
++        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
++        com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
++    )
++    val adaptiveStyle = remember(posterCardStyle, gridWidthDp) {
++        val cardWidth = gridWidthDp.dp
+         posterCardStyle.copy(
+             width = cardWidth,
+             height = cardWidth * 1.5f
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/components/PosterGridDensityTest.kt
+@@ -0,0 +1,13 @@
++package com.nuvio.tv.ui.components
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class PosterGridDensityTest {
++    @Test fun preserveOverridesAndWideArtwork() {
++        assertEquals(108, gridPosterWidth(126, 960, false))
++        assertEquals(126, gridPosterWidth(126, 960, true))
++        assertEquals(145, gridPosterWidth(145, 960, false))
++        assertEquals(126, gridPosterWidth(126, 1280, false))
++    }
++}

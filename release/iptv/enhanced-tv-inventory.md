@@ -18,7 +18,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **App background** — Pending source and device review.
 - **Glass UI** — Pending source and device review.
-- **More posters in landscape** — Pending source and device review.
+- **More posters in landscape** — Discover, Library and collection folders target six on phones and seven on tablets, with a narrow-pane guard. TV adjusts default portrait card widths for adaptive grids while retaining custom sizes and wide artwork. Verify focus scaling on hardware.
 
 ### Player
 
@@ -76,7 +76,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **More Like This → View All** — Pending source and device review.
 - **Episode navigator** — Pending source and device review.
-- **Progress on episode cards** — Pending source and device review.
+- **Progress on episode cards** — Android DetailSeriesContent renders NuvioProgressBar in both layouts. Fire TV EpisodesSection checks isInProgress before drawing progress. Device review pending.
 - **Original-language titles** — Pending source and device review.
 - **Budget and revenue** — Pending source and device review.
 - **Icon action row** — Pending source and device review.
@@ -123,7 +123,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Floating nav bar on iPad and tablets** — Pending source and device review.
 - **Blurred bottom sheets** — Pending source and device review.
 - **Nav bar at the top** — Pending source and device review.
-- **DNS over HTTPS** — Pending source and device review.
+- **DNS over HTTPS** — ForkDns supports encrypted Live TV lookups on both platforms. App-wide coverage for metadata, playback, tracking and images still needs review.
 - **Discord Rich Presence** — Pending source and device review.
 
 ### iOS look and feel
