@@ -1,0 +1,86 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/sharing/SettingsSharing.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/sharing/SettingsSharing.kt
+@@ -17,6 +17,13 @@
+         SERVICES->"Services";NETWORK->"VPN & network";REMOTE->"Remote buttons";ADVANCED->"Advanced"
+     }
+ }
++
++private val localSubtitleStyles = setOf(
++    "appearance", "ass_style", "font_size_sp", "bottom_offset", "size", "vertical_offset",
++    "font_id", "bold", "text_color", "background_color", "background_radius", "background_per_line",
++    "outline_enabled", "outline_width", "outline_color", "outline_blur", "shadow_enabled",
++    "shadow_size", "shadow_opacity", "hdr_style_enabled", "hdr_text_color", "hdr_brightness", "customize_ass",
++)
+ 
+ internal data class SharingField(
+     val owner: String,
+@@ -34,7 +41,10 @@
+     val ownerManaged:Boolean = false,
+ ) {
+     val id: String = owner + "/" + key + if (path.isEmpty()) "" else "#" + path.joinToString(".")
+-    val defaultSync: Boolean get() = !performance && deviceOnly == null && !ownerManaged
++    val subtitleStyle: Boolean get() = coreFeature == "player_settings" &&
++        (key.startsWith("subtitle_") || key.startsWith("ass_subtitle_")) &&
++        key.substringAfter("subtitle_") in localSubtitleStyles
++    val defaultSync: Boolean get() = !performance && deviceOnly == null && !ownerManaged && !subtitleStyle
+     val canCopy: Boolean get() = profiled && !ownerManaged
+     val canBridge: Boolean get() = !ownerManaged && deviceOnly == null && !(owner == "live" && !profiled && key!="remote_buttons_v1")
+ }
+@@ -63,8 +73,8 @@
+     fun syncChoice(field: SharingField, profile: Int): Boolean? =
+         sync[if (scope(field, profile) == SharingScope.ALL_PROFILES) field.id else own(field, profile)]
+     fun canSync(field: SharingField, profile: Int, legacy: Boolean? = null): Boolean =
+-        (!field.ownerManaged && field.deviceOnly == null && (syncChoice(field, profile) ?: SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
+-    fun canSyncShared(field:SharingField,legacy:Boolean?=null):Boolean = (!field.ownerManaged && field.deviceOnly==null && (sync[field.id] ?: SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
++        (!field.ownerManaged && field.deviceOnly == null && (syncChoice(field, profile) ?: if (field.subtitleStyle) false else SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
++    fun canSyncShared(field:SharingField,legacy:Boolean?=null):Boolean = (!field.ownerManaged && field.deviceOnly==null && (sync[field.id] ?: if (field.subtitleStyle) false else SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
+     fun withSync(field: SharingField, profile: Int, on: Boolean): SharingRules {
+         require(!field.ownerManaged && field.deviceOnly == null)
+         val key = if (scope(field, profile) == SharingScope.ALL_PROFILES) field.id else own(field, profile)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/sharing/SharingTransfer.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/sharing/SharingTransfer.kt
+@@ -107,7 +107,7 @@
+         return JsonObject(out)
+     }
+     private fun allowed(field:SharingField,profile:Int,sourceProfile:Int?,respectDeviceSync:Boolean):Boolean {
+-        if(!SharingPolicy.initialized) return true
++        if(!SharingPolicy.initialized) return !respectDeviceSync || !field.subtitleStyle
+         val rules=SharingPolicy.current
+         if(sourceProfile!=null && (!field.canCopy || rules.isExplicit(field,profile) || rules.isExplicit(field,sourceProfile))) return false
+         if(field.ownerManaged) return sourceProfile==null
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/sharing/LocalSubtitleStyleTest.kt
+@@ -0,0 +1,33 @@
++package com.nuvio.app.features.sharing
++import kotlinx.serialization.json.*
++import kotlin.test.*
++
++class LocalSubtitleStyleTest {
++    @Test fun preservesLocalAppearanceAndServerCopy() {
++        val fields = SharingCatalog.fields.filter { it.coreFeature == "player_settings" }
++        val size = fields.first { it.key == "subtitle_font_size_sp" }
++        val language = fields.first { it.key == "preferred_subtitle_language" }
++        val rules = SharingRules()
++        val old = SharingPolicy.current
++        try {
++            SharingPolicy.install(rules.encode()) { true }
++            assertFalse(rules.canSync(size, 1, true))
++            assertTrue(language.defaultSync)
++            assertTrue(fields.first { it.key == "subtitle_outline_width" }.subtitleStyle)
++            assertTrue(fields.first { it.key == "subtitle_ass_style" }.subtitleStyle)
++            fun payload(value: Int) = buildJsonObject {
++                put("player_settings",buildJsonObject { put(size.key,value) })
++            }
++            val phone = payload(15)
++            val tv = payload(30)
++            assertEquals(phone,SharingTransfer.core(tv,phone,1))
++            assertEquals(tv,SharingTransfer.core(phone,tv,1,preserveUnknown=true))
++            val optIn = rules.withSync(size,1,true)
++            assertFalse(optIn.canSync(size,2))
++            SharingPolicy.install(optIn.encode()) { true }
++            assertEquals(tv,SharingTransfer.core(tv,phone,1))
++        } finally {
++            SharingPolicy.install(old.encode()) { true }
++        }
++    }
++}

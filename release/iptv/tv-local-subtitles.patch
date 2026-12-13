@@ -1,0 +1,99 @@
+--- a/app/src/main/java/com/nuvio/tv/settings/sharing/SettingsSharing.kt
++++ b/app/src/main/java/com/nuvio/tv/settings/sharing/SettingsSharing.kt
+@@ -12,6 +12,13 @@
+     SERVICES("Accounts, addons & integrations"), NETWORK("VPN & network"), REMOTE("Remote & input"),
+     ADVANCED("Updates, privacy & advanced")
+ }
++
++private val localSubtitleStyles = setOf(
++    "appearance", "ass_style", "font_size_sp", "bottom_offset", "size", "vertical_offset",
++    "font_id", "bold", "text_color", "background_color", "background_radius", "background_per_line",
++    "outline_enabled", "outline_width", "outline_color", "outline_blur", "shadow_enabled",
++    "shadow_size", "shadow_opacity", "hdr_style_enabled", "hdr_text_color", "hdr_brightness", "customize_ass",
++)
+ 
+ internal data class SharingField(
+     val owner: String,
+@@ -29,7 +36,10 @@
+     val ownerManaged:Boolean = false,
+ ) {
+     val id: String = owner + "/" + key + if (path.isEmpty()) "" else "#" + path.joinToString(".")
+-    val defaultSync: Boolean get() = !performance && deviceOnly == null && !ownerManaged
++    val subtitleStyle: Boolean get() = coreFeature == "player_settings" &&
++        (key.startsWith("subtitle_") || key.startsWith("ass_subtitle_")) &&
++        key.substringAfter("subtitle_") in localSubtitleStyles
++    val defaultSync: Boolean get() = !performance && deviceOnly == null && !ownerManaged && !subtitleStyle
+     val canCopy: Boolean get() = profiled && !ownerManaged
+     val canBridge: Boolean get() = !ownerManaged && deviceOnly == null && !(owner == "live" && !profiled && key!="remote_buttons_v1")
+ }
+@@ -58,8 +68,8 @@
+     fun syncChoice(field: SharingField, profile: Int): Boolean? =
+         sync[if (scope(field, profile) == SharingScope.ALL_PROFILES) field.id else own(field, profile)]
+     fun canSync(field: SharingField, profile: Int, legacy: Boolean? = null): Boolean =
+-        (!field.ownerManaged && field.deviceOnly == null && (syncChoice(field, profile) ?: SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
+-    fun canSyncShared(field:SharingField,legacy:Boolean?=null):Boolean = (!field.ownerManaged && field.deviceOnly==null && (sync[field.id] ?: SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
++        (!field.ownerManaged && field.deviceOnly == null && (syncChoice(field, profile) ?: if (field.subtitleStyle) false else SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
++    fun canSyncShared(field:SharingField,legacy:Boolean?=null):Boolean = (!field.ownerManaged && field.deviceOnly==null && (sync[field.id] ?: if (field.subtitleStyle) false else SharingPolicy.legacyChoice(field) ?: legacy ?: field.defaultSync))
+     fun withSync(field: SharingField, profile: Int, on: Boolean): SharingRules {
+         require(!field.ownerManaged && field.deviceOnly == null)
+         val key = if (scope(field, profile) == SharingScope.ALL_PROFILES) field.id else own(field, profile)
+--- a/app/src/main/java/com/nuvio/tv/settings/sharing/SharingCatalog.kt
++++ b/app/src/main/java/com/nuvio/tv/settings/sharing/SharingCatalog.kt
+@@ -289,8 +289,10 @@
+         SharingField("profile:player_settings","ass_subtitle_outline_color","ASS subtitle outline color",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","i",false),
+         SharingField("profile:player_settings","ass_subtitle_outline_enabled","ASS subtitle outline",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","b",false),
+         SharingField("profile:player_settings","ass_subtitle_outline_width","ASS subtitle outline width",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","i",false),
++        SharingField("profile:player_settings","ass_subtitle_background_per_line","ASS subtitle background per line",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","b",false),
+         SharingField("profile:player_settings","ass_subtitle_shadow_enabled","ASS subtitle shadow",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","b",false),
+         SharingField("profile:player_settings","ass_subtitle_shadow_opacity","ASS subtitle shadow opacity",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","i",false),
++        SharingField("profile:player_settings","ass_subtitle_outline_blur","ASS subtitle outline blur",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","i",false),
+         SharingField("profile:player_settings","ass_subtitle_shadow_size","ASS subtitle shadow size",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","i",false),
+         SharingField("profile:player_settings","ass_subtitle_size","ASS subtitle size",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","i",false),
+         SharingField("profile:player_settings","ass_subtitle_text_color","ASS subtitle text color",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","i",false),
+@@ -316,8 +318,10 @@
+         SharingField("profile:player_settings","subtitle_outline_width","Subtitle outline width",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","i",false),
+         SharingField("profile:player_settings","subtitle_preferred_language","Preferred subtitle language",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","str",false),
+         SharingField("profile:player_settings","subtitle_secondary_language","Second subtitle language",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","str",false),
++        SharingField("profile:player_settings","subtitle_background_per_line","Subtitle background per line",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","b",false),
+         SharingField("profile:player_settings","subtitle_shadow_enabled","Subtitle shadow",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","b",false),
+         SharingField("profile:player_settings","subtitle_shadow_opacity","Subtitle shadow opacity",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","i",false),
++        SharingField("profile:player_settings","subtitle_outline_blur","Subtitle outline blur",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","i",false),
+         SharingField("profile:player_settings","subtitle_shadow_size","Subtitle shadow size",SharingCategory.PLAYBACK,"Audio & subtitles",true,true,null,emptyList(),false,"player_settings","i",false),
+         SharingField("profile:player_settings","subtitle_show_only_preferred_languages","Only show preferred subtitle languages",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","b",false),
+         SharingField("profile:player_settings","subtitle_size","Subtitle size",SharingCategory.PLAYBACK,"Audio & subtitles",true,false,null,emptyList(),false,"player_settings","i",false),
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/settings/sharing/LocalSubtitleStyleTest.kt
+@@ -0,0 +1,33 @@
++package com.nuvio.tv.settings.sharing
++import kotlinx.serialization.json.*
++import kotlin.test.*
++
++class LocalSubtitleStyleTest {
++    @Test fun preservesLocalAppearanceAndServerCopy() {
++        val fields = SharingCatalog.fields.filter { it.coreFeature == "player_settings" }
++        val size = fields.first { it.key == "subtitle_size" }
++        val language = fields.first { it.key == "subtitle_preferred_language" }
++        val rules = SharingRules()
++        val old = SharingPolicy.current
++        try {
++            SharingPolicy.install(rules.encode()) { true }
++            assertFalse(rules.canSync(size, 1, true))
++            assertTrue(language.defaultSync)
++            assertTrue(fields.first { it.key == "subtitle_outline_width" }.subtitleStyle)
++            assertTrue(fields.first { it.key == "ass_subtitle_outline_blur" }.subtitleStyle)
++            fun payload(value: Int) = buildJsonObject {
++                put("player_settings",buildJsonObject { put(size.key,value) })
++            }
++            val phone = payload(15)
++            val tv = payload(30)
++            assertEquals(phone,SharingTransfer.core(tv,phone,1))
++            assertEquals(tv,SharingTransfer.core(phone,tv,1,preserveUnknown=true))
++            val optIn = rules.withSync(size,1,true)
++            assertFalse(optIn.canSync(size,2))
++            SharingPolicy.install(optIn.encode()) { true }
++            assertEquals(tv,SharingTransfer.core(tv,phone,1))
++        } finally {
++            SharingPolicy.install(old.encode()) { true }
++        }
++    }
++}
