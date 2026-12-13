@@ -123,8 +123,12 @@ jobs:
             grep -E '^e: .*\.kt:[0-9]+' "$RUNNER_TEMP/gradle-output.log" | head -25 | while IFS= read -r line; do
               echo "::error::${line:0:400}"
             done || true
-            [[ "$TARGET" == android ]] || exit 1
-            grep -rq 'org.robolectric.internal.dependency' composeApp/build/test-results || exit 1
+            if grep -Eq 'repo.maven.apache.org.*(status code 429|Too Many Requests)' "$RUNNER_TEMP/gradle-output.log"; then
+              echo "Maven Central rate limited this runner. Retrying with the Google mirror."
+              sed -i '/^[[:space:]]*mavenCentral()/i\        maven("https://maven-central.storage-download.googleapis.com/maven2")' settings.gradle.kts
+            elif [[ "$TARGET" != android ]] || ! grep -rq 'org.robolectric.internal.dependency' composeApp/build/test-results; then
+              exit 1
+            fi
             export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2"
             run_gradle
           fi
