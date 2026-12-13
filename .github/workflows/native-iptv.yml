@@ -104,6 +104,7 @@ jobs:
           git apply "../release/iptv/$TARGET-transfer.patch"
           git apply "../release/iptv/$TARGET-control-options.patch"
           git apply "../release/iptv/$TARGET-resume.patch"
+          git apply "../release/iptv/$TARGET-title-art.patch"
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-settings-layout.patch; fi
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
