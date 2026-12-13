@@ -1,0 +1,286 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ReleaseMatch.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ReleaseMatch.kt
+@@ -10,9 +10,12 @@
+     private val requestedPart = part.findAll(base).lastOrNull { it.range.first > 0 && (it.range.last == base.lastIndex || it.value.contains(" ")) }
+     private val root = requestedPart?.let { base.substringBefore(it.value).trim() }.orEmpty().ifBlank { base }
+ 
++    private val maniaEdition = if (episodic) null else Mania.edition(id, title, release)
++
+     fun accepts(provider: String, filename: String?, label: String?, description: String?, name: String?): Boolean {
+         if (exempt || provider.trim().substringAfterLast("•").trim().equals("Kartoons", true)) return true
+         val data = listOfNotNull(filename, label, description, name).filter { it.isNotBlank() }
++        maniaEdition?.let { return Mania.matches(it, data) }
+         val lines = data.flatMap { it.lines() }.map { it.lowercase().replace('_', ' ') }
+         val fileLine = lines.firstOrNull { extension.containsMatchIn(it) && it.substringBeforeLast('.').length > 3 }
+         val text = lines.joinToString("\n")
+@@ -83,3 +86,73 @@
+         }
+     }
+ }
++
++internal object Mania {
++    private val editions = listOf("xxxvi","xxxvii","xxxviii","39","xl","xli","xlii")
++    private val ids = listOf("tt13865142","tt13865156","tt21386522","tt32283598","tt35885611")
++    private val event = Regex("""\bwrestle\s*mania\b""")
++    private val year = Regex("""\b20\d\d\b""")
++    private val space = Regex("""[^a-z0-9]+""")
++    private val first = Regex("""\b(?:saturday|night (?:01|1|one|i)|night1)\b""")
++    private val second = Regex("""\b(?:sunday|night (?:02|2|two|ii)|night2)\b""")
++    private val shorthand = Regex("""^([12]) (20\d\d) .*?\bnight\b""")
++    private fun clean(s: String) = space.replace(s.lowercase(), " ").trim()
++    private fun number(word: String): Int? = when (word) {
++        "xxxix" -> 39
++        else -> word.toIntOrNull()?.takeIf { it in 36..42 }
++            ?: editions.indexOf(word).takeIf { it >= 0 }?.plus(36)
++    }
++    fun edition(id: String, title: String, released: String? = null): Int? {
++        ids.indexOf(id).takeIf { it >= 0 }?.let { return it + 38 }
++        val s = clean(title)
++        val hit = event.find(s) ?: return null
++        val tail = s.drop(hit.range.last+1).trim()
++        return number(tail.substringBefore(" ")) ?: year.find(released.orEmpty()+" "+tail)
++            ?.value?.toInt()?.minus(1984)?.takeIf { it in 36..42 }
++    }
++    fun matches(edition: Int, fields: List<String>): Boolean {
++        val expected = (edition + 1984).toString()
++        var evidence = false
++        for (field in fields) {
++            val s = clean(field)
++            val hit = event.find(s) ?: continue
++            val tail = s.drop(hit.range.last+1).trim()
++            val word = tail.substringBefore(" ")
++            val n = number(word)
++            if (n != null && n != edition) return false
++            val years = year.findAll(tail).map { it.value }.toSet()
++            if (years.any { it != expected }) return false
++            if (word.length <= 2 && word.toIntOrNull() != null && n == null &&
++                shorthand.find(tail)?.groupValues?.get(2) != expected) return false
++            if (n == edition || expected in years) evidence = true
++        }
++        return evidence
++    }
++    fun night(vararg fields: String?): Int {
++        // A catalog may label both nights Saturday. Use a specific file before its generic listing.
++        val file = fields.firstOrNull().orEmpty()
++        if (fields.size > 1 && file.isNotBlank()) {
++            val exact = night(file)
++            if (exact != 0) return exact
++        }
++        val s = clean(fields.filterNotNull().joinToString(" "))
++        val hit = event.find(s) ?: return 0
++        val compact = shorthand.find(s.drop(hit.range.last+1).trim())?.groupValues?.get(1)
++        val a = first.containsMatchIn(s) || compact == "1"
++        val b = second.containsMatchIn(s) || compact == "2"
++        return if (a == b) 0 else if (a) 1 else 2
++    }
++    private val full = Regex("""\b1080[pi]?\b""")
++    private val hd = Regex("""\b720[pi]?\b""")
++    fun tier(vararg fields: String?): Int {
++        val text = clean(fields.filterNotNull().joinToString(" "))
++        if (!event.containsMatchIn(text)) return 0
++        return when {
++            "download only" in text -> 3
++            full.containsMatchIn(text) -> 0
++            hd.containsMatchIn(text) -> 1
++            else -> 2
++        }
++    }
++    fun timeout(message: String?) = message != null && listOf("timeout","timed out","504").any { message.contains(it,true) }
++}
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/streams/ReleaseMatchTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/streams/ReleaseMatchTest.kt
+@@ -3,6 +3,28 @@
+ import kotlin.test.Test
+ 
+ class ReleaseMatchTest {
++ @Test fun twoNightReleases() {
++    val xl = ReleaseMatch("WrestleMania XL","2024",null,null,"tt21386522")
++    fun accepts(s:String) = xl.accepts("test",s,null,null,null)
++    check(accepts("WWE.WrestleMania.1.2024.PPV.Night.720p.WEBRip.mkv"))
++    check(accepts("WrestleMania 40 Sunday 2024"))
++    check(!accepts("WrestleMania 41 Saturday 2025"))
++    check(!accepts("WrestleMania 39 Sunday 2024"))
++    check(!accepts("WrestleMania XL 2025"))
++    check(!accepts("WrestleMania 1 2024"))
++    check(Mania.night("WWE.WrestleMania.2.2024.PPV.Night.720p") == 2)
++    check(Mania.night("WrestleMania 38 Night 01") == 1)
++    check(Mania.night("WrestleMania 41 Saturday") == 1)
++    check(Mania.night("WrestleMania 42 Sunday") == 2)
++    check(Mania.night("WrestleMania 41 Saturday Sunday") == 0)
++    check(Mania.night("WrestleMania 42 2026 1080p") == 0)
++    check(Mania.night("Saturday Night Live") == 0)
++    check(Mania.night("WrestleMania.2.2024.PPV.Night.720p","Wrestlemania XL Saturday") == 2)
++    check(Mania.tier("WrestleMania.42.1080p") < Mania.tier("WrestleMania 42 720p"))
++    check(Mania.tier("WrestleMania 42 1080p Download Only") == 3)
++    check(Mania.timeout("HTTP 504") && !Mania.timeout("403"))
++ }
++
+  @Test fun compareReleaseIdentities() {
+  var count=0
+  fun test(title:String,file:String,ok:Boolean,year:String?=null,s:Int?=null,e:Int?=null,addon:String="HdHub",id:String="tt123"){
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
+@@ -350,6 +350,13 @@
+     StreamFetchFailed,
+ }
+ 
++internal fun StreamItem.maniaNight() = Mania.night(behaviorHints.filename, title, description, name)
++internal fun nightFilter(key: String?) = when(key) {
++    "wm:1" -> 1
++    "wm:2" -> 2
++    else -> 0
++}
++
+ data class StreamsUiState(
+     val requestToken: String? = null,
+     val autoPlayDecided: Boolean = false,
+@@ -368,8 +375,14 @@
+     val smartAutoPlaySearch: SmartAutoPlaySearch? = null,
+ ) {
+     val filteredGroups: List<AddonStreamGroup>
+-        get() = if (selectedFilter == null) groups
+-                else groups.filter { it.addonId == selectedFilter }
++        get() {
++            val night = nightFilter(selectedFilter)
++            if (night != 0) return groups.mapNotNull { g ->
++                val matches = g.streams.filter { it.maniaNight() == night }
++                if (matches.isEmpty()) null else g.copy(streams = matches)
++            }
++            return if (selectedFilter == null) groups else groups.filter { it.addonId == selectedFilter }
++        }
+ 
+     val allStreams: List<StreamItem>
+         get() = filteredGroups.flatMap { it.streams }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ProviderFilterRow.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ProviderFilterRow.kt
+@@ -70,7 +70,13 @@
+         )
+     },
+ ) {
+-    val addonGroups = groups.filter { it.streams.isNotEmpty() || it.isLoading }
++    val addonGroups = androidx.compose.runtime.remember(groups) {
++        val actual = groups.filter { it.streams.isNotEmpty() || it.isLoading }
++        val nights = actual.flatMap { it.streams }.groupBy { it.maniaNight() }
++        (1..2).mapNotNull { n ->
++            nights[n]?.let { AddonStreamGroup("Night $n", "wm:$n", it) }
++        } + actual
++    }
+     LaunchedEffect(addonGroups, selectedFilter) {
+         if (selectedFilter != null && addonGroups.none { it.addonId == selectedFilter }) {
+             onFilterSelected(null)
+@@ -90,7 +96,8 @@
+         }
+         filterChip(null, selectedFilter == null) { onFilterSelected(null) }
+         addonGroups.forEach { group ->
+-            filterChip(group, selectedFilter == group.addonId) { onFilterSelected(group.addonId) }
++            val count = if (group.isLoading) "…" else group.streams.size.toString()
++            filterChip(group.copy(addonName = "${group.addonName} ($count)"), selectedFilter == group.addonId) { onFilterSelected(group.addonId) }
+         }
+     }
+ }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
+@@ -281,8 +281,12 @@
+             }.orEmpty()
+         }
+ 
++    private fun maniaTier(item: SmartRankedStream) = with(item.stream) {
++        Mania.tier(behaviorHints.filename, title, description, name)
++    }
++
+     private fun playbackOrder(items: List<SmartRankedStream>, filters: SmartStreamFilters): List<SmartRankedStream> {
+-        val sorted = items.sortedWith(compareBy<SmartRankedStream> { it.info.isLowQuality }
++        val sorted = items.sortedWith(compareBy<SmartRankedStream> { it.info.isLowQuality }.thenBy { maniaTier(it) }
+             .thenBy { item -> SmartLanguageReader.priority.indexOfFirst { it in item.info.languages.codes }.let { if (it < 0) Int.MAX_VALUE else it } }
+             .thenByDescending { it.info.source != null }
+             .thenByDescending { filters.imax == ImaxMode.PREFER && it.info.isImax }
+@@ -323,7 +327,7 @@
+                 SmartRankedStream(stream, info, score(info, device, target, runtime) + bingeBonus, index)
+             }
+             .let { matchingStreams(it, settings.filters) }
+-        val ordered = playbackOrder(ranked, settings.filters)
++        val ordered = playbackOrder(ranked.filter { maniaTier(it) != 3 }, settings.filters)
+         val best = ordered.firstOrNull()
+         val goodEnough = best != null &&
+             best.info.instant == SmartInstant.YES &&
+@@ -343,7 +347,8 @@
+         val target = target(device, settings)
+         fun infoOf(stream: StreamItem): SmartStreamInfo = SmartStreamQuality.cached(stream)
+ 
+-        val candidates = allState.groups.flatMap { it.streams }
++        val rankGroups = if (nightFilter(listState.selectedFilter) != 0) listState.filteredGroups else allState.groups
++        val candidates = rankGroups.flatMap { it.streams }
+             .filter { it.isSelectableForPlayback(debridEnabled) }
+             .mapIndexed { index, stream ->
+                 val info = infoOf(stream)
+@@ -351,7 +356,7 @@
+             }
+         val eligible = if (settings.filters.imax == ImaxMode.ONLY) candidates.filter { it.info.isImax } else candidates
+         val matching = matchingStreams(eligible, settings.filters)
+-        val sized = playbackOrder(matching, settings.filters)
++        val sized = playbackOrder(matching.filter { maniaTier(it) != 3 }, settings.filters)
+         val top = sized.firstOrNull()
+         val best = top?.let { SmartPick(it.stream, it.info, reasons(it.info, device, target)) }
+ 
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
+@@ -101,7 +101,7 @@
+             )
+         }
+     }
+-    return SmartStreamsState(result, settings, device)
++    return SmartStreamsState(result?.takeIf { it.listState.selectedFilter == listState.selectedFilter }, settings, device)
+ }
+ 
+ private fun updateFilters(transform: (SmartStreamFilters) -> SmartStreamFilters) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsRepository.kt
+@@ -136,10 +136,12 @@
+         val streamBadgeRules = StreamBadgeSettingsRepository.snapshot()
+         val autoPlayMode = playerSettings.streamAutoPlayMode
+         val smartSettings = SmartStreamSettingsRepository.state.value
+-        val smartAutoPlay = !recovering && !manualSelection && smartSettings.autoPlay
++        val identityMeta = MetaDetailsRepository.peek(type, parentMetaId ?: videoId)
++        val chooseNight = Mania.edition(parentMetaId ?: videoId, identityMeta?.name ?: requestedTitle, identityMeta?.releaseInfo) != null
++        val smartAutoPlay = !recovering && !manualSelection && !chooseNight && smartSettings.autoPlay
+         val smartDevice = if (smartAutoPlay) currentSmartDeviceProfile() else null
+         val isAutoPlayEnabled = smartAutoPlay || (
+-            !recovering && !manualSelection && autoPlayMode != StreamAutoPlayMode.MANUAL &&
++            !recovering && !manualSelection && !chooseNight && autoPlayMode != StreamAutoPlayMode.MANUAL &&
+                 !(autoPlayMode == StreamAutoPlayMode.REGEX_MATCH &&
+                     !StreamAutoPlayPolicy.isRegexSelectionConfigured(playerSettings.streamAutoPlayRegex))
+             )
+@@ -160,7 +162,7 @@
+ 
+         // Enable direct auto-play flow if normal auto-play is enabled,
+         // OR if we have a persisted binge group in MANUAL mode
+-        val bingeGroupDirectFlow = !recovering && !manualSelection &&
++        val bingeGroupDirectFlow = !recovering && !manualSelection && !chooseNight &&
+             persistedBingeGroup != null &&
+             autoPlayMode == StreamAutoPlayMode.MANUAL
+         val isDirectAutoPlayFlow = isAutoPlayEnabled || bingeGroupDirectFlow
+@@ -174,7 +176,6 @@
+             )
+         }
+ 
+-        val identityMeta = MetaDetailsRepository.peek(type, parentMetaId ?: videoId)
+         val identity = com.nuvio.app.features.streams.ReleaseMatch(
+             identityMeta?.name ?: requestedTitle, identityMeta?.releaseInfo, season, episode, parentMetaId ?: videoId)
+         fun allowed(item: com.nuvio.app.features.streams.StreamItem) = identity.accepts(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamSearchSessions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamSearchSessions.kt
+@@ -321,7 +321,13 @@
+             )
+             log.d { "Fetching streams from: $url" }
+             val result = runCatchingUnlessCancelled {
+-                val payload = fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
++                val payload = try {
++                    fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
++                } catch (failure: Exception) {
++                    if (failure is kotlinx.coroutines.CancellationException || !Mania.timeout(failure.message)) throw failure
++                    kotlinx.coroutines.delay(1000)
++                    fetchAddonResponseText(url = url, forceRefresh = true)
++                }
+                 StreamParser.parse(
+                     payload = payload,
+                     addonName = addon.addonName,

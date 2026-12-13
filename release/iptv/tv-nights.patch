@@ -1,0 +1,269 @@
+--- a/app/src/main/java/com/nuvio/tv/core/player/ReleaseMatch.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/ReleaseMatch.kt
+@@ -10,9 +10,12 @@
+     private val requestedPart = part.findAll(base).lastOrNull { it.range.first > 0 && (it.range.last == base.lastIndex || it.value.contains(" ")) }
+     private val root = requestedPart?.let { base.substringBefore(it.value).trim() }.orEmpty().ifBlank { base }
+ 
++    private val maniaEdition = if (episodic) null else Mania.edition(id, title, release)
++
+     fun accepts(provider: String, filename: String?, label: String?, description: String?, name: String?): Boolean {
+         if (exempt || provider.trim().substringAfterLast("•").trim().equals("Kartoons", true)) return true
+         val data = listOfNotNull(filename, label, description, name).filter { it.isNotBlank() }
++        maniaEdition?.let { return Mania.matches(it, data) }
+         val lines = data.flatMap { it.lines() }.map { it.lowercase().replace('_', ' ') }
+         val fileLine = lines.firstOrNull { extension.containsMatchIn(it) && it.substringBeforeLast('.').length > 3 }
+         val text = lines.joinToString("\n")
+@@ -83,3 +86,73 @@
+         }
+     }
+ }
++
++internal object Mania {
++    private val editions = listOf("xxxvi","xxxvii","xxxviii","39","xl","xli","xlii")
++    private val ids = listOf("tt13865142","tt13865156","tt21386522","tt32283598","tt35885611")
++    private val event = Regex("""\bwrestle\s*mania\b""")
++    private val year = Regex("""\b20\d\d\b""")
++    private val space = Regex("""[^a-z0-9]+""")
++    private val first = Regex("""\b(?:saturday|night (?:01|1|one|i)|night1)\b""")
++    private val second = Regex("""\b(?:sunday|night (?:02|2|two|ii)|night2)\b""")
++    private val shorthand = Regex("""^([12]) (20\d\d) .*?\bnight\b""")
++    private fun clean(s: String) = space.replace(s.lowercase(), " ").trim()
++    private fun number(word: String): Int? = when (word) {
++        "xxxix" -> 39
++        else -> word.toIntOrNull()?.takeIf { it in 36..42 }
++            ?: editions.indexOf(word).takeIf { it >= 0 }?.plus(36)
++    }
++    fun edition(id: String, title: String, released: String? = null): Int? {
++        ids.indexOf(id).takeIf { it >= 0 }?.let { return it + 38 }
++        val s = clean(title)
++        val hit = event.find(s) ?: return null
++        val tail = s.drop(hit.range.last+1).trim()
++        return number(tail.substringBefore(" ")) ?: year.find(released.orEmpty()+" "+tail)
++            ?.value?.toInt()?.minus(1984)?.takeIf { it in 36..42 }
++    }
++    fun matches(edition: Int, fields: List<String>): Boolean {
++        val expected = (edition + 1984).toString()
++        var evidence = false
++        for (field in fields) {
++            val s = clean(field)
++            val hit = event.find(s) ?: continue
++            val tail = s.drop(hit.range.last+1).trim()
++            val word = tail.substringBefore(" ")
++            val n = number(word)
++            if (n != null && n != edition) return false
++            val years = year.findAll(tail).map { it.value }.toSet()
++            if (years.any { it != expected }) return false
++            if (word.length <= 2 && word.toIntOrNull() != null && n == null &&
++                shorthand.find(tail)?.groupValues?.get(2) != expected) return false
++            if (n == edition || expected in years) evidence = true
++        }
++        return evidence
++    }
++    fun night(vararg fields: String?): Int {
++        // A catalog may label both nights Saturday. Use a specific file before its generic listing.
++        val file = fields.firstOrNull().orEmpty()
++        if (fields.size > 1 && file.isNotBlank()) {
++            val exact = night(file)
++            if (exact != 0) return exact
++        }
++        val s = clean(fields.filterNotNull().joinToString(" "))
++        val hit = event.find(s) ?: return 0
++        val compact = shorthand.find(s.drop(hit.range.last+1).trim())?.groupValues?.get(1)
++        val a = first.containsMatchIn(s) || compact == "1"
++        val b = second.containsMatchIn(s) || compact == "2"
++        return if (a == b) 0 else if (a) 1 else 2
++    }
++    private val full = Regex("""\b1080[pi]?\b""")
++    private val hd = Regex("""\b720[pi]?\b""")
++    fun tier(vararg fields: String?): Int {
++        val text = clean(fields.filterNotNull().joinToString(" "))
++        if (!event.containsMatchIn(text)) return 0
++        return when {
++            "download only" in text -> 3
++            full.containsMatchIn(text) -> 0
++            hd.containsMatchIn(text) -> 1
++            else -> 2
++        }
++    }
++    fun timeout(message: String?) = message != null && listOf("timeout","timed out","504").any { message.contains(it,true) }
++}
+--- a/app/src/test/java/com/nuvio/tv/core/player/ReleaseMatchTest.kt
++++ b/app/src/test/java/com/nuvio/tv/core/player/ReleaseMatchTest.kt
+@@ -3,6 +3,28 @@
+ import org.junit.Test
+ 
+ class ReleaseMatchTest {
++ @Test fun twoNightReleases() {
++    val xl = ReleaseMatch("WrestleMania XL","2024",null,null,"tt21386522")
++    fun accepts(s:String) = xl.accepts("test",s,null,null,null)
++    check(accepts("WWE.WrestleMania.1.2024.PPV.Night.720p.WEBRip.mkv"))
++    check(accepts("WrestleMania 40 Sunday 2024"))
++    check(!accepts("WrestleMania 41 Saturday 2025"))
++    check(!accepts("WrestleMania 39 Sunday 2024"))
++    check(!accepts("WrestleMania XL 2025"))
++    check(!accepts("WrestleMania 1 2024"))
++    check(Mania.night("WWE.WrestleMania.2.2024.PPV.Night.720p") == 2)
++    check(Mania.night("WrestleMania 38 Night 01") == 1)
++    check(Mania.night("WrestleMania 41 Saturday") == 1)
++    check(Mania.night("WrestleMania 42 Sunday") == 2)
++    check(Mania.night("WrestleMania 41 Saturday Sunday") == 0)
++    check(Mania.night("WrestleMania 42 2026 1080p") == 0)
++    check(Mania.night("Saturday Night Live") == 0)
++    check(Mania.night("WrestleMania.2.2024.PPV.Night.720p","Wrestlemania XL Saturday") == 2)
++    check(Mania.tier("WrestleMania.42.1080p") < Mania.tier("WrestleMania 42 720p"))
++    check(Mania.tier("WrestleMania 42 1080p Download Only") == 3)
++    check(Mania.timeout("HTTP 504") && !Mania.timeout("403"))
++ }
++
+  @Test fun compareReleaseIdentities() {
+  var count=0
+  fun test(title:String,file:String,ok:Boolean,year:String?=null,s:Int?=null,e:Int?=null,addon:String="HdHub",id:String="tt123"){
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
+@@ -178,7 +178,8 @@
+         ?: profileManager.activeProfileId.value
+     private val currentProfileId = profileManager.activeProfileId
+     val downloadMode: Boolean = savedStateHandle.get<String>("downloadMode") == "true"
+-    private val manualSelection: Boolean = downloadMode ||
++    private val twoNights = com.nuvio.tv.core.player.Mania.edition(contentId ?: videoId, contentName ?: title, year) != null
++    private val manualSelection: Boolean = downloadMode || twoNights ||
+         savedStateHandle.get<String>("manualSelection") == "true"
+     private val streamCacheKey: String = "${contentType.lowercase()}|$videoId"
+     private val partyKey: String = com.nuvio.tv.core.party.partyMediaKey(
+@@ -740,7 +741,13 @@
+                 val allStreams = mergedAddonStreams.flattenInSearchOrder()
+                 // Results-page only: no extra search, delay, or request from details.
+                 prefetchTopUsenet(allStreams)
+-                val availableAddons = mergedAddonStreams.map { it.addonName }
++                val availableAddons = buildList<String> {
++                    if (twoNights) {
++                        if (allStreams.any { nightOf(it) == 1 }) add("Night 1")
++                        if (allStreams.any { nightOf(it) == 2 }) add("Night 2")
++                    }
++                    addAll(mergedAddonStreams.map { it.addonName })
++                }
+                 val unsupportedAddons = if (downloadMode) {
+                     sourceGroups.map { it.addonName }.toSet() - availableAddons.toSet()
+                 } else emptySet()
+@@ -1505,7 +1512,7 @@
+                 unplayable::played, availableFirst, unplayable::sibling)
+             if (groups == state.addonStreams) return@updateUiStateIfChanged state
+             val allStreams = groups.flattenInSearchOrder()
+-            val fullFiltered = state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams
++            val fullFiltered = state.selectedAddonFilter?.let { filter -> allStreams.filter { matchesChip(it, filter) } } ?: allStreams
+             streamFilterFullList = fullFiltered
+             val pageEnd = state.filteredStreams.size.coerceAtLeast(STREAM_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
+                 .coerceAtMost(fullFiltered.size)
+@@ -1538,8 +1545,18 @@
+      * The links of one view (All, or one source). With Best quality first they're ranked by the order worked
+      * out for every link; while that order is being worked out (off the main thread), links keep their source order.
+      */
++    private fun nightOf(item: Stream) = com.nuvio.tv.core.player.Mania.night(
++        item.behaviorHints?.filename, item.title, item.description, item.name
++    )
++
++    private fun matchesChip(item: Stream, chip: String): Boolean = when {
++        twoNights && chip == "Night 1" -> nightOf(item) == 1
++        twoNights && chip == "Night 2" -> nightOf(item) == 2
++        else -> item.addonGroupName == chip
++    }
++
+     private fun viewOf(all: List<Stream>, addonName: String?): List<Stream> {
+-        val chosen = if (addonName == null) all else all.filter { it.addonGroupName == addonName }
++        val chosen = if (addonName == null) all else all.filter { matchesChip(it, addonName) }
+         if (!listSortBestFirst || all.isEmpty()) return groupStreamsByProvider(chosen)
+         val order = listOrder
+         if (order == null || !order.covers(all)) scheduleListOrder(all)
+@@ -1557,7 +1574,7 @@
+                 updateUiStateIfChanged { state ->
+                     if (!order.covers(state.allStreams)) return@updateUiStateIfChanged state
+                     val full = order.apply(
+-                        state.selectedAddonFilter?.let { name -> state.allStreams.filter { it.addonGroupName == name } }
++                        state.selectedAddonFilter?.let { name -> state.allStreams.filter { matchesChip(it, name) } }
+                             ?: state.allStreams
+                     )
+                     streamFilterFullList = full
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+@@ -511,6 +511,9 @@
+                     sourceNotice = uiState.sourceNotice,
+                     streams = uiState.filteredStreams,
+                     availableAddons = uiState.availableAddons,
++                    sourceCounts = remember(uiState.allStreams) {
++                        uiState.allStreams.groupingBy { it.addonGroupName }.eachCount()
++                    },
+                     sourceChips = uiState.sourceChips,
+                     selectedAddonFilter = uiState.selectedAddonFilter,
+                     showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
+@@ -831,6 +834,7 @@
+     sourceNotice: Int? = null,
+     streams: List<Stream>,
+     availableAddons: List<String>,
++    sourceCounts: Map<String, Int>,
+     sourceChips: List<SourceChipItem>,
+     selectedAddonFilter: String?,
+     showFileSizeBadges: Boolean,
+@@ -1020,6 +1024,7 @@
+                             externalFocusRequesters = chipFocusRequesters,
+                             externalOrderedNames = orderedAddonNames,
+                             chipListState = chipListState,
++                            sourceCounts = sourceCounts,
+                             debugTag = "StreamScreen"
+                         )
+                     }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/StreamComponents.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/StreamComponents.kt
+@@ -282,6 +282,7 @@
+     onUpKey: (() -> Unit)? = null,
+     onFocusIndexChanged: (Int) -> Unit = {},
+     chipListState: LazyListState = rememberLazyListState(),
++    sourceCounts: Map<String, Int> = emptyMap(),
+     debugTag: String = "AddonFilterChips"
+ ) {
+     val isRtl = isRtlLayout()
+@@ -482,7 +483,7 @@
+             val isSelectable = addon in addons && chipStatus == SourceChipStatus.SUCCESS
+             val requesterIdx = if (hasRefresh) i + 2 else i + 1
+             SourceStatusFilterChip(
+-                name = addon,
++                name = sourceCounts[addon]?.let { "$addon ($it)" } ?: addon,
+                 isSelected = selectedAddon == addon,
+                 status = chipStatus,
+                 isSelectable = isSelectable,
+--- a/app/src/main/java/com/nuvio/tv/data/repository/StreamRepositoryImpl.kt
++++ b/app/src/main/java/com/nuvio/tv/data/repository/StreamRepositoryImpl.kt
+@@ -345,7 +345,12 @@
+                         var sourceCount: Int? = null
+                         var outcome = "incomplete"
+                         try {
+-                            val streamsResult = getStreamsFromAddon(addon, type, videoId)
++                            val initialLookup = getStreamsFromAddon(addon, type, videoId)
++                            val streamsResult = if (initialLookup is NetworkResult.Error &&
++                                (initialLookup.code == 504 || com.nuvio.tv.core.player.Mania.timeout(initialLookup.message))) {
++                                kotlinx.coroutines.delay(1000)
++                                getStreamsFromAddon(addon, type, videoId)
++                            } else initialLookup
+                             when (streamsResult) {
+                                 is NetworkResult.Success -> {
+                                     if (streamsResult.data.isNotEmpty()) {
+--- a/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
+@@ -64,14 +64,16 @@
+ 
+     @Synchronized
+     fun playBest(streams: List<Stream>): Stream? {
+-        val playable = streams.filter(::isPlayable)
++        fun tier(item: Stream) = Mania.tier(item.behaviorHints?.filename, item.title, item.description, item.name)
++        val playable = streams.filter { isPlayable(it) && tier(it) != 3 }
+         val live = playable.filter { stream ->
+             listOfNotNull(stream.name, stream.title, stream.description).any {
+                 it.contains("JioTVPlusProvider", ignoreCase = true)
+             }
+         }
+         val eligible = live.ifEmpty { playable }
+-        val first = if (live.isEmpty()) BestFilters.choose(eligible, ::bestRank) else
++        val first = if (live.isEmpty()) eligible.groupBy(::tier).toSortedMap().values
++            .firstNotNullOfOrNull { BestFilters.choose(it, ::bestRank) } else
+             live.firstOrNull { it.name?.contains(autoQuality) == true } ?: live.first()
+         attempt = first?.getStreamUrl()?.let { url ->
+             Attempt(url, eligible.filter { it.getStreamUrl() != url }, System.nanoTime())
