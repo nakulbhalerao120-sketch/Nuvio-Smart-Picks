@@ -1,0 +1,333 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEndEstimate.kt
+@@ -0,0 +1,7 @@
++package com.nuvio.app.features.player
++
++internal fun remainingWallTimeMs(position: Long, duration: Long, speed: Float): Long? {
++    if (duration <= 0L) return null
++    val rate = speed.takeIf { it.isFinite() && it > 0f } ?: 1f
++    return kotlin.math.ceil((duration - position.coerceIn(0L, duration)).toDouble() / rate).toLong()
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/PlayerEndEstimateTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app.features.player
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertNull
++
++class PlayerEndEstimateTest {
++    @Test fun handlesSpeedAndSeeks() {
++        assertEquals(500L, remainingWallTimeMs(500L, 1500L, 2f))
++        assertEquals(2000L, remainingWallTimeMs(-1L, 1000L, 0.5f))
++        assertEquals(0L, remainingWallTimeMs(1001L, 1000L, 1f))
++        assertEquals(1000L, remainingWallTimeMs(0L, 1000L, Float.NaN))
++        assertNull(remainingWallTimeMs(0L, 0L, 1f))
++    }
++}
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlOptions.kt
+@@ -0,0 +1,30 @@
++package com.nuvio.app.features.player
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object PlayerControlOptions {
++    private val end = mutableStateOf(true)
++    private val skip = mutableStateOf(true)
++    private val glass = mutableStateOf(true)
++    private var save: (String, Boolean) -> Unit = { _, _ -> }
++    var clock: (Long) -> String = { "" }
++        private set
++
++    fun initialize(read: (String) -> Boolean, write: (String, Boolean) -> Unit, format: (Long) -> String) {
++        end.value = read("end_time")
++        skip.value = read("skip_buttons")
++        glass.value = read("backgrounds")
++        save = write
++        clock = format
++    }
++
++    var showEnd: Boolean
++        get() = end.value
++        set(value) { end.value = value; save("end_time", value) }
++    var showSkip: Boolean
++        get() = skip.value
++        set(value) { skip.value = value; save("skip_buttons", value) }
++    var backgrounds: Boolean
++        get() = glass.value
++        set(value) { glass.value = value; save("backgrounds", value) }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -205,6 +205,13 @@
+         WatchProgressStorage.initialize(applicationContext)
+         StreamLinkCacheStorage.initialize(applicationContext)
+         SmartStreamSettingsStorage.initialize(applicationContext)
++        val appContextForClock = applicationContext
++        val controls = applicationContext.getSharedPreferences("player_control_options", 0)
++        com.nuvio.app.features.player.PlayerControlOptions.initialize(
++            read = { controls.getBoolean(it, true) },
++            write = { key, enabled -> controls.edit().putBoolean(key, enabled).apply() },
++            format = { ms -> android.text.format.DateFormat.getTimeFormat(appContextForClock).format(java.util.Date(ms)) },
++        )
+         val downloadUi = applicationContext.getSharedPreferences("download_ui", 0)
+         com.nuvio.app.features.downloads.DownloadButtonPreference.initialize(
+             downloadUi.getBoolean("show_button", true)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
+@@ -34,6 +34,30 @@
+         ) {
+             SettingsGroup(isTablet = isTablet) {
+                 SettingsSwitchRow(
++                    title = "Show end time",
++                    description = "Estimate when playback will finish at the current speed.",
++                    checked = com.nuvio.app.features.player.PlayerControlOptions.showEnd,
++                    isTablet = isTablet,
++                    onCheckedChange = { com.nuvio.app.features.player.PlayerControlOptions.showEnd = it },
++                )
++                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
++                    title = "Show skip buttons",
++                    description = "Show the 10-second back and forward buttons.",
++                    checked = com.nuvio.app.features.player.PlayerControlOptions.showSkip,
++                    isTablet = isTablet,
++                    onCheckedChange = { com.nuvio.app.features.player.PlayerControlOptions.showSkip = it },
++                )
++                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
++                    title = "Control backgrounds",
++                    description = "Shade the player header icons and time labels.",
++                    checked = com.nuvio.app.features.player.PlayerControlOptions.backgrounds,
++                    isTablet = isTablet,
++                    onCheckedChange = { com.nuvio.app.features.player.PlayerControlOptions.backgrounds = it },
++                )
++                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
+                     title = stringResource(Res.string.settings_playback_legacy_layout),
+                     description = stringResource(Res.string.settings_playback_legacy_layout_description),
+                     checked = settings.useLegacyPlayerLayout,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -445,6 +445,7 @@
+                 }
+             } else null,
+             onInteraction = { controlsActivityTick += 1 },
++            livePlayback = isLiveTv,
+             showPlaybackControls = controlsVisible,
+             onLockToggle = {
+                 if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPictureInPictureManager.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPictureInPictureManager.android.kt
+@@ -117,7 +117,9 @@
+         }
+     }
+ 
+-    private fun enterIfEligible(activity: Activity): Boolean {
++    fun supportsManualEntry(activity: Activity): Boolean = activity.canUsePictureInPicture()
++
++    fun enterIfEligible(activity: Activity): Boolean {
+         if (!activity.canUsePictureInPicture()) return false
+         if (!sessionState.isActive || !sessionState.isPlaying) return false
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInPictureInPictureMode) return false
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerPlatformEffects.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerPlatformEffects.kt
+@@ -72,3 +72,6 @@
+ 
+ @Composable
+ internal expect fun rememberPlatformPlayerGestureController(): PlayerGestureController?
++
++@androidx.compose.runtime.Composable
++internal expect fun manualPipAction(): (() -> Unit)?
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlayerPlatformEffects.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlayerPlatformEffects.ios.kt
+@@ -212,3 +212,6 @@
+         ?: scenes.firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
+     return scene?.screen ?: UIScreen.mainScreen
+ }
++
++@androidx.compose.runtime.Composable
++internal actual fun manualPipAction(): (() -> Unit)? = null
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPlatformEffects.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPlatformEffects.android.kt
+@@ -233,3 +233,14 @@
+             .coerceIn(0, 255)
+             .toFloat() / 255f
+ }
++
++@androidx.compose.runtime.Composable
++internal actual fun manualPipAction(): (() -> Unit)? {
++    val activity = LocalContext.current.findActivity() ?: return null
++    if (!PlayerPictureInPictureManager.supportsManualEntry(activity)) return null
++    return {
++        if (!PlayerPictureInPictureManager.enterIfEligible(activity)) {
++            android.widget.Toast.makeText(activity, "Start playback and allow picture-in-picture to use this button.", android.widget.Toast.LENGTH_SHORT).show()
++        }
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
+@@ -27,6 +27,7 @@
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Speed
+ import androidx.compose.material.icons.filled.SwapHoriz
++import androidx.compose.material.icons.filled.PictureInPictureAlt
+ import androidx.compose.material.icons.rounded.Build
+ import androidx.compose.material.icons.rounded.Flag
+ import androidx.compose.material.icons.rounded.Groups
+@@ -104,6 +105,7 @@
+     hideDetails: Boolean = false,
+     onNextEpisodeClick: (() -> Unit)? = null,
+     onInteraction: () -> Unit = {},
++    livePlayback: Boolean = false,
+     showPlaybackControls: Boolean = true,
+     onLockToggle: () -> Unit,
+     onBack: () -> Unit,
+@@ -306,6 +308,7 @@
+ 
+             if (showPlaybackControls && useLegacyLayout) {
+                 ProgressControls(
++                    livePlayback = livePlayback,
+                     playbackSnapshot = playbackSnapshot,
+                     displayedPositionMs = displayedPositionMs,
+                     metrics = metrics,
+@@ -347,7 +350,7 @@
+                             badges = badges,
+                         )
+                     }
+-                    PlayerChapterTitle(chapters = chapters, positionMs = displayedPositionMs)
++                    ChapterAndEndTime(chapters, displayedPositionMs, playbackSnapshot, livePlayback, metrics)
+                     PlayerTimeline(
+                         snapshot = playbackSnapshot,
+                         displayedPositionMs = displayedPositionMs,
+@@ -496,6 +499,16 @@
+                     horizontalArrangement = Arrangement.spacedBy(10.dp),
+                     verticalAlignment = Alignment.CenterVertically,
+                 ) {
++                    val pip = manualPipAction()
++                    if (pip != null) {
++                        PlayerHeaderIconButton(
++                            icon = Icons.Filled.PictureInPictureAlt,
++                            contentDescription = "Picture in picture",
++                            buttonSize = metrics.headerIconSize + 16.dp,
++                            iconSize = metrics.headerIconSize,
++                            onClick = pip,
++                        )
++                    }
+                     if (onSubmitIntroClick != null) {
+                         PlayerHeaderIconButton(
+                             icon = Icons.Rounded.Flag,
+@@ -571,7 +584,7 @@
+         modifier = Modifier
+             .size(buttonSize)
+             .clip(CircleShape)
+-            .background(Color.Black.copy(alpha = 0.35f))
++            .background(if (PlayerControlOptions.backgrounds) Color.Black.copy(alpha = 0.35f) else Color.Transparent)
+             .clickable(onClick = onClick),
+         contentAlignment = Alignment.Center,
+     ) {
+@@ -598,7 +611,7 @@
+         horizontalArrangement = Arrangement.spacedBy(metrics.centerGap),
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+-        SideControlButton(
++        if (PlayerControlOptions.showSkip) SideControlButton(
+             icon = Icons.Rounded.Replay10,
+             contentDescription = stringResource(Res.string.compose_player_seek_back_10),
+             metrics = metrics,
+@@ -610,7 +623,7 @@
+             metrics = metrics,
+             onClick = onTogglePlayback,
+         )
+-        SideControlButton(
++        if (PlayerControlOptions.showSkip) SideControlButton(
+             icon = Icons.Rounded.Forward10,
+             contentDescription = stringResource(Res.string.compose_player_seek_forward_10),
+             metrics = metrics,
+@@ -681,6 +694,7 @@
+ 
+ @Composable
+ private fun ProgressControls(
++    livePlayback: Boolean,
+     playbackSnapshot: PlayerPlaybackSnapshot,
+     displayedPositionMs: Long,
+     metrics: PlayerLayoutMetrics,
+@@ -704,11 +718,7 @@
+     val episodesPainter = appIconPainter(AppIconResource.PlayerEpisodes)
+ 
+     Column(modifier = modifier) {
+-        PlayerChapterTitle(
+-            chapters = chapters,
+-            positionMs = displayedPositionMs,
+-            modifier = Modifier.padding(horizontal = 14.dp),
+-        )
++        ChapterAndEndTime(chapters, displayedPositionMs, playbackSnapshot, livePlayback, metrics, Modifier.padding(horizontal = 14.dp))
+         PlayerSeekBar(
+             durationMs = playbackSnapshot.durationMs,
+             displayedPositionMs = displayedPositionMs,
+@@ -994,7 +1004,7 @@
+     Box(
+         modifier = Modifier
+             .clip(RoundedCornerShape(12.dp))
+-            .background(Color.Black.copy(alpha = 0.5f))
++            .background(if (PlayerControlOptions.backgrounds) Color.Black.copy(alpha = 0.5f) else Color.Transparent)
+             .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+             .padding(horizontal = 10.dp, vertical = 4.dp),
+     ) {
+@@ -1050,3 +1060,35 @@
+         )
+     }
+ }
++
++@Composable
++private fun ChapterAndEndTime(
++    chapters: List<PlayerChapter>,
++    position: Long,
++    snapshot: PlayerPlaybackSnapshot,
++    live: Boolean,
++    metrics: PlayerLayoutMetrics,
++    modifier: Modifier = Modifier,
++) {
++    val remaining = remainingWallTimeMs(position, snapshot.durationMs, snapshot.playbackSpeed)
++    if (live || !PlayerControlOptions.showEnd || remaining == null) {
++        PlayerChapterTitle(chapters, position, modifier)
++        return
++    }
++    val now = androidx.compose.runtime.produceState(kotlin.time.Clock.System.now().toEpochMilliseconds()) {
++        while (true) {
++            kotlinx.coroutines.delay(10_000L)
++            value = kotlin.time.Clock.System.now().toEpochMilliseconds()
++        }
++    }
++    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++        Box(Modifier.weight(1f)) { PlayerChapterTitle(chapters, position) }
++        val current = if (snapshot.isPlaying) kotlin.time.Clock.System.now().toEpochMilliseconds() else now.value
++        Text(
++            text = "Ends at " + PlayerControlOptions.clock(current + remaining),
++            color = Color.White,
++            fontSize = metrics.timeSize,
++            maxLines = 1,
++        )
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/FoldControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/FoldControls.kt
+@@ -242,7 +242,7 @@
+                     modifier = Modifier.width(SideTileWidth),
+                 )
+             }
+-            Tile(onClick = interact(onSeekBack), modifier = Modifier.weight(1f).fillMaxHeight()) {
++            if (PlayerControlOptions.showSkip) Tile(onClick = interact(onSeekBack), modifier = Modifier.weight(1f).fillMaxHeight()) {
+                 Icon(
+                     imageVector = Icons.Rounded.Replay10,
+                     contentDescription = stringResource(Res.string.compose_player_seek_back_10),
+@@ -270,7 +270,7 @@
+                     )
+                 }
+             }
+-            Tile(onClick = interact(onSeekForward), modifier = Modifier.weight(1f).fillMaxHeight()) {
++            if (PlayerControlOptions.showSkip) Tile(onClick = interact(onSeekForward), modifier = Modifier.weight(1f).fillMaxHeight()) {
+                 Icon(
+                     imageVector = Icons.Rounded.Forward10,
+                     contentDescription = stringResource(Res.string.compose_player_seek_forward_10),

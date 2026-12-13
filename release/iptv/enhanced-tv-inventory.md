@@ -26,7 +26,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Volume Boost** — Android AudioTrackModal and TV PlayerScreen expose audio amplification on supported engines. Enhanced swipe above 100% on mobile remains to verify.
 - **Stream Quality Chooser** — Pending source and device review.
 - **Info Button** — Both players render StreamInfoOverlay. Control placement in each layout and hardware checks pending.
-- **Picture in Picture button** — Pending source and device review.
+- **Picture in Picture button** — Android shared control header calls PlayerPictureInPictureManager on capable devices. No manual PiP entry in native TV. Fire TV capability testing pending.
 - **Gesture readouts** — Android PlayerScreenRuntimeGestureActions populates seek target, signed delta and volume/brightness level. PlayerGestureOverlay renders both layouts. Fire TV uses remote input. Verify readings on hardware.
 - **Swipe to Seek toggle** — Independent mobile touch setting in PlaybackInterfaceSettings, default on with profile storage. Fire TV uses remote seek in PlayerScreen and has no touch surface. Regression test passed and released in Android 204.
 - **Hardware keyboard shortcuts** — PlayerScreenRuntimeUi guards panels and saves progress on Escape. PlayerScreen uses alphabetic keyboard input for space, seek and volume when controls are hidden. Released with Android 202 and TV 1122. Verify with Bluetooth hardware and a remote.
@@ -46,13 +46,13 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Movie recommendations** — Pending source and device review.
 - **Night mode** — Both Media3 players have NightModeAudioProcessor and audio settings. Added processor tests to both CI builds. Native mpv and hardware checks pending.
 - **Anime4K** — Pending source and device review.
-- **Plain controls** — Pending source and device review.
+- **Plain controls** — Device-local end time toggle in both players. Android standard and legacy controls show a speed-adjusted estimate and can hide the seek buttons and header and time backgrounds. TV buttons already have transparent resting surfaces and D-pad seeking. Device checks pending.
 - **Title logo in the player** — Pending source and device review.
 - **Skip Intro timing** — Android and native TV Skip segments settings now store a local offset from -60 to +60 seconds. Intro, OP and mixed OP use the adjusted button time. Early display never triggers early automatic seeking. Check touch and remote on devices.
 - **Skip buttons on the right** — PlayerPlaybackOverlays stacks Next Episode above the measured skip control on Android. TV PlayerScreen places Skip at the end unless post-play actions coexist, preserving left/right focus. Device review pending.
 - **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.
 - **Download speed while loading** — Android and Fire TV Media3 loading status samples network transfers per source, excluding disk reads. P2P stats retained. Native mpv, Blu-ray and device verification outstanding.
-- **Mini player** — Pending source and device review.
+- **Mini player** — Android system PiP is distinct from Enhanced in-app browsing. Floating playback while navigating the catalog remains outstanding. No corresponding Fire TV mini player found.
 - **Private viewing** — Pending source and device review.
 
 ### Live TV
