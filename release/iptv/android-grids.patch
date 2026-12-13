@@ -1,0 +1,133 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/PosterGrid.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/PosterGrid.kt
+@@ -1,5 +1,7 @@
+ package com.nuvio.app.features.home.components
+ 
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalWindowInfo
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+@@ -36,6 +38,26 @@
+ import com.nuvio.app.features.home.MetaPreview
+ import com.nuvio.app.features.home.PosterShape
+ import com.nuvio.app.features.watching.application.WatchingState
++
++@Composable
++internal fun windowPosterColumns(availableWidth: Dp, library: Boolean = false): Int {
++    val window = LocalWindowInfo.current.containerSize
++    return with(LocalDensity.current) {
++        posterColumnsForWindow(availableWidth, window.width.toDp(), window.height.toDp(), library)
++    }
++}
++
++internal fun posterColumnsForWindow(available: Dp, width: Dp, height: Dp, library: Boolean): Int {
++    if (width <= 0.dp || height <= 0.dp) return posterGridColumnCountForWidth(available)
++    val tablet = minOf(width, height) >= 600.dp
++    val target = when {
++        width > height -> if (tablet) 7 else 6
++        library -> if (tablet) 5 else 3
++        else -> return posterGridColumnCountForWidth(available)
++    }
++    // A foldable pane or narrow split window may have less room than the screen.
++    return minOf(target, (available.value / 88f).toInt().coerceAtLeast(1))
++}
+ 
+ internal fun posterGridColumnCountForWidth(screenWidth: Dp): Int =
+     when {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
+@@ -62,7 +62,7 @@
+ import com.nuvio.app.features.home.components.HomeEmptyStateCard
+ import com.nuvio.app.features.home.components.homeSectionHorizontalPaddingForWidth
+ import com.nuvio.app.features.home.components.HomeSkeletonRow
+-import com.nuvio.app.features.home.components.posterGridColumnCountForWidth
++import com.nuvio.app.features.home.components.windowPosterColumns
+ import com.nuvio.app.features.watched.WatchedRepository
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.Flow
+@@ -233,9 +233,7 @@
+     BoxWithConstraints(
+         modifier = modifier.fillMaxSize(),
+     ) {
+-        val discoverColumns = remember(maxWidth) {
+-            posterGridColumnCountForWidth(maxWidth)
+-        }
++        val discoverColumns = windowPosterColumns(maxWidth)
+         val homeSectionPadding = remember(maxWidth) {
+             homeSectionHorizontalPaddingForWidth(maxWidth.value)
+         }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+@@ -88,7 +88,7 @@
+ import com.nuvio.app.features.servers.ServerRepository
+ import com.nuvio.app.features.home.components.HomePosterCard
+ import com.nuvio.app.features.home.components.HomeSkeletonRow
+-import com.nuvio.app.features.home.components.posterGridColumnCountForWidth
++import com.nuvio.app.features.home.components.windowPosterColumns
+ import com.nuvio.app.features.profiles.ProfileRepository
+ import com.nuvio.app.features.tracking.TrackingRefreshIntent
+ import com.nuvio.app.features.watched.WatchedRepository
+@@ -314,7 +314,7 @@
+     }
+ 
+     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+-        val gridColumns = remember(maxWidth) { posterGridColumnCountForWidth(maxWidth) }
++        val gridColumns = windowPosterColumns(maxWidth, library = true)
+ 
+         NuvioScreen(
+             modifier = Modifier.fillMaxSize(),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderDetailScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderDetailScreen.kt
+@@ -47,7 +47,7 @@
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
+-import androidx.compose.ui.unit.Dp
++import com.nuvio.app.features.home.components.windowPosterColumns
+ import androidx.compose.ui.unit.dp
+ import coil3.compose.AsyncImage
+ import com.nuvio.app.core.ui.NuvioPosterCard
+@@ -271,7 +271,7 @@
+         if (selectedTab == null) return
+ 
+         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+-            val columns = remember(maxWidth) { folderDetailGridColumnsForWidth(maxWidth) }
++            val columns = windowPosterColumns(maxWidth)
+ 
+             when {
+                 selectedTab.isLoading && selectedTab.items.isEmpty() -> LoadingIndicator()
+@@ -383,15 +383,6 @@
+     }
+ }
+ 
+-private fun folderDetailGridColumnsForWidth(screenWidth: Dp): Int =
+-    when {
+-        screenWidth >= 1400.dp -> 7
+-        screenWidth >= 1200.dp -> 6
+-        screenWidth >= 1000.dp -> 5
+-        screenWidth >= 840.dp -> 4
+-        else -> 3
+-    }
+-
+ @Composable
+ private fun LoadingIndicator() {
+     Box(
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/home/components/PosterGridDensityTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app.features.home.components
++
++import androidx.compose.ui.unit.dp
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class PosterGridDensityTest {
++    @Test fun windowRotationAndNarrowPanes() {
++        assertEquals(6, posterColumnsForWindow(780.dp, 780.dp, 360.dp, false))
++        assertEquals(7, posterColumnsForWindow(960.dp, 960.dp, 600.dp, true))
++        assertEquals(5, posterColumnsForWindow(640.dp, 640.dp, 960.dp, true))
++        assertEquals(3, posterColumnsForWindow(360.dp, 360.dp, 780.dp, false))
++        assertEquals(4, posterColumnsForWindow(360.dp, 960.dp, 600.dp, false))
++    }
++}
