@@ -1,0 +1,65 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
+@@ -535,23 +535,6 @@
+                 bottom = NuvioTheme.spacing.xl
+             )
+     ) {
+-        val settingsContext = androidx.compose.ui.platform.LocalContext.current
+-        SettingsActionRow(title = "Downloads", subtitle = "Watch saved movies and episodes offline", onClick = {
+-            com.nuvio.tv.offline.OfflineVideos.library(settingsContext)
+-        })
+-        SettingsActionRow(title = "Download location", subtitle = "Choose storage for new downloads", onClick = {
+-            com.nuvio.tv.offline.OfflineVideos.chooseLocation(settingsContext)
+-        })
+-        SettingsActionRow(title = "Search settings", subtitle = null, onClick = {
+-            searchTvSettings(settingsContext, visibleSections.associate { it.category to it.title }) { category, tmdb ->
+-                selectedCategory = category
+-                if (category == SettingsCategory.INTEGRATION) integrationSection =
+-                    if (tmdb) IntegrationSettingsSection.Tmdb else IntegrationSettingsSection.Hub
+-                allowDetailAutofocus = true
+-                pendingContentFocusCategory = category
+-                pendingContentFocusRequestId += 1L
+-            }
+-        })
+         SettingsWorkspaceSurface(
+             modifier = Modifier
+                 .fillMaxSize()
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/OfflineSettingsRows.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.tv.ui.screens.settings
++
++import androidx.compose.runtime.Composable
++
++@Composable
++internal fun OfflineSettingsRows() {
++    SettingsGroupCard {
++        val settingsContext = androidx.compose.ui.platform.LocalContext.current
++        SettingsActionRow(title = "Downloads", subtitle = "Watch saved movies and episodes offline", onClick = {
++            com.nuvio.tv.offline.OfflineVideos.library(settingsContext)
++        })
++        SettingsActionRow(title = "Download location", subtitle = "Choose storage for new downloads", onClick = {
++            com.nuvio.tv.offline.OfflineVideos.chooseLocation(settingsContext)
++        })
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackSettingsSections.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackSettingsSections.kt
+@@ -80,6 +80,7 @@
+                     )
+                 }
+             }
++            item(key = "offline_downloads") { OfflineSettingsRows() }
+         }
+         SettingsVerticalScrollIndicators(state = listState)
+     }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/EssentialPlaybackSettingsContent.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/EssentialPlaybackSettingsContent.kt
+@@ -158,6 +158,7 @@
+                     )
+                 }
+             }
++            item(key = "offline_downloads") { OfflineSettingsRows() }
+         }
+         SettingsVerticalScrollIndicators(state = listState)
+     }
