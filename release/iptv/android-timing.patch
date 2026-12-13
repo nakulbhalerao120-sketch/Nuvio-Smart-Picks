@@ -1,0 +1,200 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/IntroTiming.kt
+@@ -0,0 +1,10 @@
++package com.nuvio.app.features.player
++
++internal fun introButtonStart(type: String, start: Double, end: Double, seconds: Int): Double {
++    if (seconds == 0 || end <= start) return start
++    return when (type.lowercase()) {
++        "intro", "op", "mixed-op" ->
++            (start + seconds.coerceIn(-60, 60)).coerceIn(0.0, maxOf(start, end - 1.0))
++        else -> start
++    }
++}
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/player/IntroTimingTest.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.app.features.player
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class IntroTimingTest {
++    @Test fun introOffsetsRespectBoundsAndOtherSegments() {
++        fun checkStart(expected: Int, type: String, seconds: Int, end: Int = 45) {
++            assertEquals(expected, introButtonStart(type, 15.0, end.toDouble(), seconds).toInt())
++        }
++        checkStart(15, "intro", 0)
++        checkStart(10, "OP", -5)
++        checkStart(0, "mixed-op", -60)
++        checkStart(44, "intro", 60)
++        checkStart(75, "intro", 100, 150)
++        checkStart(15, "intro", -5, 12)
++        for (type in listOf("recap", "ed", "outro", "post-credits")) checkStart(15, type, -10)
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.kt
+@@ -151,6 +151,9 @@
+     fun saveStreamAutoPlayRegex(regex: String)
+     fun loadStreamAutoPlayTimeoutSeconds(): Int?
+     fun saveStreamAutoPlayTimeoutSeconds(seconds: Int)
++    fun loadIntroTiming(): Int
++    fun saveIntroTiming(seconds: Int)
++
+     fun loadSkipIntroEnabled(): Boolean?
+     fun loadAutoSkipMovieCredits(): Boolean?
+     fun loadAutoSkipSegmentTypes(): Set<String>?
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.android.kt
+@@ -1246,6 +1246,11 @@
+             ?.apply()
+     }
+ 
++    actual fun loadIntroTiming(): Int = preferences?.getInt("skip_intro_offset_seconds", 0) ?: 0
++    actual fun saveIntroTiming(seconds: Int) {
++        preferences?.edit()?.putInt("skip_intro_offset_seconds", seconds)?.apply()
++    }
++
+     actual fun loadSkipIntroEnabled(): Boolean? =
+         preferences?.let { sharedPreferences ->
+             val key = ProfileScopedKey.of(skipIntroEnabledKey)
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt
+@@ -1006,6 +1006,11 @@
+         NSUserDefaults.standardUserDefaults.setInteger(seconds.toLong(), forKey = ProfileScopedKey.of(streamAutoPlayTimeoutSecondsKey))
+     }
+ 
++    actual fun loadIntroTiming(): Int = NSUserDefaults.standardUserDefaults.integerForKey("skip_intro_offset_seconds").toInt()
++    actual fun saveIntroTiming(seconds: Int) {
++        NSUserDefaults.standardUserDefaults.setInteger(seconds.toLong(), forKey = "skip_intro_offset_seconds")
++    }
++
+     actual fun loadSkipIntroEnabled(): Boolean? {
+         val defaults = NSUserDefaults.standardUserDefaults
+         val key = ProfileScopedKey.of(skipIntroEnabledKey)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
+@@ -95,6 +95,7 @@
+     val streamAutoPlaySelectedPlugins: Set<String> = emptySet(),
+     val streamAutoPlayRegex: String = "",
+     val streamAutoPlayTimeoutSeconds: Int = 3,
++    val introTiming: Int = 0,
+     val skipIntroEnabled: Boolean = true,
+     val autoSkipSegmentTypes: Set<AutoSkipSegmentType> = emptySet(),
+     val animeSkipEnabled: Boolean = false,
+@@ -217,6 +218,7 @@
+     private var streamAutoPlaySelectedPlugins: Set<String> = emptySet()
+     private var streamAutoPlayRegex = ""
+     private var streamAutoPlayTimeoutSeconds = 3
++    private var introTiming = 0
+     private var skipIntroEnabled = true
+     private var autoSkipSegmentTypes: Set<AutoSkipSegmentType> = emptySet()
+     private var animeSkipEnabled = false
+@@ -326,6 +328,7 @@
+         streamAutoPlaySelectedPlugins = emptySet()
+         streamAutoPlayRegex = ""
+         streamAutoPlayTimeoutSeconds = 3
++        introTiming = 0
+         skipIntroEnabled = true
+         autoSkipSegmentTypes = emptySet()
+         animeSkipEnabled = false
+@@ -503,6 +506,7 @@
+             streamAutoPlayTimeoutSeconds = snapToAllowedTimeout(streamAutoPlayTimeoutSeconds)
+             PlayerSettingsStorage.saveStreamAutoPlayTimeoutSeconds(streamAutoPlayTimeoutSeconds)
+         }
++        introTiming = PlayerSettingsStorage.loadIntroTiming().coerceIn(-60, 60)
+         skipIntroEnabled = PlayerSettingsStorage.loadSkipIntroEnabled() ?: true
+         autoSkipSegmentTypes = PlayerSettingsStorage.loadAutoSkipSegmentTypes()
+             ?.mapNotNull(AutoSkipSegmentType::fromStoredValue)?.toSet() ?: buildSet {
+@@ -1138,6 +1142,13 @@
+         streamAutoPlayTimeoutSeconds = seconds
+         publish()
+         PlayerSettingsStorage.saveStreamAutoPlayTimeoutSeconds(seconds)
++    }
++
++    fun updateIntroTiming(seconds: Int) {
++        ensureLoaded()
++        introTiming = seconds.coerceIn(-60, 60)
++        publish()
++        PlayerSettingsStorage.saveIntroTiming(introTiming)
+     }
+ 
+     fun setSkipIntroEnabled(enabled: Boolean) {
+@@ -1534,6 +1545,7 @@
+             streamAutoPlaySelectedPlugins = streamAutoPlaySelectedPlugins,
+             streamAutoPlayRegex = streamAutoPlayRegex,
+             streamAutoPlayTimeoutSeconds = streamAutoPlayTimeoutSeconds,
++            introTiming = introTiming,
+             skipIntroEnabled = skipIntroEnabled,
+             autoSkipSegmentTypes = autoSkipSegmentTypes,
+             animeSkipEnabled = animeSkipEnabled,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackSkipSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackSkipSettings.kt
+@@ -52,6 +52,21 @@
+                     onCheckedChange = PlayerSettingsRepository::setSkipIntroEnabled,
+                 )
+                 SettingsGroupDivider(isTablet = isTablet)
++                SettingsSliderRow(
++                    title = "Skip Intro timing",
++                    value = settings.introTiming,
++                    valueText = { when {
++                        it < 0 -> "${-it}s earlier"
++                        it > 0 -> "${it}s later"
++                        else -> "On time"
++                    } },
++                    valueRange = -60..60,
++                    step = 1,
++                    isTablet = isTablet,
++                    enabled = settings.skipIntroEnabled && !settings.externalPlayerEnabled,
++                    onValueChange = PlayerSettingsRepository::updateIntroTiming,
++                )
++                SettingsGroupDivider(isTablet = isTablet)
+                 SettingsNavigationRow(
+                     title = stringResource(Res.string.settings_playback_auto_skip_segments),
+                     description = autoSkipSelectionSummary(settings.autoSkipSegmentTypes),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt
+@@ -723,7 +723,7 @@
+     LaunchedEffect(
+         playbackSnapshot.positionMs, playbackSnapshot.durationMs, playbackSnapshot.isPlaying, skipIntervals,
+         playerSettingsUiState.autoSkipSegmentTypes,
+-        playerSettingsUiState.skipIntroEnabled, isScrubbingTimeline, initialSeekApplied,
++        playerSettingsUiState.introTiming, playerSettingsUiState.skipIntroEnabled, isScrubbingTimeline, initialSeekApplied,
+         lastManualSkipSeekPositions,
+     ) {
+         recomputeChapterSkipIntervalsIfNeeded()
+@@ -735,10 +735,13 @@
+         lastManualSkipSeekPositions?.let { (fromMs, toMs) ->
+             autoSkippedIntervals += skipIntervals.intervalsAtSeekPositions(fromMs, toMs)
+         }
+-        val current = skipIntervals.firstOrNull { interval ->
+-            positionSec >= interval.startTime && positionSec < interval.endTime &&
++        val offset = playerSettingsUiState.introTiming
++        fun eligible(interval: com.nuvio.app.features.player.skip.SkipInterval) =
++            positionSec < interval.endTime &&
++                positionSec >= introButtonStart(interval.type, interval.startTime, interval.endTime, offset) &&
+                 interval.internalSkipAction(skipIntervals, playbackSnapshot.durationMs) != null
+-        }
++        val current = skipIntervals.firstOrNull { positionSec >= it.startTime && eligible(it) }
++            ?: if (offset < 0) skipIntervals.firstOrNull { eligible(it) } else null
+         if (current != activeSkipInterval) {
+             if (current != null) {
+                 // Keep dismissed state when replacing same segment type (e.g. API recap -> chapter recap)
+@@ -751,6 +754,7 @@
+                 // starts within 2s (chapter replacing API with a slightly later start).
+                 val posSec = playbackSnapshot.positionMs / 1000.0
+                 val nearby = skipIntervals.firstOrNull {
++                    introButtonStart(it.type, it.startTime, it.endTime, offset) == it.startTime &&
+                     segmentCategory(it.type) == segmentCategory(activeSkipInterval?.type ?: "") &&
+                         posSec < it.startTime &&
+                         it.startTime - posSec <= 2.0
+@@ -768,7 +772,7 @@
+             playerControllerSourceUrl == activeSourceUrl &&
+             playerSettingsUiState.skipIntroEnabled && playbackSnapshot.isPlaying &&
+             !isScrubbingTimeline && initialSeekApplied && !isPartyControlLocked &&
+-            current.shouldAutoSkip(playerSettingsUiState.autoSkipSegmentTypes) &&
++            positionSec >= current.startTime && current.shouldAutoSkip(playerSettingsUiState.autoSkipSegmentTypes) &&
+             current !in autoSkippedIntervals
+         ) {
+             val durationMs = playbackSnapshot.durationMs
