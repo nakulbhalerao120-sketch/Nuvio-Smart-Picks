@@ -1,0 +1,78 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamLanguages.kt
+@@ -51,7 +51,24 @@
+         "🇩🇰" to "da", "🇳🇴" to "no", "🇫🇮" to "fi", "🇷🇴" to "ro",
+     )
+ 
+-    val priority = listOf("hi", "mr", "en")
++    private val defaults = listOf("hi", "mr", "en")
++    fun order(primary: String?, secondary: String?): List<String> {
++        val selected = listOfNotNull(primary, secondary).mapNotNull { language ->
++            val code = language.trim().lowercase().substringBefore('-').substringBefore('_')
++            aliases[code] ?: tokenCodes[code] ?: code.takeIf { it.length == 2 && it.all { c -> c in 'a'..'z' } }
++        }
++        return (selected + defaults).distinct()
++    }
++
++    fun rank(codes: Set<String>, multi: Boolean, preferred: List<String>): Int {
++        val index = preferred.indexOfFirst { it in codes }
++        return when {
++            index >= 0 -> index
++            multi -> preferred.size
++            codes.isEmpty() -> preferred.size + 1
++            else -> preferred.size + 2
++        }
++    }
+     private val words = Regex("""[\p{L}\p{M}\p{N}]+""")
+     private val aliases = mapOf(
+         "hi" to "hi", "hin" to "hi", "hind" to "hi", "hindi" to "hi",
+@@ -60,7 +77,7 @@
+         "en" to "en", "eng" to "en", "english" to "en", "इंग्रजी" to "en", "अंग्रेजी" to "en",
+     )
+     fun audioCodes(text: String): Set<String> =
+-        words.findAll(text.lowercase()).mapNotNull { aliases[it.value] }.toSet()
++        words.findAll(text.lowercase()).mapNotNull { aliases[it.value] ?: tokenCodes[it.value] }.toSet()
+ 
+     private val multiTokens = setOf("multi", "dual", "multiaudio", "dualaudio")
+ 
+@@ -78,5 +95,9 @@
+         return SmartStreamLanguages(codes = codes, multiAudio = multi)
+     }
+ 
+-    fun preferredLanguages(): List<String> = priority
++    val priority: List<String> get() = preferredLanguages()
++    fun preferredLanguages(): List<String> {
++        val settings = com.nuvio.app.features.player.PlayerSettingsRepository.uiState.value
++        return order(settings.preferredAudioLanguage, settings.secondaryPreferredAudioLanguage)
++    }
+ }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamRanking.kt
+@@ -286,8 +286,9 @@
+     }
+ 
+     private fun playbackOrder(items: List<SmartRankedStream>, filters: SmartStreamFilters): List<SmartRankedStream> {
++        val audio = SmartLanguageReader.priority
+         val sorted = items.sortedWith(compareBy<SmartRankedStream> { it.info.isLowQuality }.thenBy { maniaTier(it) }
+-            .thenBy { item -> SmartLanguageReader.priority.indexOfFirst { it in item.info.languages.codes }.let { if (it < 0) Int.MAX_VALUE else it } }
++            .thenBy { item -> SmartLanguageReader.rank(item.info.languages.codes, item.info.languages.multiAudio, audio) }
+             .thenByDescending { it.info.source != null }
+             .thenByDescending { filters.imax == ImaxMode.PREFER && it.info.isImax }
+             .thenByDescending { if (filters.bigFiles != BigFileMode.OFF) it.info.sizeBytes ?: 0L else 0L }
+--- a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/streams/EnhancedRankingTest.kt
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/streams/EnhancedRankingTest.kt
+@@ -4,6 +4,14 @@
+ import kotlin.test.assertEquals
+ 
+ class EnhancedRankingTest {
++    @Test fun explicitAudioOrder() {
++        val order = SmartLanguageReader.order("en-US","mar")
++        assertEquals(listOf("en","mr","hi"),order)
++        assertEquals(listOf("hi","mr","en"),SmartLanguageReader.order("device",null))
++        assertEquals(0,SmartLanguageReader.rank(setOf("hi","en"),false,order))
++        assertEquals(1,SmartLanguageReader.rank(setOf("mr"),false,order))
++        assertEquals(3,SmartLanguageReader.rank(emptySet(),true,order))
++    }
+     private val screen = SmartScreenInfo(
+         longSidePx = 3840, shortSidePx = 2160, hdrFormats = emptySet(),
+         hevcHardware = true, av1Hardware = true, decodes4k = true,
