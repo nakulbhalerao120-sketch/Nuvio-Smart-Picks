@@ -34,7 +34,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Subtitle background per line** — Implemented in both StyledSubtitle renderers, default on with an optional single box. Released in builds 199 and 1119. Device verification pending.
 - **Subtitle shadow** — Existing settings on both platforms control shadow size and opacity in StyledSubtitle. Device review pending.
 - **Outline blur** — Android and Fire TV support levels 0–10 in subtitle settings. Layered strokes approximate a soft outline on older devices. Test sharpness and performance on hardware.
-- **Subtitle style per device** — Pending source and device review.
+- **Subtitle style per device** — Android and TV SharingRules default player subtitle appearance to local, including ASS styles. Explicit sharing selections override this default. Language and accessibility filters retain their existing policy. LocalSubtitleStyleTest checks both sync directions. Physical device verification pending.
 - **Custom subtitle fonts** — Fire TV has SubtitleFontPicker, SubtitleFontUploadServer and SubtitleFonts.kt validation for TTF and OTF. Android host CI passed SubtitleFontImportTest for importing, reloading, duplicate detection and malformed file rejection. Fire TV font validation, line height and low-memory worker policy passed in GitHub Actions run 48915626007. On-device rendering and script fallback still require verification.
 - **Hebrew subtitle punctuation fix** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Sync subtitles by ear** — Android Heard and Saw touch controls and native Fire TV delay slider OK and Up shortcuts implemented. Released in builds 199 and 1119. Device verification pending.
