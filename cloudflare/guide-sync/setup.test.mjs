@@ -30,3 +30,22 @@ test("setup saves are encrypted, revision-checked, restorable, and account-scope
   assert.equal((await request("DELETE")).status, 200);
   assert.equal((await request("GET")).status, 404);
 });
+
+import {resume} from "./resume.mjs";
+import worker from "./worker.mjs";
+test("resume isolates accounts and episodes, replaces a previous choice and rejects raw links", async () => {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec(readFileSync(new URL("./migrations/0003_resume_sources.sql",import.meta.url),"utf8"));
+  const db = {prepare(query) {const stmt=sql.prepare(query);return {bind(...args) {return {first:()=>stmt.get(...args), run:()=>stmt.run(...args)};}};}};
+  const key="a".repeat(64);
+  const call=(account,media,body)=>resume(new Request("https://example.org",{method:body?"PATCH":"GET",body}),db,account,media);
+  assert.equal((await worker.fetch(new Request("https://example.org/v1/resume/"+key),{})).status,401);
+  assert.equal((await call("a",key,"https://example.org/movie,,,,")).status,400);
+  assert.equal((await call("a",key,key+",,,,")).status,200);
+  assert.equal((await call("b",key)).status,404);
+  assert.equal((await call("a","b".repeat(64))).status,404);
+  await call("a",key,",,"+key+",,");
+  assert.equal(await (await call("a",key)).text(),",,"+key+",,");
+  sql.exec("UPDATE resume_sources SET saved=0");
+  assert.equal((await call("a",key)).status,404);
+});
