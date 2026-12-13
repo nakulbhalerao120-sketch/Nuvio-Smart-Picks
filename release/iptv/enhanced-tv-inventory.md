@@ -94,15 +94,15 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Smart Streams: sort & filters** — Android SmartStreamSettings defines all five modes and SmartStreamControls exposes filters. TV BestFilters applies device and file preferences to selection. Full TV list sorting parity remains open.
 - **Play best for this device** — Android SmartStreamRanking and TV StreamAutoPlaySelector.playBest with BestFilters are present. Verify the long-press explanation and real-device playback.
 - **Device-aware ranking** — TV display resolution tie-breaking passed CI in PR #13. PR #14 passed branch CI for device limits on TV and Android. See run 48934760115. Device testing pending.
-- **Preferred audio language** — Pending source and device review.
-- **Smart auto-play** — Pending source and device review.
+- **Preferred audio language** — Android SmartLanguageReader and TV AudioOrder use explicit primary and secondary audio codes followed by the custom Hindi, Marathi and English fallback. TV keeps the order through retries. Device and original language modes still use the custom fallback for ranking.
+- **Smart auto-play** — Android StreamsRepository calls SmartStreamRanking.rankForAutoPlay. TV StreamScreenViewModel collects sources and StreamAutoPlaySelector uses PLAY_BEST. Compare timeout and loading UI on devices.
 
 ### Library
 
 - **Library Calendar** — Pending source and device review.
-- **WeTrakr Library** — Pending source and device review.
-- **AniList Library** — Pending source and device review.
-- **PublicMetaDB Library** — Pending source and device review.
+- **WeTrakr Library** — No dedicated WeTrakr Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
+- **AniList Library** — Both native trees have anime identifiers through SIMKL. Direct library browsing still requires the AniList account integration.
+- **PublicMetaDB Library** — No dedicated PublicMetaDB Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
 
 ### Downloads
 
@@ -113,10 +113,10 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Tracking
 
-- **AniList** — Pending source and device review.
-- **WeTrakr** — Pending source and device review.
-- **PublicMetaDB** — Pending source and device review.
-- **Sign in with a code** — Pending source and device review.
+- **AniList** — SIMKL ID mapping in mobile SimklSyncModels and TV SimklEntryIndex does not provide direct sign-in. Direct account sync remains outstanding.
+- **WeTrakr** — No dedicated WeTrakr implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
+- **PublicMetaDB** — No dedicated PublicMetaDB implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
+- **Sign in with a code** — Android has TraktDeviceCodeDialog and TraktAuthRepository. TV uses TraktAuthService and SimklAuthRepository. Android SIMKL code flow remains to be ported or verified.
 
 ### Navigation & settings
 
@@ -124,7 +124,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Blurred bottom sheets** — Pending source and device review.
 - **Nav bar at the top** — Pending source and device review.
 - **DNS over HTTPS** — ForkDns supports encrypted Live TV lookups on both platforms. App-wide coverage for metadata, playback, tracking and images still needs review.
-- **Discord Rich Presence** — Pending source and device review.
+- **Discord Rich Presence** — No Discord Rich Presence implementation found in either native Kotlin tree. Account connection and playback reporting remain outstanding.
 
 ### iOS look and feel
 
