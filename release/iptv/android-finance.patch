@@ -1,0 +1,148 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/format/CurrencyDisplay.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.app.core.format
++
++import kotlin.math.abs
++
++/**
++ * Formats a TMDB money amount for display.
++ *
++ * TMDB reports budget and revenue in whole US dollars and uses `0` to mean "unknown" rather than
++ * omitting the field, so callers should treat non-positive values as missing.
++ *
++ * kotlin.text has no locale-aware number formatter in common code, so grouping is done by hand with
++ * plain commas — which matches how TMDB itself renders these figures.
++ */
++fun formatUsdAmountForDisplay(amount: Long?): String? {
++    if (amount == null || amount <= 0L) return null
++    return "$" + groupThousands(amount)
++}
++
++private fun groupThousands(value: Long): String {
++    val digits = abs(value).toString()
++    val builder = StringBuilder()
++    for ((index, char) in digits.withIndex()) {
++        if (index > 0 && (digits.length - index) % 3 == 0) {
++            builder.append(',')
++        }
++        builder.append(char)
++    }
++    return builder.toString()
++}
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/core/format/MovieAmountTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.app.core.format
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertNull
++
++class MovieAmountTest {
++    @Test fun reportsOnlyKnownDollarAmounts() {
++        assertNull(formatUsdAmountForDisplay(null))
++        assertNull(formatUsdAmountForDisplay(0L))
++        assertNull(formatUsdAmountForDisplay(-1L))
++        assertEquals("$999", formatUsdAmountForDisplay(999L))
++        assertEquals("$1,000", formatUsdAmountForDisplay(1000L))
++        assertEquals("$3,000,000,000", formatUsdAmountForDisplay(3000000000L))
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsModels.kt
+@@ -29,6 +29,8 @@
+     val country: String? = null,
+     val awards: String? = null,
+     val language: String? = null,
++    val budget: Long? = null,
++    val revenue: Long? = null,
+     val website: String? = null,
+     val hasScheduledVideos: Boolean = false,
+     val defaultVideoId: String? = null,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
+@@ -795,6 +795,8 @@
+             networks = enrichment.networks,
+             country = enrichment.countries.takeIf { it.isNotEmpty() }?.joinToString(", "),
+             language = enrichment.language,
++            budget = enrichment.budget,
++            revenue = enrichment.revenue,
+             moreLikeThis = enrichment.moreLikeThis,
+             moreLikeThisSource = MoreLikeThisSource.TMDB.takeIf { enrichment.moreLikeThis.isNotEmpty() },
+             collectionName = enrichment.collectionName,
+@@ -837,6 +839,8 @@
+                 runtime = enrichment.runtimeMinutes?.formatRuntime() ?: updated.runtime,
+                 country = enrichment.countries.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: updated.country,
+                 language = enrichment.language ?: updated.language,
++                budget = enrichment.budget ?: updated.budget,
++                revenue = enrichment.revenue ?: updated.revenue,
+             )
+         }
+ 
+@@ -1069,6 +1073,8 @@
+                 .mapNotNull { it.iso31661?.trim()?.takeIf(String::isNotBlank) }
+                 .ifEmpty { details.originCountry.filter(String::isNotBlank) },
+             language = details.originalLanguage?.trim()?.takeIf(String::isNotBlank),
++            budget = details.budget?.takeIf { it > 0L },
++            revenue = details.revenue?.takeIf { it > 0L },
+             productionCompanies = details.productionCompanies.mapNotNull { it.toMetaCompany() },
+             networks = details.networks.mapNotNull { it.toMetaCompany() },
+             collectionName = details.belongsToCollection?.name?.trim()?.takeIf(String::isNotBlank),
+@@ -1466,6 +1472,8 @@
+     val status: String?,
+     val countries: List<String>,
+     val language: String?,
++    val budget: Long? = null,
++    val revenue: Long? = null,
+     val productionCompanies: List<MetaCompany>,
+     val networks: List<MetaCompany>,
+     val collectionName: String? = null,
+@@ -1491,6 +1499,8 @@
+             status != null ||
+             countries.isNotEmpty() ||
+             language != null ||
++            budget != null ||
++            revenue != null ||
+             productionCompanies.isNotEmpty() ||
+             networks.isNotEmpty() ||
+             collectionItems.isNotEmpty() ||
+@@ -1900,6 +1910,8 @@
+     val networks: List<TmdbCompany> = emptyList(),
+     @SerialName("belongs_to_collection") val belongsToCollection: TmdbCollectionRef? = null,
+     @SerialName("number_of_seasons") val numberOfSeasons: Int? = null,
++    val budget: Long? = null,
++    val revenue: Long? = null,
+ )
+ 
+ @Serializable
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailAdditionalInfoSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailAdditionalInfoSection.kt
+@@ -21,6 +21,7 @@
+ import com.nuvio.app.features.details.MetaDetails
+ import com.nuvio.app.features.details.formatRuntimeForDisplay
+ import nuvio.composeapp.generated.resources.*
++import com.nuvio.app.core.format.formatUsdAmountForDisplay
+ import org.jetbrains.compose.resources.stringResource
+ 
+ @Composable
+@@ -49,6 +50,12 @@
+         meta.country?.let { add(stringResource(Res.string.details_origin_country) to it) }
+         meta.language?.let {
+             add(stringResource(Res.string.details_original_language) to it.uppercase())
++        }
++        formatUsdAmountForDisplay(meta.budget)?.let {
++            add(stringResource(Res.string.details_budget) to it)
++        }
++        formatUsdAmountForDisplay(meta.revenue)?.let {
++            add(stringResource(Res.string.details_revenue) to it)
+         }
+     }
+     if (rows.isEmpty()) return
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values/strings_movie_amounts.xml
+@@ -0,0 +1,4 @@
++<resources>
++    <string name="details_budget">Budget</string>
++    <string name="details_revenue">Revenue</string>
++</resources>

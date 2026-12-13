@@ -78,13 +78,13 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Episode navigator** — Pending source and device review.
 - **Progress on episode cards** — Android DetailSeriesContent renders NuvioProgressBar in both layouts. Fire TV EpisodesSection checks isInProgress before drawing progress. Device review pending.
 - **Original-language titles** — Pending source and device review.
-- **Budget and revenue** — Pending source and device review.
+- **Budget and revenue** — TMDB details and enrichment on Android and TV carry positive dollar figures into DetailAdditionalInfoSection and MetaDetailsScreen. Test coverage includes unknown amounts and figures above 32-bit limits. Device review pending.
 - **Icon action row** — Pending source and device review.
-- **Download button** — Pending source and device review.
+- **Download button** — Android DetailsDestinations supplies LocalDetailDownloadAction for movies and series through the action menu. Native MetaDetailsScreen exposes movie and episode download callbacks. Enhanced separate button visibility setting still pending.
 - **Trailer start with sound** — Android details uses MetaScreenSettingsRepository for start sound and a 0–10 second cancellable delay. TV uses TrailerSettingsDataStore for background sound and its existing delay. Full-screen TV stays audible. Device testing pending.
-- **In-app ratings** — Pending source and device review.
-- **Library icon on saved items** — Pending source and device review.
-- **Desktop hero on tablets** — Pending source and device review.
+- **In-app ratings** — TV MetaDetailsScreen opens RatingDialog for available titleRatingState. Android details controls and provider-specific episode and season rating sync remain to port or verify.
+- **Library icon on saved items** — Android DetailActionButtons uses isSaved and TV detail actions use isInLibrary to show Bookmark. Verify after a remote library change.
+- **Desktop hero on tablets** — Android MetaDetailsScreen already uses a tablet breakpoint, content width and dedicated action layout. Compare its hero and buttons on a tablet with Enhanced. TV uses a separate native details screen.
 
 ### Streams
 
