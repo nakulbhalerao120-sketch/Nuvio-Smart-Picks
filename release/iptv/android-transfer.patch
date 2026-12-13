@@ -1,0 +1,106 @@
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/LoadingTransfer.kt
+@@ -0,0 +1,46 @@
++package com.nuvio.app.features.player
++
++import androidx.media3.datasource.DataSource
++import androidx.media3.datasource.DataSpec
++import androidx.media3.datasource.TransferListener
++
++/** Per-source meter. Ignore disk reads and keep callbacks independent of the UI. */
++internal class LoadingTransfer(private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() }) : TransferListener {
++    private var start = now()
++    private var bytes = 0L
++    private var lastRate = 0L
++
++    fun track(factory: DataSource.Factory) = DataSource.Factory {
++        factory.createDataSource().also { it.addTransferListener(this) }
++    }
++
++    override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
++    override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
++    override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
++
++    @Synchronized
++    override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
++        if (isNetwork && bytesTransferred > 0) {
++            advance()
++            bytes += bytesTransferred
++        }
++    }
++
++    private fun advance() {
++        val time = now()
++        val elapsed = time - start
++        if (elapsed >= 750) {
++            lastRate = if (elapsed > 2000) 0L else bytes * 1000 / elapsed
++            bytes = 0L
++            start = time
++        }
++    }
++
++    @Synchronized
++    fun label(): String? {
++        advance()
++        if (lastRate <= 0L) return null
++        return if (lastRate < 1048576L) "${(lastRate / 1024).coerceAtLeast(1)} KB/s"
++        else java.lang.String.format(java.util.Locale.ROOT, "%.1f MB/s", lastRate / 1048576.0)
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+@@ -491,7 +491,9 @@
+     }
+     val nativeLiveReads = remember(protectedDataSourceFactory) { LiveBufferNativeReads(protectedDataSourceFactory) }
+     val liveTsFeed = remember(playerSourceKey) { AtomicReference<com.nuvio.app.features.livetv.player.LiveBufferTsFeed?>(null) }
++    val transfer = remember(playerSourceKey) { LoadingTransfer() }
+     val dataSourceFactory = remember(
++        transfer,
+         context,
+         sourceUrl,
+         sanitizedSourceHeaders,
+@@ -524,7 +526,7 @@
+         ).localConfiguration?.mimeType
+         val media = playerMediaDataSourceFactory(
+             context = context,
+-            upstream = upstream,
++            upstream = transfer.track(upstream),
+             sourceUrl = sourceUrl,
+             mimeType = mimeType,
+             continuousLive = continuousLive,
+@@ -824,7 +826,8 @@
+     }
+ 
+     fun dispatchExoPlayerSnapshot() {
+-        val snapshot = timeshift.snapshot(exoPlayer.snapshot())
++        val current = timeshift.snapshot(exoPlayer.snapshot())
++        val snapshot = if (current.isLoading) current.copy(transferRate = transfer.label()) else current
+         latestOnSnapshot.value(snapshot)
+         nowPlayingController.syncPlayback(snapshot)
+     }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerModels.kt
+@@ -319,6 +319,7 @@
+     val videoWidth: Int = 0,
+     val videoHeight: Int = 0,
+     val isSeekable: Boolean = false,
++    val transferRate: String? = null,
+ )
+ 
+ data class PlayerNowPlayingInfo(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -604,11 +604,11 @@
+             args.onBack()
+         },
+         openingLoadingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
+-            p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
++            p2pInitialLoadingMessage ?: listOfNotNull(playerLoadingStatusMessage(
+                 showStatus = true,
+                 controllerReady = playerController != null,
+                 snapshot = playbackSnapshot,
+-            )
++            ), playbackSnapshot.transferRate).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+         } else null,
+         p2pInitialLoadingProgress = p2pInitialLoadingProgress,
+         showP2pRebufferStats = showP2pRebufferStats,

@@ -51,7 +51,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Skip Intro timing** — Android and native TV Skip segments settings now store a local offset from -60 to +60 seconds. Intro, OP and mixed OP use the adjusted button time. Early display never triggers early automatic seeking. Check touch and remote on devices.
 - **Skip buttons on the right** — PlayerPlaybackOverlays stacks Next Episode above the measured skip control on Android. TV PlayerScreen places Skip at the end unless post-play actions coexist, preserving left/right focus. Device review pending.
 - **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.
-- **Download speed while loading** — Pending source and device review.
+- **Download speed while loading** — Android and Fire TV Media3 loading status samples network transfers per source, excluding disk reads. P2P stats retained. Native mpv, Blu-ray and device verification outstanding.
 - **Mini player** — Pending source and device review.
 - **Private viewing** — Pending source and device review.
 
@@ -62,15 +62,15 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Stalker Portal** — Native implementation identified in StalkerClient.kt and StalkerGateway.kt on both platforms. End-to-end parity with Enhanced remains unverified.
 - **TV guide (EPG)** — Native implementation identified in XmltvParser.kt on both platforms. End-to-end parity with Enhanced remains unverified.
 - **Quality chooser** — Pending source and device review.
-- **DRM channels** — Pending source and device review.
+- **DRM channels** — Partial. Both M3uParser implementations and M3uParserDrmTest cover Kodi playlist properties. Fire TV LiveTvMediaSourceBuilder handles Widevine and ClearKey. Android MultiviewMediaSource handles Widevine and the player has ClearKeyDrmSessionManager. Main Android license propagation and libmpv parity remain unverified. Test with licensed fixtures. Device verification pending.
 - **Category search** — Released for Android (195) and Fire TV (1115). Both passed CI. Physical device verification is pending.
-- **Show Live TV in navigation** — Pending source and device review.
+- **Show Live TV in navigation** — Android LiveTvSettingsPage and MainTabsDestination use showInSidebar. Fire TV SideMenuSettingsContent toggles the same setting. Android currently allows navigation with no configured source. Check first-run setup access before adding the upstream source gate. Device verification pending.
 
 ### Profiles
 
 - **Profile Insights** — Pending source and device review.
 - **Custom profile background** — Pending source and device review.
-- **Biometric unlock** — Pending source and device review.
+- **Biometric unlock** — Android port outstanding. Enhanced ProfileBiometricAuth.android.kt uses AndroidKeyStore. No corresponding BiometricPrompt found in either target. Preserve PIN fallback and invalidate on enrollment changes. Fire Stick remotes lack biometric sensors, so retain PIN there. Device verification pending.
 
 ### Details & discovery
 
@@ -130,7 +130,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Morphed Liquid Glass tab bar** — Requires iPhone and iOS 26 per Enhanced README. Native API unavailable on Android and Fire OS.
 - **Skia graphics engine** — Pending source and device review.
-- **Bundle CJK Font** — Pending source and device review.
+- **Bundle CJK Font** — Enhanced revision 02378b6 places NotoSans-Regular.ttf in iosApp resources. No matching Android or TV bundled CJK font identified. Check Chinese subtitle glyphs on both players before deciding whether a fallback font is needed. Device verification pending.
 - **Subtitles in Picture in Picture** — Pending source and device review.
 - **Dolby Vision in Picture in Picture** — Pending source and device review.
 
