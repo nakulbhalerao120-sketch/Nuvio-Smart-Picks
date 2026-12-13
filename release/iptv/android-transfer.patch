@@ -72,8 +72,8 @@
      }
  
      fun dispatchExoPlayerSnapshot() {
--        val snapshot = timeshift.snapshot(exoPlayer.snapshot())
-+        val current = timeshift.snapshot(exoPlayer.snapshot())
+-        val snapshot = timeshift.snapshot(exoPlayer.snapshot()).withFractionResumeHold(fractionResume)
++        val current = timeshift.snapshot(exoPlayer.snapshot()).withFractionResumeHold(fractionResume)
 +        val snapshot = if (current.isLoading) current.copy(transferRate = transfer.label()) else current
          latestOnSnapshot.value(snapshot)
          nowPlayingController.syncPlayback(snapshot)
