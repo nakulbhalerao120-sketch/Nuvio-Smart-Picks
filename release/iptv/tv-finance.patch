@@ -1,0 +1,149 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/domain/model/CurrencyDisplay.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.tv.domain.model
++
++import kotlin.math.abs
++
++/**
++ * Formats a TMDB money amount for display.
++ *
++ * TMDB reports budget and revenue in whole US dollars and uses `0` to mean "unknown" rather than
++ * omitting the field, so callers should treat non-positive values as missing.
++ *
++ * kotlin.text has no locale-aware number formatter in common code, so grouping is done by hand with
++ * plain commas — which matches how TMDB itself renders these figures.
++ */
++fun formatUsdAmountForDisplay(amount: Long?): String? {
++    if (amount == null || amount <= 0L) return null
++    return "$" + groupThousands(amount)
++}
++
++private fun groupThousands(value: Long): String {
++    val digits = abs(value).toString()
++    val builder = StringBuilder()
++    for ((index, char) in digits.withIndex()) {
++        if (index > 0 && (digits.length - index) % 3 == 0) {
++            builder.append(',')
++        }
++        builder.append(char)
++    }
++    return builder.toString()
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/domain/model/MovieAmountTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.tv.domain.model
++
++import org.junit.Test
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++
++class MovieAmountTest {
++    @Test fun reportsOnlyKnownDollarAmounts() {
++        assertNull(formatUsdAmountForDisplay(null))
++        assertNull(formatUsdAmountForDisplay(0L))
++        assertNull(formatUsdAmountForDisplay(-1L))
++        assertEquals("$999", formatUsdAmountForDisplay(999L))
++        assertEquals("$1,000", formatUsdAmountForDisplay(1000L))
++        assertEquals("$3,000,000,000", formatUsdAmountForDisplay(3000000000L))
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
+@@ -456,6 +456,8 @@
+     @Json(name = "vote_average") val voteAverage: Double? = null,
+     @Json(name = "vote_count") val voteCount: Int? = null,
+     @Json(name = "production_companies") val productionCompanies: List<TmdbCompany>? = null,
++    @Json(name = "budget") val budget: Long? = null,
++    @Json(name = "revenue") val revenue: Long? = null,
+     @Json(name = "networks") val networks: List<TmdbNetwork>? = null,
+     @Json(name = "production_countries") val productionCountries: List<TmdbCountry>? = null,
+     @Json(name = "origin_country") val originCountry: List<String>? = null,
+--- a/app/src/main/java/com/nuvio/tv/domain/model/Meta.kt
++++ b/app/src/main/java/com/nuvio/tv/domain/model/Meta.kt
+@@ -47,7 +47,9 @@
+     val hasLogo: Boolean? = null,
+     val hasLinks: Boolean? = null,
+     val hasVideos: Boolean? = null,
+-    val seasonPosters: Map<Int, String> = emptyMap()
++    val seasonPosters: Map<Int, String> = emptyMap(),
++    val budget: Long? = null,
++    val revenue: Long? = null,
+ ) {
+     val apiType: String
+         get() = type.toApiString(rawType)
+--- a/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbMetadataService.kt
++++ b/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbMetadataService.kt
+@@ -239,6 +239,8 @@
+                     ?.takeIf { it.isNotEmpty() }
+                     ?: details?.originCountry?.takeIf { it.isNotEmpty() }
+                 val language = details?.originalLanguage?.takeIf { it.isNotBlank() }
++                val budget = details?.budget?.takeIf { it > 0L }
++                val revenue = details?.revenue?.takeIf { it > 0L }
+                 val rawLocalizedTitle = (details?.title ?: details?.name)?.takeIf { it.isNotBlank() }
+                 val originalTitle = (details?.originalTitle ?: details?.originalName)
+                     ?.trim()?.takeIf { it.isNotBlank() }
+@@ -463,6 +465,7 @@
+                     poster == null && castMembers.isEmpty() && director.isEmpty() && writer.isEmpty() &&
+                     releaseInfo == null && rating == null && runtime == null && countries.isNullOrEmpty() && language == null &&
+                     productionCompanies.isEmpty() && networks.isEmpty() && ageRating == null && status == null &&
++                    budget == null && revenue == null &&
+                     trailers.isEmpty()
+                 ) {
+                     return@withContext null
+@@ -489,6 +492,8 @@
+                     status = status,
+                     countries = countries,
+                     language = language,
++                    budget = budget,
++                    revenue = revenue,
+                     collectionId = collectionId,
+                     collectionName = collectionName,
+                     originalTitle = originalTitle,
+@@ -1637,7 +1642,9 @@
+     val collectionName: String?,
+     val originalTitle: String? = null,
+     val alternativeTitles: List<String> = emptyList(),
+-    val trailers: List<MetaTrailer> = emptyList()
++    val trailers: List<MetaTrailer> = emptyList(),
++    val budget: Long? = null,
++    val revenue: Long? = null,
+ )
+ 
+ data class TmdbEpisodeEnrichment(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+@@ -983,6 +983,8 @@
+             country = enrichment.countries?.joinToString(", "),
+             awards = null,
+             language = enrichment.language,
++            budget = enrichment.budget,
++            revenue = enrichment.revenue,
+             links = emptyList(),
+             // Honor the "Disable Trailers in TMDB Enrichment" toggle even on
+             // this synthetic fallback meta (issue #1647). The main enrichment
+@@ -1756,7 +1758,9 @@
+                 status = enrichment.status ?: updated.status,
+                 ageRating = enrichment.ageRating ?: updated.ageRating,
+                 country = enrichment.countries?.joinToString(", ") ?: updated.country,
+-                language = enrichment.language ?: updated.language
++                language = enrichment.language ?: updated.language,
++                budget = enrichment.budget ?: updated.budget,
++                revenue = enrichment.revenue ?: updated.revenue
+             )
+         }
+ 
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -2094,7 +2094,9 @@
+     val detailFacts = listOf(
+         "Status" to meta.status, "Release Info" to meta.releaseInfo,
+         "Runtime" to meta.runtime?.let(::formatRuntime), "Certification" to meta.ageRating,
+-        "Origin Country" to meta.country, "Original Language" to meta.language?.uppercase()
++        "Origin Country" to meta.country, "Original Language" to meta.language?.uppercase(),
++        "Budget" to com.nuvio.tv.domain.model.formatUsdAmountForDisplay(meta.budget),
++        "Revenue" to com.nuvio.tv.domain.model.formatUsdAmountForDisplay(meta.revenue)
+     ).mapNotNull { (label, value) -> value?.takeIf { it.isNotBlank() }?.let { label to it } }
+     val factsFocus = remember { FocusRequester() }
+     val sectionFocus = buildMap<String, FocusRequester> {
