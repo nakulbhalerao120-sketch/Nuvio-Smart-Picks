@@ -1,0 +1,127 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/IntroTiming.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.tv.ui.screens.player
++
++internal fun introButtonStart(type: String, start: Double, end: Double, seconds: Int): Double {
++    if (seconds == 0 || end <= start) return start
++    return when (type.lowercase()) {
++        "intro", "op", "mixed-op" ->
++            (start + seconds.coerceIn(-60, 60)).coerceIn(0.0, maxOf(start, end - 1.0))
++        else -> start
++    }
++}
++
++internal object IntroTiming {
++    @Volatile var seconds: Int = 0
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/IntroTimingTest.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.tv.ui.screens.player
++
++import org.junit.Test
++import org.junit.Assert.assertEquals
++
++class IntroTimingTest {
++    @Test fun introOffsetsRespectBoundsAndOtherSegments() {
++        fun checkStart(expected: Int, type: String, seconds: Int, end: Int = 45) {
++            assertEquals(expected, introButtonStart(type, 15.0, end.toDouble(), seconds).toInt())
++        }
++        checkStart(15, "intro", 0)
++        checkStart(10, "OP", -5)
++        checkStart(0, "mixed-op", -60)
++        checkStart(44, "intro", 60)
++        checkStart(75, "intro", 100, 150)
++        checkStart(15, "intro", -5, 12)
++        for (type in listOf("recap", "ed", "outro", "post-credits")) checkStart(15, type, -10)
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
++++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+@@ -114,6 +114,8 @@
+             return
+         }
+         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
++        com.nuvio.tv.ui.screens.player.IntroTiming.seconds =
++            getSharedPreferences("intro_timing", MODE_PRIVATE).getInt("seconds", 0).coerceIn(-60, 60)
+         com.nuvio.tv.domain.model.WatchProgress.watchedPercent =
+             getSharedPreferences("watch_progress_settings", MODE_PRIVATE).getInt("threshold", 90)
+         val sharingPrefs=getSharedPreferences("settings_sharing",MODE_PRIVATE)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
+@@ -80,6 +80,9 @@
+ ) {
+     val internalPlayer = settings.playerPreference != PlayerPreference.EXTERNAL
+     val autoSkipEnabled = internalPlayer && settings.skipIntroEnabled
++    val contextForTiming = androidx.compose.ui.platform.LocalContext.current
++    val timing = com.nuvio.tv.ui.screens.player.IntroTiming
++    val offset = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(timing.seconds) }
+ 
+     SettingsToggleRow(
+         title = stringResource(R.string.playback_skip_intro),
+@@ -89,6 +92,25 @@
+         enabled = internalPlayer
+     )
+ 
++    SliderSettingsItem(
++        title = "Skip Intro timing",
++        value = offset.value,
++        valueText = when {
++            offset.value < 0 -> "${-offset.value}s earlier"
++            offset.value > 0 -> "${offset.value}s later"
++            else -> "On time"
++        },
++        minValue = -60,
++        maxValue = 60,
++        step = 1,
++        enabled = autoSkipEnabled,
++        onValueChange = { seconds ->
++            offset.value = seconds
++            timing.seconds = seconds
++            contextForTiming.getSharedPreferences("intro_timing", android.content.Context.MODE_PRIVATE)
++                .edit().putInt("seconds", seconds).apply()
++        }
++    )
+     SettingsSectionLabel(
+         text = stringResource(R.string.playback_auto_skip_segments),
+         description = stringResource(R.string.playback_auto_skip_segments_sub)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/SkipIntroVisibilityRules.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/SkipIntroVisibilityRules.kt
+@@ -10,10 +10,12 @@
+ ): SkipInterval? {
+     if (intervals.isEmpty()) return null
+     val positionSec = positionMs / 1000.0
+-    return intervals.find { interval ->
+-        interval.type != "post-credits" &&
+-            positionSec >= interval.startTime && positionSec < interval.endTime
+-    }
++    val offset = IntroTiming.seconds
++    fun eligible(interval: SkipInterval) =
++        interval.type != "post-credits" && positionSec < interval.endTime &&
++            positionSec >= introButtonStart(interval.type, interval.startTime, interval.endTime, offset)
++    return intervals.firstOrNull { positionSec >= it.startTime && eligible(it) }
++        ?: if (offset < 0) intervals.firstOrNull { eligible(it) } else null
+ }
+ 
+ internal fun nextActiveSkipInterval(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMetadata.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMetadata.kt
+@@ -504,6 +504,7 @@
+         val activeKey = active.autoSkipKey()
+         if (
+             segmentType != null &&
++            positionMs / 1000.0 >= active.startTime &&
+             segmentType in autoSkipSegmentTypes &&
+             activeKey !in autoSkippedIntervalKeys &&
+             !isPartyControlLocked
+@@ -517,7 +518,8 @@
+         // later start time. The 2s tolerance covers the typical 1s "Scene 1" -> "Recap" gap.
+         val positionSec = positionMs / 1000.0
+         val replacement = skipIntervals.firstOrNull {
+-            segmentCategory(it.type) == segmentCategory(currentActive.type) &&
++            introButtonStart(it.type, it.startTime, it.endTime, IntroTiming.seconds) == it.startTime &&
++                segmentCategory(it.type) == segmentCategory(currentActive.type) &&
+                 positionSec < it.startTime &&
+                 it.startTime - positionSec <= 2.0
+         }
