@@ -47,7 +47,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Night mode** — Both Media3 players have NightModeAudioProcessor and audio settings. Added processor tests to both CI builds. Native mpv and hardware checks pending.
 - **Anime4K** — Pending source and device review.
 - **Plain controls** — Device-local end time toggle in both players. Android standard and legacy controls show a speed-adjusted estimate and can hide the seek buttons and header and time backgrounds. TV buttons already have transparent resting surfaces and D-pad seeking. Device checks pending.
-- **Title logo in the player** — Pending source and device review.
+- **Title logo in the player** — Show title logo defaults off on each device. Android uses launch artwork or the existing metadata lookup in standard, timeline and folded controls. Fire TV uses player artwork including TMDB enrichment when enabled. Both retain text on image failure. Device checks pending.
 - **Skip Intro timing** — Android and native TV Skip segments settings now store a local offset from -60 to +60 seconds. Intro, OP and mixed OP use the adjusted button time. Early display never triggers early automatic seeking. Check touch and remote on devices.
 - **Skip buttons on the right** — PlayerPlaybackOverlays stacks Next Episode above the measured skip control on Android. TV PlayerScreen places Skip at the end unless post-play actions coexist, preserving left/right focus. Device review pending.
 - **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.

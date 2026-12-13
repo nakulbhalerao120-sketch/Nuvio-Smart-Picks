@@ -1,0 +1,490 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackTitleArt.kt
+@@ -0,0 +1,35 @@
++package com.nuvio.app.features.player
++
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.unit.dp
++import coil3.compose.SubcomposeAsyncImage
++
++internal val LocalPlaybackLogo = androidx.compose.runtime.compositionLocalOf<String?> { null }
++
++@Composable
++internal fun PlaybackTitleArt(
++    url: String?,
++    title: String,
++    modifier: Modifier = Modifier,
++    heightDp: Int = 40,
++    fallback: @Composable () -> Unit,
++) {
++    if (url.isNullOrBlank()) {
++        fallback()
++        return
++    }
++    SubcomposeAsyncImage(
++        model = url,
++        contentDescription = title,
++        modifier = modifier.widthIn(max = 240.dp).height(heightDp.dp),
++        contentScale = ContentScale.Fit,
++        alignment = Alignment.CenterStart,
++        loading = { fallback() },
++        error = { fallback() },
++    )
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlOptions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlOptions.kt
+@@ -3,6 +3,7 @@
+ import androidx.compose.runtime.mutableStateOf
+ 
+ internal object PlayerControlOptions {
++    private val logo = mutableStateOf(false)
+     private val end = mutableStateOf(true)
+     private val skip = mutableStateOf(true)
+     private val glass = mutableStateOf(true)
+@@ -11,6 +12,7 @@
+         private set
+ 
+     fun initialize(read: (String) -> Boolean, write: (String, Boolean) -> Unit, format: (Long) -> String) {
++        logo.value = read("title_logo")
+         end.value = read("end_time")
+         skip.value = read("skip_buttons")
+         glass.value = read("backgrounds")
+@@ -18,6 +20,9 @@
+         clock = format
+     }
+ 
++    var showLogo: Boolean
++        get() = logo.value
++        set(value) { logo.value = value; save("title_logo", value) }
+     var showEnd: Boolean
+         get() = end.value
+         set(value) { end.value = value; save("end_time", value) }
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -211,7 +211,7 @@
+         val appContextForClock = applicationContext
+         val controls = applicationContext.getSharedPreferences("player_control_options", 0)
+         com.nuvio.app.features.player.PlayerControlOptions.initialize(
+-            read = { controls.getBoolean(it, true) },
++            read = { controls.getBoolean(it, it != "title_logo") },
+             write = { key, enabled -> controls.edit().putBoolean(key, enabled).apply() },
+             format = { ms -> android.text.format.DateFormat.getTimeFormat(appContextForClock).format(java.util.Date(ms)) },
+         )
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
+@@ -34,6 +34,14 @@
+         ) {
+             SettingsGroup(isTablet = isTablet) {
+                 SettingsSwitchRow(
++                    title = "Show title logo",
++                    description = "Display artwork in player controls when available.",
++                    checked = com.nuvio.app.features.player.PlayerControlOptions.showLogo,
++                    isTablet = isTablet,
++                    onCheckedChange = { com.nuvio.app.features.player.PlayerControlOptions.showLogo = it },
++                )
++                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
+                     title = "Show end time",
+                     description = "Estimate when playback will finish at the current speed.",
+                     checked = com.nuvio.app.features.player.PlayerControlOptions.showEnd,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -327,7 +327,7 @@
+         ) {
+             PauseMetadataOverlay(
+                 title = liveTitleOr(title),
+-                logo = liveLogoOr(logo),
++                logo = liveLogoOr(logo?.takeIf { it.isNotBlank() } ?: playerMeta?.logo),
+                 isEpisode = isEpisode,
+                 seasonNumber = activeSeasonNumber,
+                 episodeNumber = activeEpisodeNumber,
+@@ -421,148 +421,152 @@
+         enter = fadeIn(),
+         exit = fadeOut(),
+     ) {
+-        PlayerControlsShell(
+-            title = liveTitleOr(title),
+-            streamTitle = activeStreamTitle,
+-            providerName = activeProviderName,
+-            seasonNumber = activeSeasonNumber,
+-            episodeNumber = activeEpisodeNumber,
+-            episodeTitle = activeEpisodeTitle,
+-            playbackSnapshot = playbackSnapshot,
+-            displayedPositionMs = displayedPositionMs,
+-            metrics = metrics,
+-            resizeMode = resizeMode,
+-            isLocked = playerControlsLocked,
+-            useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
+-            showRemainingTime = showRemainingTime,
+-            onRuntimeClick = { showRemainingTime = !showRemainingTime },
+-            releaseInfo = metaUiState.meta?.takeIf { it.id == parentMetaId }?.releaseInfo,
+-            badges = playerBadges,
+-            hideDetails = activeSkipInterval != null && !skipIntervalDismissed,
+-            onNextEpisodeClick = if (nextEpisodeInfo?.hasAired == true && !nextEpisodeAutoPlaySearching && nextEpisodeAutoPlayCountdown == null) {
+-                {
+-                    if (!partyBlocksControl()) playNextEpisode()
+-                }
+-            } else null,
+-            onInteraction = { controlsActivityTick += 1 },
+-            livePlayback = isLiveTv,
+-            showPlaybackControls = controlsVisible,
+-            onLockToggle = {
+-                if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
+-            },
+-            onBack = {
+-                flushWatchProgress()
+-                args.onBack()
+-            },
+-            onPartyClick = if (PartyRepository.available.collectAsStateWithLifecycle().value) {
+-                { openPartyPanel() }
+-            } else {
+-                null
+-            },
+-            partyActive = partyActive,
+-            onTogglePlayback = { togglePlayback() },
+-            onSeekBack = { seekBy(-10_000L) },
+-            onSeekForward = { seekBy(10_000L) },
+-            onResizeModeClick = { cycleResizeMode() },
+-            onSpeedClick = { cyclePlaybackSpeed() },
+-            onSubtitleClick = {
+-                refreshTracks()
+-                showSubtitleModal = true
+-            },
+-            onAudioClick = {
+-                refreshTracks()
+-                showAudioModal = true
+-            },
+-            onVideoSettingsClick = if (isIos) {
+-                {
+-                    showVideoSettingsModal = true
++        val artwork = if (PlayerControlOptions.showLogo && !isLiveTv)
++            logo?.takeIf { it.isNotBlank() } ?: playerMeta?.logo else null
++        androidx.compose.runtime.CompositionLocalProvider(LocalPlaybackLogo provides artwork) {
++            PlayerControlsShell(
++                title = liveTitleOr(title),
++                streamTitle = activeStreamTitle,
++                providerName = activeProviderName,
++                seasonNumber = activeSeasonNumber,
++                episodeNumber = activeEpisodeNumber,
++                episodeTitle = activeEpisodeTitle,
++                playbackSnapshot = playbackSnapshot,
++                displayedPositionMs = displayedPositionMs,
++                metrics = metrics,
++                resizeMode = resizeMode,
++                isLocked = playerControlsLocked,
++                useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
++                showRemainingTime = showRemainingTime,
++                onRuntimeClick = { showRemainingTime = !showRemainingTime },
++                releaseInfo = metaUiState.meta?.takeIf { it.id == parentMetaId }?.releaseInfo,
++                badges = playerBadges,
++                hideDetails = activeSkipInterval != null && !skipIntervalDismissed,
++                onNextEpisodeClick = if (nextEpisodeInfo?.hasAired == true && !nextEpisodeAutoPlaySearching && nextEpisodeAutoPlayCountdown == null) {
++                    {
++                        if (!partyBlocksControl()) playNextEpisode()
++                    }
++                } else null,
++                onInteraction = { controlsActivityTick += 1 },
++                livePlayback = isLiveTv,
++                showPlaybackControls = controlsVisible,
++                onLockToggle = {
++                    if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
++                },
++                onBack = {
++                    flushWatchProgress()
++                    args.onBack()
++                },
++                onPartyClick = if (PartyRepository.available.collectAsStateWithLifecycle().value) {
++                    { openPartyPanel() }
++                } else {
++                    null
++                },
++                partyActive = partyActive,
++                onTogglePlayback = { togglePlayback() },
++                onSeekBack = { seekBy(-10_000L) },
++                onSeekForward = { seekBy(10_000L) },
++                onResizeModeClick = { cycleResizeMode() },
++                onSpeedClick = { cyclePlaybackSpeed() },
++                onSubtitleClick = {
++                    refreshTracks()
++                    showSubtitleModal = true
++                },
++                onAudioClick = {
++                    refreshTracks()
++                    showAudioModal = true
++                },
++                onVideoSettingsClick = if (isIos) {
++                    {
++                        showVideoSettingsModal = true
++                        controlsVisible = true
++                    }
++                } else {
++                    null
++                },
++                onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
++                onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
++                chapters = chapters,
++                onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
++                onOpenInExternalPlayer = args.onOpenInExternalPlayer
++                    // External players cannot be handed ClearKey keys (or a portal's single-use links).
++                    ?.takeUnless { activeStalkerMediaPolicy != null || ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
++                    ?.let { openExternal ->
++                    {
++                        val loadedSubtitles = addonSubtitles
++                            .takeIf { it.isNotEmpty() }
++                            ?.map { sub ->
++                                SubtitleInput(
++                                    url = sub.url,
++                                    name = buildString {
++                                        if (!sub.addonName.isNullOrBlank()) append("[${sub.addonName}] ")
++                                        append(sub.display)
++                                    },
++                                    lang = sub.language,
++                                )
++                            }
++                        PlayerStreamsRepository.pauseSearchForPlayback()
++                        openExternal(
++                            ExternalPlayerPlaybackRequest(
++                                sourceUrl = activeSourceUrl,
++                                title = title,
++                                streamTitle = activeStreamTitle,
++                                sourceHeaders = activeSourceHeaders,
++                                resumePositionMs = playbackSnapshot.positionMs,
++                                durationMs = playbackSnapshot.durationMs.takeIf { it > 0L },
++                                playbackSession = playbackSession,
++                                subtitles = loadedSubtitles,
++                                season = activeSeasonNumber,
++                                episode = activeEpisodeNumber,
++                                episodeTitle = activeEpisodeTitle,
++                            ),
++                        )
++                    }
++                },
++                onSubmitIntroClick = if (
++                    isSeries &&
++                    playerSettingsUiState.introSubmitEnabled &&
++                    playerSettingsUiState.introDbApiKey.isNotBlank()
++                ) {
++                    { showSubmitIntroModal = true }
++                } else {
++                    null
++                },
++                onSwitchEngineClick = if (playerController?.playbackEngine != null && !playingSavedPlaylistDocument) {
++                    { showSwitchEngineConfirm = true }
++                } else {
++                    null
++                },
++                onStreamInfoClick = { openStreamInfo() },
++                parentalWarnings = parentalWarnings,
++                showParentalGuide = showParentalGuide,
++                onParentalGuideAnimationComplete = { showParentalGuide = false },
++                onScrubChange = { positionMs ->
++                    isScrubbingTimeline = true
++                    scrubbingPositionMs = positionMs
++                },
++                onScrubFinished = { positionMs ->
++                    val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
++                    if (targetMs == null) {
++                        isScrubbingTimeline = false
++                        scrubbingPositionMs = null
++                    } else {
++                        finishTimelineScrub(targetMs)
++                        playerController?.seekTo(targetMs)
++                        scheduleProgressSyncAfterSeek()
++                        publishPartyPlayback(positionMs = targetMs)
++                    }
++                },
++                horizontalSafePadding = horizontalSafePadding,
++                modifier = modifier,
++                foldLayout = folded,
++                gestureController = gestureController,
++                onWake = {
+                     controlsVisible = true
+-                }
+-            } else {
+-                null
+-            },
+-            onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
+-            onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
+-            chapters = chapters,
+-            onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
+-            onOpenInExternalPlayer = args.onOpenInExternalPlayer
+-                // External players cannot be handed ClearKey keys (or a portal's single-use links).
+-                ?.takeUnless { activeStalkerMediaPolicy != null || ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
+-                ?.let { openExternal ->
+-                {
+-                    val loadedSubtitles = addonSubtitles
+-                        .takeIf { it.isNotEmpty() }
+-                        ?.map { sub ->
+-                            SubtitleInput(
+-                                url = sub.url,
+-                                name = buildString {
+-                                    if (!sub.addonName.isNullOrBlank()) append("[${sub.addonName}] ")
+-                                    append(sub.display)
+-                                },
+-                                lang = sub.language,
+-                            )
+-                        }
+-                    PlayerStreamsRepository.pauseSearchForPlayback()
+-                    openExternal(
+-                        ExternalPlayerPlaybackRequest(
+-                            sourceUrl = activeSourceUrl,
+-                            title = title,
+-                            streamTitle = activeStreamTitle,
+-                            sourceHeaders = activeSourceHeaders,
+-                            resumePositionMs = playbackSnapshot.positionMs,
+-                            durationMs = playbackSnapshot.durationMs.takeIf { it > 0L },
+-                            playbackSession = playbackSession,
+-                            subtitles = loadedSubtitles,
+-                            season = activeSeasonNumber,
+-                            episode = activeEpisodeNumber,
+-                            episodeTitle = activeEpisodeTitle,
+-                        ),
+-                    )
+-                }
+-            },
+-            onSubmitIntroClick = if (
+-                isSeries &&
+-                playerSettingsUiState.introSubmitEnabled &&
+-                playerSettingsUiState.introDbApiKey.isNotBlank()
+-            ) {
+-                { showSubmitIntroModal = true }
+-            } else {
+-                null
+-            },
+-            onSwitchEngineClick = if (playerController?.playbackEngine != null && !playingSavedPlaylistDocument) {
+-                { showSwitchEngineConfirm = true }
+-            } else {
+-                null
+-            },
+-            onStreamInfoClick = { openStreamInfo() },
+-            parentalWarnings = parentalWarnings,
+-            showParentalGuide = showParentalGuide,
+-            onParentalGuideAnimationComplete = { showParentalGuide = false },
+-            onScrubChange = { positionMs ->
+-                isScrubbingTimeline = true
+-                scrubbingPositionMs = positionMs
+-            },
+-            onScrubFinished = { positionMs ->
+-                val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
+-                if (targetMs == null) {
+-                    isScrubbingTimeline = false
+-                    scrubbingPositionMs = null
+-                } else {
+-                    finishTimelineScrub(targetMs)
+-                    playerController?.seekTo(targetMs)
+-                    scheduleProgressSyncAfterSeek()
+-                    publishPartyPlayback(positionMs = targetMs)
+-                }
+-            },
+-            horizontalSafePadding = horizontalSafePadding,
+-            modifier = modifier,
+-            foldLayout = folded,
+-            gestureController = gestureController,
+-            onWake = {
+-                controlsVisible = true
+-                controlsActivityTick += 1
+-            },
+-        )
++                    controlsActivityTick += 1
++                },
++            )
++        }
+     }
+     AnimatedVisibility(
+         visible = folded && playerControlsLocked && !isInPip,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
+@@ -430,17 +430,19 @@
+                     modifier = Modifier.graphicsLayer { alpha = metadataAlpha },
+                     verticalArrangement = Arrangement.spacedBy(6.dp),
+                 ) {
+-                    Text(
+-                        text = title,
+-                        style = typeScale.titleLg.copy(
+-                            fontSize = metrics.titleSize,
+-                            lineHeight = metrics.titleSize * 1.16f,
+-                            fontWeight = FontWeight.Bold,
+-                        ),
+-                        color = Color.White,
+-                        maxLines = 2,
+-                        overflow = TextOverflow.Ellipsis,
+-                    )
++                    PlaybackTitleArt(LocalPlaybackLogo.current, title, heightDp = 36) {
++                        Text(
++                            text = title,
++                            style = typeScale.titleLg.copy(
++                                fontSize = metrics.titleSize,
++                                lineHeight = metrics.titleSize * 1.16f,
++                                fontWeight = FontWeight.Bold,
++                            ),
++                            color = Color.White,
++                            maxLines = 2,
++                            overflow = TextOverflow.Ellipsis,
++                        )
++                    }
+                     if (seasonNumber != null && episodeNumber != null && !episodeTitle.isNullOrBlank()) {
+                         val displayEpisodeTitle = localizedEpisodeTitle(episodeTitle, episodeNumber) ?: episodeTitle
+                         Text(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/FoldControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/FoldControls.kt
+@@ -369,13 +369,15 @@
+             verticalAlignment = Alignment.CenterVertically,
+         ) {
+             Column(modifier = Modifier.weight(1f)) {
+-                Text(
+-                    text = title,
+-                    style = typeScale.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+-                    color = Color.White,
+-                    maxLines = 1,
+-                    overflow = TextOverflow.Ellipsis,
+-                )
++                PlaybackTitleArt(LocalPlaybackLogo.current, title, heightDp = 25) {
++                    Text(
++                        text = title,
++                        style = typeScale.bodyMd.copy(fontWeight = FontWeight.SemiBold),
++                        color = Color.White,
++                        maxLines = 1,
++                        overflow = TextOverflow.Ellipsis,
++                    )
++                }
+                 if (seasonNumber != null && episodeNumber != null) {
+                     val episodeCode = stringResource(Res.string.compose_player_episode_code_full, seasonNumber, episodeNumber)
+                     val displayEpisodeTitle = localizedEpisodeTitle(episodeTitle, episodeNumber)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerTimeline.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerTimeline.kt
+@@ -60,17 +60,19 @@
+ ) {
+     val typeScale = MaterialTheme.nuvioTypeScale
+     Column(Modifier.padding(horizontal = PlayerTimelineContentInset)) {
+-        Text(
+-            text = title,
+-            style = typeScale.titleLg.copy(
+-                fontSize = metrics.titleSize,
+-                lineHeight = metrics.titleSize * 1.16f,
+-                fontWeight = FontWeight.SemiBold,
+-            ),
+-            color = Color.White,
+-            maxLines = 1,
+-            overflow = TextOverflow.Ellipsis,
+-        )
++        PlaybackTitleArt(LocalPlaybackLogo.current, title, heightDp = 36) {
++            Text(
++                text = title,
++                style = typeScale.titleLg.copy(
++                    fontSize = metrics.titleSize,
++                    lineHeight = metrics.titleSize * 1.16f,
++                    fontWeight = FontWeight.SemiBold,
++                ),
++                color = Color.White,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++            )
++        }
+         if (seasonNumber != null && episodeNumber != null) {
+             val episodeCode = stringResource(Res.string.compose_player_episode_code_full, seasonNumber, episodeNumber)
+             val displayEpisodeTitle = localizedEpisodeTitle(episodeTitle, episodeNumber)

@@ -1,0 +1,90 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlaybackTitleArt.kt
+@@ -0,0 +1,34 @@
++package com.nuvio.tv.ui.screens.player
++
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.unit.dp
++import coil3.compose.SubcomposeAsyncImage
++
++
++@Composable
++internal fun PlaybackTitleArt(
++    url: String?,
++    title: String,
++    modifier: Modifier = Modifier,
++    heightDp: Int = 40,
++    fallback: @Composable () -> Unit,
++) {
++    if (url.isNullOrBlank()) {
++        fallback()
++        return
++    }
++    SubcomposeAsyncImage(
++        model = url,
++        contentDescription = title,
++        modifier = modifier.widthIn(max = 240.dp).height(heightDp.dp),
++        contentScale = ContentScale.Fit,
++        alignment = Alignment.CenterStart,
++        loading = { fallback() },
++        error = { fallback() },
++    )
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
+@@ -176,6 +176,19 @@
+     val internalPlayer = settings.playerPreference != PlayerPreference.EXTERNAL
+ 
+     val preferences = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("player_control_options", 0)
++    val showLogo = androidx.compose.runtime.remember(preferences) {
++        androidx.compose.runtime.mutableStateOf(preferences.getBoolean("title_logo", false))
++    }
++    SettingsToggleRow(
++        title = "Show title logo",
++        subtitle = "Display artwork in player controls when available.",
++        checked = showLogo.value,
++        enabled = internalPlayer,
++        onToggle = {
++            showLogo.value = !showLogo.value
++            preferences.edit().putBoolean("title_logo", showLogo.value).apply()
++        }
++    )
+     val showEnd = androidx.compose.runtime.remember(preferences) {
+         androidx.compose.runtime.mutableStateOf(preferences.getBoolean("end_time", true))
+     }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -3058,14 +3058,20 @@
+                         uiState.title
+                     }
+ 
+-                    Text(
+-                        text = displayName,
+-                        modifier = Modifier.reportRightEdge("name", titleRights),
+-                        style = MaterialTheme.typography.headlineMedium,
+-                        color = Color.White,
+-                        maxLines = 1,
+-                        overflow = TextOverflow.Ellipsis
+-                    )
++                    val artworkContext = LocalContext.current
++                    val showArtwork = remember(artworkContext) {
++                        artworkContext.getSharedPreferences("player_control_options", 0).getBoolean("title_logo", false)
++                    }
++                    PlaybackTitleArt(if (showArtwork) uiState.logo else null, displayName, Modifier.reportRightEdge("name", titleRights), 48) {
++                        Text(
++                            text = displayName,
++                            modifier = Modifier.reportRightEdge("name", titleRights),
++                            style = MaterialTheme.typography.headlineMedium,
++                            color = Color.White,
++                            maxLines = 1,
++                            overflow = TextOverflow.Ellipsis
++                        )
++                    }
+ 
+                     if (uiState.currentSeason != null && uiState.currentEpisode != null) {
+                         val seasonEpisodeCode = stringResource(
