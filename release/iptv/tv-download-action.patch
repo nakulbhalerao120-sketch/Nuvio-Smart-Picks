@@ -1,0 +1,50 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/DownloadButtonPreference.kt
+@@ -0,0 +1,17 @@
++package com.nuvio.tv.livetv.ondemand
++
++import android.content.Context
++import androidx.compose.runtime.mutableStateOf
++
++internal object DownloadButtonPreference {
++    private val state = mutableStateOf<Boolean?>(null)
++
++    fun visible(context: Context): Boolean = state.value
++        ?: context.getSharedPreferences("download_ui", Context.MODE_PRIVATE).getBoolean("show_button", true)
++
++    fun update(context: Context, value: Boolean) {
++        context.getSharedPreferences("download_ui", Context.MODE_PRIVATE)
++            .edit().putBoolean("show_button", value).apply()
++        state.value = value
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt
+@@ -199,7 +199,14 @@
+                     onMenu = { pickFolder = true }
+                 )
+             }
+-            Spacer(Modifier.height(20.dp))
++            val showDownloadButton = DownloadButtonPreference.visible(context)
++            com.nuvio.tv.ui.screens.settings.SettingsToggleRow(
++                title = "Show download button",
++                subtitle = "Show Download on movie and episode pages.",
++                checked = showDownloadButton,
++                onToggle = { DownloadButtonPreference.update(context, !showDownloadButton) }
++            )
++            Spacer(Modifier.height(12.dp))
+ 
+             if (entries.isEmpty()) {
+                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -997,7 +997,8 @@
+                     onEpisodeManualPlayClick = playEpisodeManually,
+                     onPlayClick = playTitle,
+                     onDownload = onDownload?.takeIf {
+-                        meta.apiType.equals("movie", ignoreCase = true) || isSeriesLikeType(meta.apiType)
++                        com.nuvio.tv.livetv.ondemand.DownloadButtonPreference.visible(context) &&
++                            (meta.apiType.equals("movie", ignoreCase = true) || isSeriesLikeType(meta.apiType))
+                     }?.let { download -> { video -> download(meta, video) } },
+                     onPlayManuallyClick = playTitleManually,
+                     onEpisodeStartFromBeginningClick = onEpisodeStartFromBeginningClick@{ video ->

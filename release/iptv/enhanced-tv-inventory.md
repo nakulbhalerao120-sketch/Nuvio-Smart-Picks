@@ -80,7 +80,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Original-language titles** — Pending source and device review.
 - **Budget and revenue** — TMDB details and enrichment on Android and TV carry positive dollar figures into DetailAdditionalInfoSection and MetaDetailsScreen. Test coverage includes unknown amounts and figures above 32-bit limits. Device review pending.
 - **Icon action row** — Pending source and device review.
-- **Download button** — Android DetailsDestinations supplies LocalDetailDownloadAction for movies and series through the action menu. Native MetaDetailsScreen exposes movie and episode download callbacks. Enhanced separate button visibility setting still pending.
+- **Download button** — Downloads screen switch defaults on and persists per device. Android pins Download beside Play and keeps it in the menu while Shuffle owns the pinned slot. Fire TV gates movie and episode actions in MetaDetailsScreen. Check remote focus and small-screen layouts on hardware.
 - **Trailer start with sound** — Android details uses MetaScreenSettingsRepository for start sound and a 0–10 second cancellable delay. TV uses TrailerSettingsDataStore for background sound and its existing delay. Full-screen TV stays audible. Device testing pending.
 - **In-app ratings** — TV MetaDetailsScreen opens RatingDialog for available titleRatingState. Android details controls and provider-specific episode and season rating sync remain to port or verify.
 - **Library icon on saved items** — Android DetailActionButtons uses isSaved and TV detail actions use isInLibrary to show Bookmark. Verify after a remote library change.
