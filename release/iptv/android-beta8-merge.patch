@@ -1254,15 +1254,7 @@ diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/sync/ProfileSet
 index 30813756f..4ef447041 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/sync/ProfileSettingsSync.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/sync/ProfileSettingsSync.kt
-@@ -54,7 +54,6 @@ import kotlinx.coroutines.SupervisorJob
- import kotlinx.coroutines.flow.Flow
- import kotlinx.coroutines.flow.combine
- import kotlinx.coroutines.flow.debounce
--import kotlinx.coroutines.flow.distinctUntilChanged
- import kotlinx.coroutines.flow.drop
- import kotlinx.coroutines.flow.first
- import kotlinx.coroutines.flow.map
-@@ -568,20 +567,22 @@ object ProfileSettingsSync {
+@@ -568,20 +568,22 @@ object ProfileSettingsSync {
      @OptIn(FlowPreview::class)
      private fun observeLocalChangesAndPush() {
          observeJob = scope.launch {
