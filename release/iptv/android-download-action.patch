@@ -1,0 +1,127 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadButtonPreference.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.app.features.downloads
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object DownloadButtonPreference {
++    private val state = mutableStateOf(true)
++    private var persist: (Boolean) -> Unit = {}
++    val visible: Boolean get() = state.value
++
++    fun initialize(value: Boolean, save: (Boolean) -> Unit) {
++        state.value = value
++        persist = save
++    }
++
++    fun update(value: Boolean) {
++        state.value = value
++        persist(value)
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -202,6 +202,10 @@
+         WatchProgressStorage.initialize(applicationContext)
+         StreamLinkCacheStorage.initialize(applicationContext)
+         SmartStreamSettingsStorage.initialize(applicationContext)
++        val downloadUi = applicationContext.getSharedPreferences("download_ui", 0)
++        com.nuvio.app.features.downloads.DownloadButtonPreference.initialize(
++            downloadUi.getBoolean("show_button", true)
++        ) { visible -> downloadUi.edit().putBoolean("show_button", visible).apply() }
+         com.nuvio.app.features.downloads.DownloadNetworkGuard.initialize(applicationContext)
+         StreamBadgeSettingsStorage.initialize(applicationContext)
+         BingeGroupCacheStorage.initialize(applicationContext)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+@@ -154,6 +154,15 @@
+ 
+         val showId = selectedShowId
+         if (showId == null) {
++            item(key = "download_button_visibility") {
++                com.nuvio.app.features.settings.SettingsSwitchRow(
++                    title = "Show download button",
++                    description = "Show Download beside Play on movie and series pages.",
++                    checked = DownloadButtonPreference.visible,
++                    isTablet = false,
++                    onCheckedChange = DownloadButtonPreference::update,
++                )
++            }
+             item(key = "offline_destination") { DownloadLocationAction() }
+             if (picker != null) item(key = "playlist_destination") {
+                 TextButton(onClick = picker.choose) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt
+@@ -282,12 +282,23 @@
+     // The Calendar bell (Live TV): on = the show's new episodes are on your Calendar.
+     val bellTarget by CalendarBellHost.target.collectAsState()
+     val bellFollows by CalendarRepository.follows.collectAsState()
+-    val downloadAction = LocalDetailDownloadAction.current
++    val pinnedShuffle = shuffleAction?.takeIf { shuffleEnabled }
++    val downloadButton = LocalDetailDownloadAction.current
++        ?.takeIf { com.nuvio.app.features.downloads.DownloadButtonPreference.visible }
++        ?.let { download ->
++            DetailSecondaryAction(
++                label = stringResource(
++                    if (download.isSeries) Res.string.home_download_episodes else Res.string.home_download_movie,
++                ),
++                icon = Icons.Default.Download,
++                onClick = download.onClick,
++            )
++        }
+     val bellOn = bellTarget?.let { t -> bellFollows.any { it.id == t.id || it.imdbId == t.id || (t.imdb != null && (it.id == t.imdb || it.imdbId == t.imdb)) } } == true
+     DetailActionButtons(
+         playLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable),
+         playEnabled = playEnabled,
+-        pinnedAction = shuffleAction?.takeIf { shuffleEnabled },
++        pinnedAction = pinnedShuffle ?: downloadButton,
+         secondaryActions = buildList {
+             if (!shuffleEnabled) shuffleAction?.let(::add)
+             add(
+@@ -307,17 +318,8 @@
+                     onLongClick = onSaveLongClick,
+                 ),
+             )
+-            downloadAction?.let { download ->
+-                add(
+-                    DetailSecondaryAction(
+-                        label = stringResource(
+-                            if (download.isSeries) Res.string.home_download_episodes else Res.string.home_download_movie,
+-                        ),
+-                        icon = Icons.Default.Download,
+-                        onClick = download.onClick,
+-                    ),
+-                )
+-            }
++            // Active shuffle owns the pinned slot until it stops.
++            if (pinnedShuffle != null) downloadButton?.let { add(it) }
+             bellTarget?.let { t ->
+                 add(
+                     DetailSecondaryAction(
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/downloads/DownloadButtonPreferenceTest.kt
+@@ -0,0 +1,23 @@
++package com.nuvio.app.features.downloads
++
++import kotlin.test.Test
++import kotlin.test.assertFalse
++import kotlin.test.assertTrue
++
++class DownloadButtonPreferenceTest {
++    @Test fun changesPersistAcrossReinitialization() {
++        var saved = true
++        try {
++            DownloadButtonPreference.initialize(saved) { saved = it }
++            assertTrue(DownloadButtonPreference.visible)
++            DownloadButtonPreference.update(false)
++            assertFalse(saved)
++            DownloadButtonPreference.initialize(saved) { saved = it }
++            assertFalse(DownloadButtonPreference.visible)
++            DownloadButtonPreference.update(true)
++            assertTrue(saved)
++        } finally {
++            DownloadButtonPreference.initialize(true) {}
++        }
++    }
++}
