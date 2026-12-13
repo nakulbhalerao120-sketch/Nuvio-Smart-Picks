@@ -108,6 +108,7 @@ jobs:
           git apply "../release/iptv/$TARGET-finance.patch"
           git apply "../release/iptv/$TARGET-download-action.patch"
           git apply "../release/iptv/$TARGET-nights.patch"
+          git apply "../release/iptv/$TARGET-transfer.patch"
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi

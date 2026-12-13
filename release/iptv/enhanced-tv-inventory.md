@@ -51,7 +51,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Skip Intro timing** — Android and native TV Skip segments settings now store a local offset from -60 to +60 seconds. Intro, OP and mixed OP use the adjusted button time. Early display never triggers early automatic seeking. Check touch and remote on devices.
 - **Skip buttons on the right** — PlayerPlaybackOverlays stacks Next Episode above the measured skip control on Android. TV PlayerScreen places Skip at the end unless post-play actions coexist, preserving left/right focus. Device review pending.
 - **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.
-- **Download speed while loading** — Partial. Android PlayerScreenRuntimeUi displays P2P speed and Fire TV PlayerLoadingDiagnostics uses torrent speed. Ordinary HTTP loading still needs a per-playback transfer rate on both devices. Avoid substituting the adaptive bitrate estimate. Device verification pending.
+- **Download speed while loading** — Android and Fire TV Media3 loading status samples network transfers per source, excluding disk reads. P2P stats retained. Native mpv, Blu-ray and device verification outstanding.
 - **Mini player** — Pending source and device review.
 - **Private viewing** — Pending source and device review.
 

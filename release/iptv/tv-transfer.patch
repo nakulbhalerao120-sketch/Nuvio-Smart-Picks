@@ -1,0 +1,112 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/LoadingTransfer.kt
+@@ -0,0 +1,46 @@
++package com.nuvio.tv.ui.screens.player
++
++import androidx.media3.datasource.DataSource
++import androidx.media3.datasource.DataSpec
++import androidx.media3.datasource.TransferListener
++
++/** Per-source meter. Ignore disk reads and keep callbacks independent of the UI. */
++internal class LoadingTransfer(private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() }) : TransferListener {
++    private var start = now()
++    private var bytes = 0L
++    private var lastRate = 0L
++
++    fun track(factory: DataSource.Factory) = DataSource.Factory {
++        factory.createDataSource().also { it.addTransferListener(this) }
++    }
++
++    override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
++    override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
++    override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
++
++    @Synchronized
++    override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
++        if (isNetwork && bytesTransferred > 0) {
++            advance()
++            bytes += bytesTransferred
++        }
++    }
++
++    private fun advance() {
++        val time = now()
++        val elapsed = time - start
++        if (elapsed >= 750) {
++            lastRate = if (elapsed > 2000) 0L else bytes * 1000 / elapsed
++            bytes = 0L
++            start = time
++        }
++    }
++
++    @Synchronized
++    fun label(): String? {
++        advance()
++        if (lastRate <= 0L) return null
++        return if (lastRate < 1048576L) "${(lastRate / 1024).coerceAtLeast(1)} KB/s"
++        else java.lang.String.format(java.util.Locale.ROOT, "%.1f MB/s", lastRate / 1048576.0)
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt
+@@ -71,6 +71,8 @@
+ import javax.net.ssl.X509TrustManager
+ 
+ internal class PlayerMediaSourceFactory(private val context: Context) {
++    @Volatile internal var loadingTransfer = LoadingTransfer()
++        private set
+     // Ephemeral provider credentials stay in a per-hop policy, never in generic request headers.
+     var stalkerMediaPolicy: com.nuvio.tv.livetv.stalker.StalkerMediaPolicy? = null
+         set(value) {
+@@ -201,6 +203,8 @@
+         startupTrace: MovieStartupTrace.Attempt? = null,
+         clearKeys: String? = null
+     ): MediaSource {
++        val transfer = LoadingTransfer()
++        loadingTransfer = transfer
+         val sanitizedHeaders = sanitizeHeaders(headers)
+         // A Blu-ray folder plays its feature playlist, clip by clip.
+         val playlist = (bluray as? BlurayPlaylistResolver.RemoteLayout.Playlist)?.let { it.segmentUrls to it.durationsMs }
+@@ -319,7 +323,7 @@
+         }
+         val progressiveUpstreamFactory: DataSource.Factory =
+             RedirectReportingDataSource.Factory(
+-                networkProgressiveFactory, url,
++                transfer.track(networkProgressiveFactory), url,
+                 startupTrace = if (isHls || isDash) null else startupTrace
+             ) { resolvedUrl ->
+                 onStreamRedirected?.invoke(url, resolvedUrl)
+@@ -400,12 +404,12 @@
+         }
+ 
+         val mediaSource = when {
+-            isHls && !forceDefaultFactory -> HlsMediaSource.Factory(httpDataSourceFactory)
++            isHls && !forceDefaultFactory -> HlsMediaSource.Factory(transfer.track(httpDataSourceFactory))
+                 .setAllowChunklessPreparation(true)
+                 .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                 .apply { drmSessionManager?.let { manager -> setDrmSessionManagerProvider { manager } } }
+                 .createMediaSource(mediaItem)
+-            isDash && !forceDefaultFactory -> DashMediaSource.Factory(httpDataSourceFactory)
++            isDash && !forceDefaultFactory -> DashMediaSource.Factory(transfer.track(httpDataSourceFactory))
+                 .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                 .apply { drmSessionManager?.let { manager -> setDrmSessionManagerProvider { manager } } }
+                 .createMediaSource(mediaItem)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -1484,7 +1484,15 @@
+             message = if (uiState.isEpisodeAutoPlaySearching) {
+                 stringResource(R.string.stream_finding_source).takeIf { uiState.showPlayerLoadingStatus }
+             } else {
+-                uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream }
++                if (uiState.showLoadingOverlay && uiState.showPlayerLoadingStatus && !uiState.isTorrentStream) {
++                    val rate = androidx.compose.runtime.produceState<String?>(null, viewModel) {
++                        while (true) {
++                            value = viewModel.controller.mediaSourceFactory.loadingTransfer.label()
++                            kotlinx.coroutines.delay(500)
++                        }
++                    }
++                    listOfNotNull(uiState.loadingMessage, rate.value).takeIf { it.isNotEmpty() }?.joinToString(" · ")
++                } else uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream }
+             },
+             progress = uiState.loadingProgress.takeUnless { uiState.isEpisodeAutoPlaySearching },
+             modifier = Modifier
