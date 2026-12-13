@@ -1,0 +1,388 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/resume/ResumeCore.kt
+@@ -0,0 +1,68 @@
++package com.nuvio.resume
++
++// The only values sent to the sync service are scoped SHA-256 fingerprints.
++internal data class PlayedSource(
++    val url: String?, val addon: String?, val filename: String?, val description: String?,
++    val hash: String?, val index: Int?, val label: String?
++)
++
++internal object ResumeIdentity {
++    var digest: (String) -> String = { "" }
++    private fun normalized(s: String?) = s.orEmpty().trim().lowercase().replace(Regex("\\s+"), " ")
++
++    fun key(profile: Int, id: String?, season: Int?, episode: Int?, type: String?): String? {
++        if (id.isNullOrBlank()) return null
++        val kind = if (season != null && episode != null) "s${season}e$episode"
++            else if (type.equals("movie",true) && season == null && episode == null) "movie" else return null
++        return digest("resume1|$profile|${id.trim()}|$kind").ifEmpty { null }
++    }
++
++    fun encode(key: String, source: PlayedSource): String? {
++        val addon = normalized(source.addon)
++        val link = source.url.orEmpty().trim().takeIf {
++            it.startsWith("https://") || it.startsWith("http://")
++        }.orEmpty()
++        val torrent = normalized(source.hash)
++        val file = normalized(source.filename)
++        val text = normalized(source.description)
++        val path = link.substringBefore('?').substringBefore('#')
++        val leaf = path.substringAfterLast('/')
++        fun mark(value: String) = if (value.isEmpty()) "" else digest("$key|$value")
++        if (link.isEmpty() && torrent.isEmpty()) return null
++        val marks = listOf(
++            mark(link),
++            mark(if (torrent.isNotEmpty()) "$torrent|${source.index}" else ""),
++            mark(if (addon.isNotBlank() && file.length >= 8) "$addon|$file" else ""),
++            mark(if (addon.isNotBlank() && text.length >= 12) "$addon|${normalized(source.label)}|$text" else ""),
++            mark(if (leaf.length >= 16 && addon.isNotBlank()) "$addon|$path" else "")
++        )
++        return marks.joinToString(",").takeIf { marks.any { it.isNotEmpty() } }
++    }
++
++    fun <T> choose(key: String, saved: String, candidates: List<T>, describe: (T) -> PlayedSource): T? {
++        val wanted = saved.split(',')
++        if (wanted.size != 5) return null
++        var best: T? = null
++        var score = 0
++        var ambiguous = false
++        for (candidate in candidates) {
++            val fields = encode(key, describe(candidate))?.split(',') ?: continue
++            if (fields[1].isNotEmpty() && wanted[1].isNotEmpty() && fields[1] != wanted[1]) continue
++            if (fields[0].isNotEmpty() && fields[0] == wanted[0]) return candidate
++            if (fields[2].isNotEmpty() && wanted[2].isNotEmpty() && fields[2] != wanted[2]) continue
++            var rank = 0
++            for (i in 1..4) if (fields[i].isNotEmpty() && fields[i] == wanted[i]) rank += 1 shl (5-i)
++            if (rank > score) {
++                score = rank
++                best = candidate
++                ambiguous = false
++            } else if (rank == score) ambiguous = true
++        }
++        return best.takeUnless { ambiguous }
++    }
++}
++
++internal interface ResumeStore {
++    fun played(profile: Int, key: String, source: PlayedSource)
++    suspend fun get(profile: Int, key: String): String?
++}
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/resume/ResumeVault.kt
+@@ -0,0 +1,66 @@
++package com.nuvio.resume
++
++import kotlinx.coroutines.*
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++import okhttp3.RequestBody.Companion.toRequestBody
++
++internal class ResumeVault(
++    context: android.content.Context,
++    private val currentProfile: () -> Int,
++    private val login: () -> Pair<String, String>?
++) : ResumeStore {
++    private val prefs = context.applicationContext.getSharedPreferences("resume_fingerprints", 0)
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val mutex = Mutex()
++    private val http = okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
++        .callTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build()
++
++    init {
++        ResumeIdentity.digest = { value ->
++            val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
++            val digits = "0123456789abcdef"
++            buildString(64) {
++                for (byte in bytes) {
++                    append(digits[(byte.toInt() ushr 4) and 15])
++                    append(digits[byte.toInt() and 15])
++                }
++            }
++        }
++    }
++
++    private fun exchange(key: String, token: String, body: String?): String? {
++        val request = okhttp3.Request.Builder()
++            .url("https://nuvio-guide-sync.nakulbhalerao120.workers.dev/v1/resume/$key")
++            .header("Authorization", "Bearer $token")
++        if (body != null) request.patch(body.toRequestBody())
++        return http.newCall(request.build()).execute().use {
++            if (it.isSuccessful) it.body?.string() else null
++        }
++    }
++
++    override fun played(profile: Int, key: String, source: PlayedSource) {
++        if (profile != currentProfile()) return
++        val account = runCatching { login() }.getOrNull()
++        val local = ResumeIdentity.digest(account?.first ?: "local") + key
++        val data = ResumeIdentity.encode(key,source) ?: return
++        prefs.edit().putString(local,data).apply()
++        if (account == null) return
++        scope.launch {
++            mutex.withLock {
++                if (prefs.getString(local,null) == data && runCatching { login() }.getOrNull()?.first == account.first) runCatching { exchange(key,account.second,data) }
++            }
++        }
++    }
++
++    override suspend fun get(profile: Int, key: String): String? = withContext(Dispatchers.IO) {
++        if (profile != currentProfile()) return@withContext null
++        val account = runCatching { login() }.getOrNull()
++        val local = ResumeIdentity.digest(account?.first ?: "local") + key
++        val data = if (account == null) null else mutex.withLock {
++            runCatching { exchange(key,account.second,null) }.getOrNull()
++        }
++        if (profile != currentProfile() || runCatching { login() }.getOrNull()?.first != account?.first) return@withContext null
++        data?.takeIf { it.length in 68..324 } ?: prefs.getString(local,null)
++    }
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/resume/ResumeIdentityTest.kt
+@@ -0,0 +1,26 @@
++package com.nuvio.resume
++
++import org.junit.Test
++import org.junit.Assert.*
++
++class ResumeIdentityTest {
++    @Test fun resumeMatching() {
++        val old = ResumeIdentity.digest
++        try {
++            ResumeIdentity.digest = { it }
++            val key = ResumeIdentity.key(1,"tt1",1,2,"series")!!
++            assertTrue(key != ResumeIdentity.key(1,"tt1",1,3,"series"))
++            assertTrue(key != ResumeIdentity.key(2,"tt1",1,2,"series"))
++            assertNull(ResumeIdentity.key(1,"tt1",null,null,"series"))
++            val a = PlayedSource("https://example.org/play?a","A","episode02.mkv",null,null,null,null)
++            val b = a.copy(url="https://example.org/play?b")
++            val saved = ResumeIdentity.encode(key,a)!!
++            assertEquals(a, ResumeIdentity.choose(key,saved,listOf(b,a)){it})
++            assertEquals(b, ResumeIdentity.choose(key,saved,listOf(b)){it})
++            assertNull(ResumeIdentity.choose(key,saved,listOf(b,b.copy(url="https://example.org/c"))){it})
++            assertNull(ResumeIdentity.choose(key,saved,listOf(b.copy(filename="episode03.mkv"))){it})
++            val torrent = a.copy(hash="abc",index=1)
++            assertNull(ResumeIdentity.choose(key,ResumeIdentity.encode(key,torrent)!!,listOf(torrent.copy(index=2))){it})
++        } finally { ResumeIdentity.digest = old }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.tv.data.local
++
++import com.nuvio.resume.*
+ 
+ import androidx.datastore.preferences.core.Preferences
+ import androidx.datastore.preferences.core.edit
+@@ -43,8 +45,18 @@
+ @Singleton
+ class StreamLinkCacheDataStore @Inject constructor(
+     private val factory: ProfileDataStoreFactory,
+-    private val profileManager: ProfileManager
++    private val profileManager: ProfileManager,
++    @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
++    auth: io.github.jan.supabase.auth.Auth,
++    serverConfiguration: com.nuvio.tv.domain.model.ServerConfiguration
+ ) {
++    internal val resumeVault = ResumeVault(context, { profileManager.activeProfileId.value }) {
++            val config = serverConfiguration
++            if (config.isCustom || !android.net.Uri.parse(config.backendUrl).host.equals("api.nuvio.tv",true)) null
++            else auth.currentSessionOrNull()?.let { session ->
++                session.user?.id?.let { it to session.accessToken }
++            }
++        }
+     companion object {
+         private const val FEATURE = "stream_link_cache"
+         private const val PREF_PREFIX = "stream_link_"
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeController.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeController.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.tv.ui.screens.player
++
++import com.nuvio.resume.*
+ 
+ import com.nuvio.tv.data.repository.AddonEventDispatcher
+ import com.nuvio.tv.data.repository.AddonPlayerAction
+@@ -375,6 +377,11 @@
+                 .distinctUntilChanged()
+                 .collect { isPlaying ->
+                     com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = isPlaying
++                    if (isPlaying && !_uiState.value.isLive) {
++                        ResumeIdentity.key(profileId,contentId ?: currentVideoId,currentSeason,currentEpisode,contentType)?.let { key ->
++                            streamLinkCacheDataStore.resumeVault.played(profileId,key,PlayedSource(currentStreamUrl,currentAddonName,currentFilename,currentStreamDescription,currentInfoHash,currentFileIdx,_uiState.value.currentStreamName))
++                        }
++                    }
+                 }
+         }
+     }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.tv.ui.screens.home
++
++import com.nuvio.resume.*
+ 
+ import com.nuvio.tv.ui.theme.NuvioTheme
+ 
+@@ -220,7 +222,7 @@
+     val latestContinueWatchingClickAction = androidx.compose.runtime.rememberUpdatedState(uiState.continueWatchingClickAction)
+     val onContinueWatchingClickStable = remember(onContinueWatchingClick, onNavigateToDetail) {
+         { item: ContinueWatchingItem ->
+-            if (latestContinueWatchingClickAction.value.opensDetails(item)) {
++            if (item is ContinueWatchingItem.NextUp && latestContinueWatchingClickAction.value.opensDetails(item)) {
+                 when (item) {
+                     is ContinueWatchingItem.InProgress -> onNavigateToDetail(item.progress.contentId, item.progress.contentType, "")
+                     is ContinueWatchingItem.NextUp -> onNavigateToDetail(item.info.contentId, item.info.contentType, "")
+--- a/app/src/main/java/com/nuvio/tv/ui/navigation/Screen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/navigation/Screen.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.tv.ui.navigation
++
++import com.nuvio.resume.*
+ 
+ import android.os.SystemClock
+ import com.nuvio.tv.domain.model.Meta
+@@ -32,7 +34,7 @@
+             return "detail/$encodedItemId/$encodedItemType?addonBaseUrl=$encodedAddon&returnFocusSeason=${returnFocusSeason ?: ""}&returnFocusEpisode=${returnFocusEpisode ?: ""}&returnFocusAllowSeasonAdvance=$returnFocusAllowSeasonAdvance&returnToHomeOnBack=$returnToHomeOnBack&heroBackdropUrl=$encodedHeroBackdrop&playOnLoad=$playOnLoad&manualSelection=$manualSelection&chooseDownloadEpisode=$chooseDownloadEpisode"
+         }
+     }
+-    data object Stream : Screen("stream/{videoId}/{contentType}/{title}?poster={poster}&backdrop={backdrop}&logo={logo}&season={season}&episode={episode}&episodeName={episodeName}&genres={genres}&year={year}&contentId={contentId}&contentName={contentName}&runtime={runtime}&manualSelection={manualSelection}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&startFromBeginning={startFromBeginning}&contentLanguage={contentLanguage}&profileId={profileId}&downloadMode={downloadMode}") {
++    data object Stream : Screen("stream/{videoId}/{contentType}/{title}?poster={poster}&backdrop={backdrop}&logo={logo}&season={season}&episode={episode}&episodeName={episodeName}&genres={genres}&year={year}&contentId={contentId}&contentName={contentName}&runtime={runtime}&manualSelection={manualSelection}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&startFromBeginning={startFromBeginning}&contentLanguage={contentLanguage}&profileId={profileId}&downloadMode={downloadMode}&resumeSameSource={resumeSameSource}") {
+         private fun encode(value: String): String =
+             URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+ 
+@@ -57,7 +59,8 @@
+             startFromBeginning: Boolean = false,
+             contentLanguage: String? = null,
+             profileId: Int? = null,
+-            downloadMode: Boolean = false
++            downloadMode: Boolean = false,
++            resumeSameSource: Boolean = false
+         ): String {
+             val encodedVideoId = encode(videoId)
+             val encodedContentTypePath = encode(contentType)
+@@ -71,7 +74,7 @@
+             val encodedContentId = contentId?.let { encode(it) } ?: ""
+             val encodedContentName = contentName?.let { encode(it) } ?: ""
+             val encodedContentLanguage = contentLanguage?.let { encode(it) } ?: ""
+-            return "stream/$encodedVideoId/$encodedContentTypePath/$encodedTitle?poster=$encodedPoster&backdrop=$encodedBackdrop&logo=$encodedLogo&season=${season ?: ""}&episode=${episode ?: ""}&episodeName=$encodedEpisodeName&genres=$encodedGenres&year=$encodedYear&contentId=$encodedContentId&contentName=$encodedContentName&runtime=${runtime ?: ""}&manualSelection=$manualSelection&returnToDetailOnBack=$returnToDetailOnBack&returnToHomeOnBack=$returnToHomeOnBack&startFromBeginning=$startFromBeginning&contentLanguage=$encodedContentLanguage&profileId=${profileId ?: ""}&downloadMode=$downloadMode"
++            return "stream/$encodedVideoId/$encodedContentTypePath/$encodedTitle?poster=$encodedPoster&backdrop=$encodedBackdrop&logo=$encodedLogo&season=${season ?: ""}&episode=${episode ?: ""}&episodeName=$encodedEpisodeName&genres=$encodedGenres&year=$encodedYear&contentId=$encodedContentId&contentName=$encodedContentName&runtime=${runtime ?: ""}&manualSelection=$manualSelection&returnToDetailOnBack=$returnToDetailOnBack&returnToHomeOnBack=$returnToHomeOnBack&startFromBeginning=$startFromBeginning&contentLanguage=$encodedContentLanguage&profileId=${profileId ?: ""}&downloadMode=$downloadMode&resumeSameSource=$resumeSameSource"
+         }
+     }
+     data object Player : Screen("player/{streamUrl}/{title}?streamName={streamName}&year={year}&headers={headers}&contentId={contentId}&contentType={contentType}&contentName={contentName}&poster={poster}&backdrop={backdrop}&logo={logo}&videoId={videoId}&season={season}&episode={episode}&episodeTitle={episodeTitle}&bingeGroup={bingeGroup}&autoPlayNav={autoPlayNav}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&filename={filename}&videoHash={videoHash}&videoSize={videoSize}&startFromBeginning={startFromBeginning}&addonName={addonName}&addonLogo={addonLogo}&streamDescription={streamDescription}&infoHash={infoHash}&fileIdx={fileIdx}&sources={sources}&contentLanguage={contentLanguage}&cloudSessionToken={cloudSessionToken}&launchStartedAtMs={launchStartedAtMs}&profileId={profileId}&audioDelayMs={audioDelayMs}&audioDelayLanguage={audioDelayLanguage}&fromLinkCache={fromLinkCache}&streamType={streamType}&clearKeys={clearKeys}") {
+--- a/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.tv.ui.navigation
++
++import com.nuvio.resume.*
+ 
+ import kotlinx.coroutines.launch
+ import com.nuvio.tv.ui.theme.NuvioMotion
+@@ -321,6 +323,7 @@
+             ): String {
+                 return when (item) {
+                     is ContinueWatchingItem.InProgress -> Screen.Stream.createRoute(
++                        resumeSameSource = !manualSelection && !startFromBeginning && !downloadMode,
+                         videoId = item.progress.videoId.ifBlank { if (downloadMode) item.progress.contentId else "" },
+                         contentType = item.progress.contentType,
+                         title = item.progress.name,
+@@ -878,6 +881,7 @@
+                     nullable = true
+                     defaultValue = null
+                 },
++                navArgument("resumeSameSource") { type = NavType.StringType; defaultValue = "false" },
+                 navArgument("downloadMode") {
+                     type = NavType.StringType
+                     defaultValue = "false"
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.tv.ui.screens.stream
++
++import com.nuvio.resume.*
+ 
+ import android.content.Context
+ import android.util.Log
+@@ -181,6 +183,7 @@
+     private val twoNights = com.nuvio.tv.core.player.Mania.edition(contentId ?: videoId, contentName ?: title, year) != null
+     private val manualSelection: Boolean = downloadMode || twoNights ||
+         savedStateHandle.get<String>("manualSelection") == "true"
++    private val resumeSameSource = savedStateHandle.get<String>("resumeSameSource") == "true"
+     private val streamCacheKey: String = "${contentType.lowercase()}|$videoId"
+     private val partyKey: String = com.nuvio.tv.core.party.partyMediaKey(
+         metaType = contentType,
+@@ -526,6 +529,9 @@
+         streamLoadJob = newScope.launch {
+             streamLoadCompleted = false
+             val playerSettings = playerSettingsDataStore.playerSettings.first()
++            val resumeKey = if (resumeSameSource && !forceRefresh && !recovering && !autoPlayHandledForSession && !downloadMode)
++                ResumeIdentity.key(playbackProfileId,contentId ?: videoId,season,episode,contentType) else null
++            val savedSource = resumeKey?.let { streamLinkCacheDataStore.resumeVault.get(playbackProfileId,it) }
+             listSortBestFirst = playerSettings.streamListSort == com.nuvio.tv.data.local.StreamListSort.BEST_QUALITY_FIRST
+             listQualityRules = playerSettings.streamQualityRules
+             listLowQuality = playerSettings.streamLowQualityGroups
+@@ -561,6 +567,10 @@
+                 autoPlayHandledForSession = true
+             }
+ 
++            if (savedSource != null) {
++                directAutoPlayFlowEnabledForSession = true
++                autoPlayHandledForSession = false
++            }
+             val directFlowActive = directAutoPlayFlowEnabledForSession
+             var resolvedAutoPlayTarget = false
+ 
+@@ -583,7 +593,7 @@
+                 }
+             }
+ 
+-            if (!autoPlayHandledForSession && playerSettings.streamReuseLastLinkEnabled) {
++            if (savedSource == null && !autoPlayHandledForSession && playerSettings.streamReuseLastLinkEnabled) {
+                 val cached = streamLinkCacheDataStore.getValid(
+                     contentKey = streamCacheKey,
+                     maxAgeMs = playerSettings.streamReuseLastLinkCacheHours * 60L * 60L * 1000L
+@@ -755,7 +765,7 @@
+                 // Early binge group match: if we have a persisted binge group, try to
+                 // match it immediately on every emission without waiting for all addons.
+                 // When a persisted filename is available, prefer binge group + filename first.
+-                val earlyBingeGroupMatch = if (!autoPlayHandledForSession && !resolvedAutoPlayTarget && persistedBingeGroup != null) {
++                val earlyBingeGroupMatch = if (savedSource == null && !autoPlayHandledForSession && !resolvedAutoPlayTarget && persistedBingeGroup != null) {
+                     val nextFilename = if (persistedFilename != null) {
+                         val extracted = com.nuvio.tv.core.player.FilenameEpisodeMatcher.extractSeasonEpisode(persistedFilename)
+                         if (extracted != null) {
+@@ -815,7 +825,11 @@
+                 // chance to return higher-quality streams before the selector
+                 // picks from whatever is available.
+                 val shouldAutoSelect = !autoPlayHandledForSession && !resolvedAutoPlayTarget && isAllLoaded
+-                val selectedAutoPlayStream = if (earlyBingeGroupMatch != null) {
++                val previous = if (shouldAutoSelect && savedSource != null && resumeKey != null)
++                    ResumeIdentity.choose(resumeKey,savedSource,allStreams) {
++                        PlayedSource(it.url,it.addonName,it.behaviorHints?.filename,it.description,it.infoHash,it.fileIdx,it.name)
++                    } else null
++                val selectedAutoPlayStream = previous ?: if (earlyBingeGroupMatch != null) {
+                     earlyBingeGroupMatch
+                 } else if (!shouldAutoSelect) {
+                     null
+@@ -1036,7 +1050,7 @@
+                                         }
+                                     }
+                                 }
+-                            } else if (directFlowActive && persistedBingeGroup != null) {
++                            } else if (savedSource == null && directFlowActive && persistedBingeGroup != null) {
+                                 // Before timeout: eagerly check binge group only
+                                 // (no fallback to FIRST_STREAM/REGEX yet). If a
+                                 // match is found we can start playback immediately
+@@ -1135,7 +1149,9 @@
+             //   is found use it immediately; otherwise keep waiting until all
+             //   addons finish or the hard timeout (60s) forces a fallback.
+             val timeoutMs = playerSettings.streamAutoPlayTimeoutSeconds * 1_000L
+-            if (!downloadMode && PlayerSettings.isBoundedTimeout(playerSettings.streamAutoPlayTimeoutSeconds)) {
++            if (savedSource != null) {
++                kotlinx.coroutines.withTimeoutOrNull(60_000L) { streamLoadInner.join() }
++            } else if (!downloadMode && PlayerSettings.isBoundedTimeout(playerSettings.streamAutoPlayTimeoutSeconds)) {
+                 delay(timeoutMs)
+             }
+             timeoutElapsed = true
