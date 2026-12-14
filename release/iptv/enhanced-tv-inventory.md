@@ -121,7 +121,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 ### Navigation & settings
 
 - **Floating nav bar on iPad and tablets** — Pending source and device review.
-- **Blurred bottom sheets** — Pending source and device review.
+- **Blurred bottom sheets** — Enhanced e4cf7b5 BottomSheet uses a 24 dp glass effect. NuvioModalBottomSheet and native TV NuvioDialog request 24 dp of system window blur up to 96 px on API 31+ when cross-window blur is available. Existing scrims remain on unsupported hardware. No refraction shader. Device rendering review pending.
 - **Nav bar at the top** — Pending source and device review.
 - **DNS over HTTPS** — ForkDns supports encrypted Live TV lookups on both platforms. App-wide coverage for metadata, playback, tracking and images still needs review.
 - **Discord Rich Presence** — No Discord Rich Presence implementation found in either native Kotlin tree. Account connection and playback reporting remain outstanding.
