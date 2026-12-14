@@ -1,0 +1,78 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/BottomSheet.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/BottomSheet.kt
+@@ -67,6 +67,7 @@
+             scrimColor = tokens.colors.overlayScrim,
+             dragHandle = null,
+         ) {
++            DialogBackdropBlur()
+             CompositionLocalProvider(LocalBottomInsetsConsumed provides true) {
+                 Column(
+                     modifier = modifier
+--- /dev/null
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/core/ui/DialogBackdropBlur.ios.kt
+@@ -0,0 +1,4 @@
++package com.nuvio.app.core.ui
++
++@androidx.compose.runtime.Composable
++internal actual fun DialogBackdropBlur() = Unit
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/DialogBlurRadius.kt
+@@ -0,0 +1,7 @@
++package com.nuvio.app.core.ui
++
++internal fun dialogBlurRadius(density: Float): Int =
++    if (density.isFinite() && density > 0f) (24f * density).toInt().coerceIn(1, 96) else 0
++
++@androidx.compose.runtime.Composable
++internal expect fun DialogBackdropBlur()
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/core/ui/DialogBackdropBlur.android.kt
+@@ -0,0 +1,33 @@
++package com.nuvio.app.core.ui
++
++import android.os.Build
++import android.view.WindowManager
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.window.DialogWindowProvider
++
++@Composable
++internal actual fun DialogBackdropBlur() {
++    if (Build.VERSION.SDK_INT < 31) return
++    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
++    val radius = dialogBlurRadius(LocalDensity.current.density)
++    if (radius == 0 || !window.windowManager.isCrossWindowBlurEnabled) return
++    DisposableEffect(window, radius) {
++        val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
++        val previous = window.attributes
++        val hadBlur = previous.flags and flag != 0
++        val previousRadius = previous.blurBehindRadius
++        window.attributes = previous.apply {
++            flags = flags or flag
++            blurBehindRadius = radius
++        }
++        onDispose {
++            window.attributes = window.attributes.apply {
++                if (!hadBlur) flags = flags and flag.inv()
++                blurBehindRadius = previousRadius
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/DialogBlurRadiusTest.kt
+@@ -0,0 +1,12 @@
++package com.nuvio.app.core.ui
++import kotlin.test.Test
++
++class DialogBlurRadiusTest {
++    @Test fun boundsWindowBlur() {
++        check(dialogBlurRadius(1f) == 24)
++        check(dialogBlurRadius(2.5f) == 60)
++        check(dialogBlurRadius(6f) == 96)
++        check(dialogBlurRadius(Float.NaN) == 0)
++        check(dialogBlurRadius(0f) == 0)
++    }
++}
