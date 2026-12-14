@@ -1,7 +1,7 @@
 name: Sync official and Enhanced releases
 on:
   schedule:
-    - cron: '37 * * * *'
+    - cron: '7,37 * * * *'
   workflow_run:
     workflows: ["Compile native IPTV integrations"]
     branches: [main]
