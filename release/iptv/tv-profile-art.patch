@@ -1,0 +1,96 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/profile/CustomBackgroundAddress.kt
+@@ -0,0 +1,10 @@
++package com.nuvio.tv.ui.screens.profile
++
++internal fun customBackgroundAddress(input: String?): String? {
++    val value = input?.trim() ?: return null
++    if (value.length > 2048 || value.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
++    if (!value.startsWith("https://") && !value.startsWith("http://")) return null
++    val authority = value.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
++    if (authority.isEmpty() || '@' in authority || authority.startsWith(':')) return null
++    return value
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/CustomBackgroundAddressTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.tv.ui.screens.profile
++import org.junit.Test
++
++class CustomBackgroundAddressTest {
++    @Test fun keepsQueryAndTrimsPaste() {
++        val url = "https://example.org/art.webp?a=%2B&b=4"
++        check(customBackgroundAddress(" $url ") == url)
++        check(customBackgroundAddress("http://example.org/art") != null)
++    }
++    @Test fun rejectsMissingHostsAndUnsafeSchemes() {
++        listOf(null, "", "https://", "http:///art", "https://?a", "https://a b",
++            "file:///data", "https://user:pass@example.org", "https://a/" + "x".repeat(2048)
++        ).forEach { check(customBackgroundAddress(it) == null) }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt
+@@ -1845,6 +1845,8 @@
+     var selectedBackgroundUrl by remember(profile.id, profile.profileBackgroundUrl) {
+         mutableStateOf(profile.profileBackgroundUrl?.takeIf { it.isNotBlank() })
+     }
++    val invalidBackground = hasProfileBackgroundAccess && selectedBackgroundUrl != profile.profileBackgroundUrl && !selectedBackgroundUrl.isNullOrBlank() &&
++        customBackgroundAddress(selectedBackgroundUrl) == null
+     var selectedEditorTab by remember(profile.id) { mutableStateOf(ProfileEditorTab.Avatar) }
+     var focusedAvatarName by remember { mutableStateOf<String?>(null) }
+     val selectedAvatar = remember(avatarCatalog, selectedAvatarId) {
+@@ -1931,7 +1933,7 @@
+                     text = if (isSaving) stringResource(R.string.profile_saving)
+                            else stringResource(R.string.profile_save),
+                     isPrimary = true,
+-                    enabled = profileName.isNotBlank() && !isSaving,
++                    enabled = profileName.isNotBlank() && !invalidBackground && !isSaving,
+                     onClick = {
+                         onSaveProfile(
+                             profile.copy(
+@@ -1940,7 +1942,7 @@
+                                 avatarId = selectedAvatarId,
+                                 avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
+                                 profileBackgroundId = selectedBackgroundId,
+-                                profileBackgroundUrl = selectedBackgroundUrl
++                                profileBackgroundUrl = if (hasProfileBackgroundAccess && selectedBackgroundUrl != profile.profileBackgroundUrl) customBackgroundAddress(selectedBackgroundUrl) else selectedBackgroundUrl
+                             )
+                         )
+                     }
+@@ -2116,6 +2118,18 @@
+                                 textAlign = TextAlign.Center
+                             )
+ 
++                            ProfileNameField(
++                                value = selectedBackgroundUrl.orEmpty(),
++                                placeholder = "Custom background URL",
++                                onValueChange = { value ->
++                                    selectedBackgroundId = null
++                                    selectedBackgroundUrl = value.takeUnless { it.isBlank() }
++                                },
++                                focusRequester = remember { FocusRequester() },
++                            )
++                            if (invalidBackground) {
++                                Text("Enter an HTTP or HTTPS image URL.", color = Color.Red, fontSize = 13.sp)
++                            }
+                             ProfileBackgroundPicker(
+                                 backgrounds = profileBackgroundCatalog,
+                                 selectedBackgroundId = selectedBackgroundId,
+@@ -2627,6 +2641,7 @@
+ 
+ @Composable
+ private fun ProfileNameField(
++    placeholder: String? = null,
+     value: String,
+     onValueChange: (String) -> Unit,
+     focusRequester: FocusRequester,
+@@ -2666,7 +2681,7 @@
+     ) {
+         if (value.isEmpty()) {
+             Text(
+-                text = stringResource(R.string.profile_name_placeholder),
++                text = placeholder ?: stringResource(R.string.profile_name_placeholder),
+                 color = NuvioTheme.colors.TextTertiary,
+                 fontSize = 16.sp
+             )

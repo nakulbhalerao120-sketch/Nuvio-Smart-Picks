@@ -1,0 +1,79 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/CustomBackgroundAddress.kt
+@@ -0,0 +1,10 @@
++package com.nuvio.app.features.profiles
++
++internal fun customBackgroundAddress(input: String?): String? {
++    val value = input?.trim() ?: return null
++    if (value.length > 2048 || value.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
++    if (!value.startsWith("https://") && !value.startsWith("http://")) return null
++    val authority = value.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
++    if (authority.isEmpty() || '@' in authority || authority.startsWith(':')) return null
++    return value
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/CustomBackgroundAddressTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app.features.profiles
++import kotlin.test.Test
++
++class CustomBackgroundAddressTest {
++    @Test fun keepsQueryAndTrimsPaste() {
++        val url = "https://example.org/art.webp?a=%2B&b=4"
++        check(customBackgroundAddress(" $url ") == url)
++        check(customBackgroundAddress("http://example.org/art") != null)
++    }
++    @Test fun rejectsMissingHostsAndUnsafeSchemes() {
++        listOf(null, "", "https://", "http:///art", "https://?a", "https://a b",
++            "file:///data", "https://user:pass@example.org", "https://a/" + "x".repeat(2048)
++        ).forEach { check(customBackgroundAddress(it) == null) }
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileEditScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileEditScreen.kt
+@@ -126,6 +126,8 @@
+ 
+     val customAvatarUrl = remember(avatarUrl) { normalizedAvatarUrl(avatarUrl) }
+     val avatarUrlIsInvalid = avatarUrl.isNotBlank() && customAvatarUrl == null
++    val invalidBackground = canChooseBackground && selectedBackgroundUrl != currentProfile?.profileBackgroundUrl && !selectedBackgroundUrl.isNullOrBlank() &&
++        customBackgroundAddress(selectedBackgroundUrl) == null
+     val selectedAvatarItem = remember(selectedAvatarId, avatars) {
+         selectedAvatarId?.let { id -> avatars.find { it.id == id } }
+     }
+@@ -274,6 +276,18 @@
+                                 selectedBackgroundUrl = url
+                             },
+                         )
++                        Text("Custom background URL", color = MaterialTheme.colorScheme.onSurface)
++                        NuvioInputField(
++                            value = selectedBackgroundUrl.orEmpty(),
++                            onValueChange = { value ->
++                                selectedBackgroundId = null
++                                selectedBackgroundUrl = value.takeUnless { it.isBlank() }
++                            },
++                            placeholder = "https://example.org/image.jpg",
++                        )
++                        if (invalidBackground) {
++                            Text("Enter an HTTP or HTTPS image URL.", color = MaterialTheme.colorScheme.error)
++                        }
+                     }
+                 }
+             }
+@@ -501,7 +515,7 @@
+                 } else {
+                     stringResource(Res.string.collections_editor_save_changes)
+                 },
+-                enabled = name.isNotBlank() && !avatarUrlIsInvalid && !isSaving,
++                enabled = name.isNotBlank() && !avatarUrlIsInvalid && !invalidBackground && !isSaving,
+                 onClick = {
+                     isSaving = true
+                     createError = null
+@@ -526,7 +540,7 @@
+                                     avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
+                                     avatarUrl = customAvatarUrl,
+                                     profileBackgroundId = selectedBackgroundId,
+-                                    profileBackgroundUrl = selectedBackgroundUrl,
++                                    profileBackgroundUrl = if (canChooseBackground && selectedBackgroundUrl != currentProfile?.profileBackgroundUrl) customBackgroundAddress(selectedBackgroundUrl) else selectedBackgroundUrl,
+                                     usesPrimaryAddons = usesPrimaryAddons,
+                                 )
+                                 ProfileCreationResult.Created
