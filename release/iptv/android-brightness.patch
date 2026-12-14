@@ -251,7 +251,6 @@ index 5385e586d..a05b3ab8e 100644
                  )
                  SettingsGroupDivider(isTablet = isTablet)
                  SettingsSwitchRow(
-+                SettingsSwitchRow(
 +                    title = "Remember brightness",
 +                    description = "Reuse the last player brightness on this device.",
 +                    checked = settings.rememberBrightness,
@@ -260,6 +259,7 @@ index 5385e586d..a05b3ab8e 100644
 +                    onCheckedChange = PlayerSettingsRepository::setRememberBrightness,
 +                )
 +                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
                      title = "Swipe to seek",
                      description = "Swipe horizontally to seek. Volume and brightness still work when this is off.",
                      checked = settings.swipeToSeekEnabled,
