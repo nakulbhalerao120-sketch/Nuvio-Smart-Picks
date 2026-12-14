@@ -11,7 +11,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Hero style** — Local Card style hero toggle in Android HomescreenSettingsPage and TV LayoutHomeLayoutSection. Android insets both the hero and its reserved space and disables card parallax. TV frames the carousel backdrop and Modern media and gradient layers, leaving focus targets intact. Default off. Device checks pending.
 - **Dynamic background** — Pending source and device review.
 - **Catalog accent underline** — Android ShelfComponents uses the profile theme preference. Fire TV Classic and Modern catalog headings use LayoutPreferenceDataStore and the native focus color. Off by default. Device review pending.
-- **Smart hero framing** — Pending source and device review.
+- **Smart hero framing** — Android HomeHeroSection uses the existing Enhanced BackdropFocusState. ModernHomeHero and HeroCarousel on TV share the focus algorithm with a 64-entry cache and fall back to normal framing on oversized images. Seven pure Kotlin framing tests passed locally. Full builds and device testing pending.
 - **Accent gradient on more surfaces** — Pending source and device review.
 
 ### Appearance

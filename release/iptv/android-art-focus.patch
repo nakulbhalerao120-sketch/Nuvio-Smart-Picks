@@ -1,0 +1,36 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
+@@ -10,6 +10,9 @@
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.BoxWithConstraints
++import com.nuvio.app.core.ui.focusedAlignment
++import com.nuvio.app.core.ui.rememberBackdropFocusState
++import com.nuvio.app.core.ui.revealAlpha
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+@@ -209,18 +212,21 @@
+                     visiblePages.forEach { layer ->
+                         key(layer.itemIndex) {
+                             val layerImageUrl = items[layer.itemIndex].banner ?: items[layer.itemIndex].poster
++                            val focus = rememberBackdropFocusState(layerImageUrl)
+                             AsyncImage(
+                                 model = layerImageUrl,
+                                 contentDescription = items[layer.itemIndex].name,
+                                 modifier = Modifier
+                                     .fillMaxSize()
+                                     .graphicsLayer {
+-                                        alpha = layer.visibility
++                                        alpha = layer.visibility * focus.revealAlpha
+                                         translationX = if (insetHero) 0f else -layer.offset * heroWidthPx * HERO_BACKGROUND_PARALLAX
+                                         scaleX = if (insetHero) 1f else HERO_BACKGROUND_SCALE
+                                         scaleY = if (insetHero) 1f else HERO_BACKGROUND_SCALE
+                                     },
+-                                alignment = if (layout.isTablet) Alignment.TopCenter else Alignment.Center,
++                                alignment = focus.focusedAlignment(if (layout.isTablet) Alignment.TopCenter else Alignment.Center),
++                                onSuccess = { focus.onImageLoaded(it.result.image) },
++                                onError = { focus.onImageFailed() },
+                                 contentScale = ContentScale.Crop,
+                             )
+                         }
