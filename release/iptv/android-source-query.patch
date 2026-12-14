@@ -1,0 +1,170 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SourceQuery.kt
+@@ -0,0 +1,65 @@
++package com.nuvio.app.features.streams
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++
++internal class SourceQuery(query: String) {
++    private val terms = query.trim().lowercase().split(Regex("""\s+""")).filter { it.isNotEmpty() }.distinct()
++    fun matches(vararg fields: String?): Boolean {
++        if (terms.isEmpty()) return true
++        val text = fields.filterNotNull().joinToString(" ").lowercase()
++        return terms.all { it in text }
++    }
++
++    fun accepts(item: StreamItem): Boolean = terms.isEmpty() || matches(
++        item.name,item.title,item.description,item.addonName,item.sourceName,item.behaviorHints.filename,
++        item.badges.joinToString(" ") { it.name }
++    )
++}
++
++@Composable
++internal fun SourceQueryBar(value: String, change: (String) -> Unit) {
++    var open by remember { mutableStateOf(value.isNotEmpty()) }
++    var focused by remember { mutableStateOf(false) }
++    val shape = RoundedCornerShape(10.dp)
++    val style = TextStyle(color = Color.White, fontSize = 14.sp)
++    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
++        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++        if (open) {
++            BasicTextField(
++                value = value,
++                onValueChange = { change(it.take(120)) },
++                modifier = Modifier.weight(1f).onFocusChanged { focused = it.hasFocus }
++                    .background(Color(0xff20242b),shape)
++                    .border(1.dp,if (focused) Color.Cyan else Color.Gray,shape)
++                    .padding(10.dp),
++                textStyle = style, singleLine = true, cursorBrush = SolidColor(Color.White),
++                decorationBox = { input ->
++                    Box {
++                        if (value.isEmpty()) BasicText("1080 HEVC Hindi",style=style.copy(color=Color.LightGray))
++                        input()
++                    }
++                }
++            )
++        }
++        var buttonFocus by remember { mutableStateOf(false) }
++        BasicText(if (open) "Clear & close" else "Search streams",
++            modifier = Modifier.onFocusChanged { buttonFocus = it.hasFocus }
++                .background(if (buttonFocus) Color(0xff125990) else Color.Transparent,shape)
++                .clickable { if (open) change(""); open = !open }
++                .padding(horizontal = 12.dp,vertical = 10.dp), style = style)
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -523,7 +523,21 @@
+                     onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
+                     onRefresh = onRefresh,
+                 )
+-                val smart = if (downloadMode) null else rememberSmartStreams(uiState, uiState, debridEnabled, isEpisode)
++                val query = remember(uiState.requestToken) { androidx.compose.runtime.mutableStateOf("") }
++                SourceQueryBar(query.value) { query.value = it }
++                val searched = remember(uiState,query.value) {
++                    if (query.value.isBlank()) uiState else {
++                        val search = SourceQuery(query.value)
++                        uiState.copy(groups = uiState.groups.map { group ->
++                            group.copy(streams = group.streams.filter(search::accepts))
++                        })
++                    }
++                }
++                val smart = if (downloadMode) null else rememberSmartStreams(searched, searched, debridEnabled, isEpisode)
++                if (query.value.isNotBlank() && searched.allStreams.isEmpty() && !searched.isAnyLoading) {
++                    androidx.compose.material3.Text("No streams match your search", color = androidx.compose.ui.graphics.Color.White)
++                    return@Column
++                }
+                 smart?.let { controls -> SmartStreamControls(controls, onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) }) }
+                 if (smart?.result?.emptyBecauseOfFilters == true) {
+                     SmartFiltersEmptyBlock(modifier = Modifier.weight(1f))
+@@ -532,7 +546,7 @@
+                 StreamList(
+                     smartStreams = smart?.result?.sortedStreams,
+                     bestStream = smart?.result?.best?.stream,
+-                    uiState = smart?.result?.listState ?: uiState,
++                    uiState = smart?.result?.listState ?: searched,
+                     debridEnabled = debridEnabled,
+                     appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                     onStreamSelected = onStreamSelected,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
+@@ -221,7 +221,21 @@
+                                 modifier = Modifier.padding(bottom = 4.dp),
+                             )
+ 
+-                            val smart = if (downloadMode) null else rememberSmartStreams(uiState, uiState, debridEnabled, isEpisode)
++                            val query = remember(uiState.requestToken) { androidx.compose.runtime.mutableStateOf("") }
++                            SourceQueryBar(query.value) { query.value = it }
++                            val searched = remember(uiState,query.value) {
++                                if (query.value.isBlank()) uiState else {
++                                    val search = SourceQuery(query.value)
++                                    uiState.copy(groups = uiState.groups.map { group ->
++                                        group.copy(streams = group.streams.filter(search::accepts))
++                                    })
++                                }
++                            }
++                            val smart = if (downloadMode) null else rememberSmartStreams(searched, searched, debridEnabled, isEpisode)
++                            if (query.value.isNotBlank() && searched.allStreams.isEmpty() && !searched.isAnyLoading) {
++                                androidx.compose.material3.Text("No streams match your search", color = androidx.compose.ui.graphics.Color.White)
++                                return@Column
++                            }
+                             smart?.let { controls -> SmartStreamControls(controls, onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) }) }
+                             if (smart?.result?.emptyBecauseOfFilters == true) {
+                                 SmartFiltersEmptyBlock(modifier = Modifier.weight(1f))
+@@ -230,7 +244,7 @@
+                             StreamList(
+                                 smartStreams = smart?.result?.sortedStreams,
+                                 bestStream = smart?.result?.best?.stream,
+-                                uiState = smart?.result?.listState ?: uiState,
++                                uiState = smart?.result?.listState ?: searched,
+                                 debridEnabled = debridEnabled,
+                                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                                 onStreamSelected = onStreamSelected,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
+@@ -86,7 +86,7 @@
+     DisposableEffect(Unit) {
+         onDispose { SmartStreamSettingsRepository.onStreamsScreenClosed() }
+     }
+-    val result by produceState<SmartStreamsResult?>(
++    val result by androidx.compose.runtime.key(listState) { produceState<SmartStreamsResult?>(
+         initialValue = null,
+         listState, allState, settings, device, debridEnabled, isEpisode,
+     ) {
+@@ -100,6 +100,7 @@
+                 isEpisode = isEpisode,
+             )
+         }
++    }
+     }
+     return SmartStreamsState(result?.takeIf { it.listState.selectedFilter == listState.selectedFilter }, settings, device)
+ }
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/streams/SourceQueryTest.kt
+@@ -0,0 +1,12 @@
++package com.nuvio.app.features.streams
++import kotlin.test.*
++
++class SourceQueryTest {
++    @Test fun matchesEveryTermAcrossFields() {
++        val q = SourceQuery("  1080  HEVC hindi ")
++        assertTrue(q.matches("Hindi","1080p",null,"video.hevc"))
++        assertFalse(q.matches("1080p HEVC","English"))
++        assertTrue(SourceQuery("  ").matches(null))
++        assertTrue(SourceQuery("a+b [hd]").matches("[HD]", "A+B"))
++    }
++}
