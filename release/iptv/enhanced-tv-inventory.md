@@ -8,7 +8,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Hero trailer autoplay** — Fire TV ModernHomeHero uses the focused backdrop trailer preference. Android HomeHeroSection has carousel rotation only. Android home preview work remains. Device testing pending.
 - **Trailer start with sound** — Fire TV ModernHomeContent supports the muted preference. Android home preview pending. Device testing pending.
 - **Trailer start delay** — Fire TV ModernHomeContent uses the expansion delay. Android home preview pending. Device testing pending.
-- **Hero style** — Pending source and device review.
+- **Hero style** — Local Card style hero toggle in Android HomescreenSettingsPage and TV LayoutHomeLayoutSection. Android insets both the hero and its reserved space and disables card parallax. TV frames the carousel backdrop and Modern media and gradient layers, leaving focus targets intact. Default off. Device checks pending.
 - **Dynamic background** — Pending source and device review.
 - **Catalog accent underline** — Android ShelfComponents uses the profile theme preference. Fire TV Classic and Modern catalog headings use LayoutPreferenceDataStore and the native focus color. Off by default. Device review pending.
 - **Smart hero framing** — Pending source and device review.
