@@ -1,0 +1,170 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/PlayableArtwork.kt
+@@ -0,0 +1,11 @@
++package com.nuvio.app
++
++// Change only the Imgur path extension. Keep signed queries and fragments byte-for-byte.
++internal fun playableArtwork(url: String): String {
++    val path = url.substringBefore('?').substringBefore('#')
++    if (!path.endsWith(".gifv", ignoreCase = true)) return url
++    if (path.substringBefore("://").lowercase() !in listOf("https", "http")) return url
++    val host = path.substringAfter("://").substringBefore('/').lowercase()
++    if (host != "i.imgur.com" && host != "imgur.com" && host != "www.imgur.com") return url
++    return path.dropLast(5) + ".gif" + url.substring(path.length)
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/PlayableArtworkTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app
++import kotlin.test.Test
++
++class PlayableArtworkTest {
++    @Test fun pathOnly() {
++        val suffix = "?a=%2B&b=.gifv#x"
++        check(playableArtwork("https://i.imgur.com/a.GIFV" + suffix) == "https://i.imgur.com/a.gif" + suffix)
++        check(playableArtwork("https://imgur.com/a.gifv") == "https://imgur.com/a.gif")
++    }
++    @Test fun unrelatedArtworkUnchanged() {
++        listOf("https://imgur.com.bad/a.gifv", "https://i.imgur.com/a.png?b=.gifv",
++            "content://imgur.com/a.gifv", "https://example.org/a.gifv", "https://i.imgur.com/a.gif"
++        ).forEach { check(playableArtwork(it) == it) }
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeCollectionRowSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeCollectionRowSection.kt
+@@ -124,6 +124,7 @@
+     ) {
+         val shapeCorner = RoundedCornerShape(posterCardStyle.cornerRadiusDp.dp)
+         val imageUrl = collectionFolderCardImageUrl(folder)
++        val cover = folder.coverImageUrl?.trim()?.takeIf { it.isNotEmpty() && it != imageUrl }
+         Card(
+             modifier = Modifier
+                 .fillMaxWidth()
+@@ -148,6 +149,7 @@
+                     !imageUrl.isNullOrBlank() -> {
+                         CollectionCardRemoteImage(
+                             imageUrl = imageUrl,
++                            fallbackCover = cover,
+                             contentDescription = folder.title,
+                             modifier = Modifier.fillMaxSize(),
+                             contentScale = ContentScale.Crop,
+@@ -196,7 +198,7 @@
+ 
+ private fun collectionFolderCardImageUrl(folder: CollectionFolder): String? {
+     return if (folder.mobileFocusGifEnabled) {
+-        firstNonBlank(folder.focusGifUrl, folder.coverImageUrl)
++        firstNonBlank(folder.focusGifUrl, folder.coverImageUrl)?.let { com.nuvio.app.playableArtwork(it) }
+     } else {
+         firstNonBlank(folder.coverImageUrl)
+     }
+@@ -211,5 +213,5 @@
+     imageUrl: String,
+ ): Boolean {
+     val gifUrl = firstNonBlank(folder.focusGifUrl) ?: return false
+-    return folder.mobileFocusGifEnabled && imageUrl == gifUrl
+-}
++    return folder.mobileFocusGifEnabled && imageUrl == com.nuvio.app.playableArtwork(gifUrl)
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/CollectionCardRemoteImage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/CollectionCardRemoteImage.kt
+@@ -11,4 +11,5 @@
+     modifier: Modifier = Modifier,
+     contentScale: ContentScale = ContentScale.Crop,
+     animateIfPossible: Boolean = false,
++    fallbackCover: String? = null,
+ )
+\ No newline at end of file
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/home/components/CollectionCardRemoteImage.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/home/components/CollectionCardRemoteImage.ios.kt
+@@ -71,6 +71,7 @@
+     modifier: Modifier,
+     contentScale: ContentScale,
+     animateIfPossible: Boolean,
++    fallbackCover: String?,
+ ) {
+     if (!animateIfPossible) {
+         AsyncImage(
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/home/components/CollectionCardRemoteImage.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/home/components/CollectionCardRemoteImage.android.kt
+@@ -15,18 +15,22 @@
+     modifier: Modifier,
+     contentScale: ContentScale,
+     animateIfPossible: Boolean,
++    fallbackCover: String?,
+ ) {
+     val context = LocalContext.current
+-    val request: ImageRequest = remember(context, imageUrl) {
++    val failed = remember(imageUrl, fallbackCover) { androidx.compose.runtime.mutableStateOf(false) }
++    val source = if (fallbackCover != null && (failed.value || !animateIfPossible)) fallbackCover else imageUrl
++    val request: ImageRequest = remember(context, source) {
+         ImageRequest.Builder(context)
+-            .data(imageUrl)
+-            .memoryCacheKey("home-collection:$imageUrl")
+-            .diskCacheKey(imageUrl)
++            .data(source)
++            .memoryCacheKey("home-collection:$source")
++            .diskCacheKey(source)
+             .build()
+     }
+ 
+     AsyncImage(
+         model = request,
++        onError = { if (source == imageUrl && fallbackCover != null) failed.value = true },
+         contentDescription = contentDescription,
+         modifier = modifier,
+         contentScale = contentScale,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/BadgeImageLoader.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/BadgeImageLoader.kt
+@@ -1,5 +1,6 @@
+ package com.nuvio.app.features.streams
+ 
++import com.nuvio.app.core.ui.configurePlatformImageLoader
+ import coil3.ImageLoader
+ import coil3.PlatformContext
+ import coil3.request.CachePolicy
+@@ -10,7 +11,7 @@
+ 
+ /**
+  * Separate ImageLoader for badge images without CacheControlCacheStrategy.
+- * Badges are static icons that should stay cached indefinitely.
++ * Reuse the platform GIF decoders for animated badges.
+  */
+ internal object BadgeImageLoader {
+ 
+@@ -24,6 +25,7 @@
+         synchronized(lock) {
+             instance?.let { return it }
+             val loader = ImageLoader.Builder(context)
++                .configurePlatformImageLoader()
+                 .memoryCachePolicy(CachePolicy.ENABLED)
+                 .diskCachePolicy(CachePolicy.ENABLED)
+                 .crossfade(false)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamBadgeChip.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamBadgeChip.kt
+@@ -121,7 +121,7 @@
+     ) {
+         val platformContext = LocalPlatformContext.current
+         AsyncImage(
+-            model = imageURL,
++            model = com.nuvio.app.playableArtwork(imageURL),
+             imageLoader = BadgeImageLoader.get(platformContext),
+             contentDescription = name,
+             modifier = Modifier
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileModels.kt
+@@ -100,7 +100,7 @@
+     }
+ 
+ fun avatarImageUrl(avatar: AvatarCatalogItem): String? =
+-    avatar.localImageUrl
++    avatar.localImageUrl?.let { com.nuvio.app.playableArtwork(it) }
+         ?: avatar.storagePath.takeIf { it.isNotBlank() && !avatar.memberOnly }?.let(::avatarStorageUrl)
+ 
+ fun normalizedAvatarUrl(url: String?): String? =
+@@ -114,5 +114,5 @@
+ }
+ 
+ fun profileAvatarImageUrl(profile: NuvioProfile, avatar: AvatarCatalogItem?): String? =
+-    normalizedAvatarUrl(profile.avatarUrl)
++    normalizedAvatarUrl(profile.avatarUrl)?.let { com.nuvio.app.playableArtwork(it) }
+         ?: avatar?.let(::avatarImageUrl)

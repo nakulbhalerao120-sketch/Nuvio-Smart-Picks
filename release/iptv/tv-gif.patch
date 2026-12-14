@@ -1,0 +1,114 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/PlayableArtwork.kt
+@@ -0,0 +1,11 @@
++package com.nuvio.tv
++
++// Change only the Imgur path extension. Keep signed queries and fragments byte-for-byte.
++internal fun playableArtwork(url: String): String {
++    val path = url.substringBefore('?').substringBefore('#')
++    if (!path.endsWith(".gifv", ignoreCase = true)) return url
++    if (path.substringBefore("://").lowercase() !in listOf("https", "http")) return url
++    val host = path.substringAfter("://").substringBefore('/').lowercase()
++    if (host != "i.imgur.com" && host != "imgur.com" && host != "www.imgur.com") return url
++    return path.dropLast(5) + ".gif" + url.substring(path.length)
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/PlayableArtworkTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.tv
++import org.junit.Test
++
++class PlayableArtworkTest {
++    @Test fun pathOnly() {
++        val suffix = "?a=%2B&b=.gifv#x"
++        check(playableArtwork("https://i.imgur.com/a.GIFV" + suffix) == "https://i.imgur.com/a.gif" + suffix)
++        check(playableArtwork("https://imgur.com/a.gifv") == "https://imgur.com/a.gif")
++    }
++    @Test fun unrelatedArtworkUnchanged() {
++        listOf("https://imgur.com.bad/a.gifv", "https://i.imgur.com/a.png?b=.gifv",
++            "content://imgur.com/a.gifv", "https://example.org/a.gifv", "https://i.imgur.com/a.gif"
++        ).forEach { check(playableArtwork(it) == it) }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/components/CollectionRowSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/CollectionRowSection.kt
+@@ -357,7 +357,7 @@
+                     label = "gifFadeIn"
+                 )
+                 AsyncImage(
+-                    model = focusGifUrl,
++                    model = com.nuvio.tv.playableArtwork(focusGifUrl),
+                     contentDescription = null,
+                     modifier = Modifier
+                         .fillMaxSize()
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/GridHomeContent.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/GridHomeContent.kt
+@@ -1170,7 +1170,7 @@
+                     label = "gifFadeIn"
+                 )
+                 AsyncImage(
+-                    model = focusGifUrl,
++                    model = com.nuvio.tv.playableArtwork(focusGifUrl),
+                     contentDescription = null,
+                     modifier = Modifier
+                         .fillMaxSize()
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
+@@ -1478,7 +1478,7 @@
+                     if (!focusGifUrl.isNullOrBlank()) {
+                         val gifModel = remember(context, focusGifUrl, requestWidthPx, requestHeightPx) {
+                             ImageRequest.Builder(context)
+-                                .data(focusGifUrl)
++                                .data(com.nuvio.tv.playableArtwork(focusGifUrl))
+                                 .memoryCacheKey("${focusGifUrl}_${requestWidthPx}x${requestHeightPx}")
+                                 .size(width = requestWidthPx, height = requestHeightPx)
+                                 .build()
+--- a/app/src/main/java/com/nuvio/tv/ui/components/AvatarPickerGrid.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/AvatarPickerGrid.kt
+@@ -364,7 +364,7 @@
+         ) {
+             AsyncImage(
+                 model = ImageRequest.Builder(LocalContext.current)
+-                    .data(avatar.imageUrl)
++                    .data(com.nuvio.tv.playableArtwork(avatar.imageUrl))
+                     .crossfade(true)
+                     .build(),
+                 contentDescription = avatar.displayName,
+--- a/app/src/main/java/com/nuvio/tv/ui/components/StreamBadgeChips.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/StreamBadgeChips.kt
+@@ -56,10 +56,11 @@
+  *
+  * The cache is keyed by the Coil memory-cache key (url + dimensions) and is
+  * bounded by the number of unique badge images (typically 10-30 in practice).
+- * Entries are never evicted — they live for the process lifetime which is fine
+- * because they hold no bitmaps, only request metadata.
++ * Bound retained request metadata even when providers rotate badge URLs.
+  */
+-private val badgeImageRequestCache = HashMap<String, ImageRequest>(32)
++private val badgeImageRequestCache = object : java.util.LinkedHashMap<String, ImageRequest>(32, 0.75f, true) {
++    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageRequest>?): Boolean = size > 96
++}
+ 
+ private var badgeImageLoader: ImageLoader? = null
+ 
+@@ -68,6 +69,11 @@
+     val loader = ImageLoader.Builder(context.applicationContext)
+         .components {
+             add(imageNetworkFetcherFactory())
++            if (android.os.Build.VERSION.SDK_INT >= 28) {
++                add(coil3.gif.AnimatedImageDecoder.Factory())
++            } else {
++                add(coil3.gif.GifDecoder.Factory())
++            }
+         }
+         .memoryCache {
+             MemoryCache.Builder()
+@@ -232,7 +238,7 @@
+     val imageRequest = remember(cacheKey) {
+         badgeImageRequestCache.getOrPut(cacheKey) {
+             ImageRequest.Builder(context)
+-                .data(badge.imageURL)
++                .data(com.nuvio.tv.playableArtwork(badge.imageURL))
+                 .size(width = decodeWidth, height = decodeHeight)
+                 .memoryCacheKey(cacheKey)
+                 .diskCacheKey(badge.imageURL)
