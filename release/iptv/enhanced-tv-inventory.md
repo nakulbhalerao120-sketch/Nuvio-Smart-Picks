@@ -148,3 +148,10 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Instant addon switching** — Pending source and device review.
 - **Lighter iOS playback polling** — iOS-specific. Review Fire OS equivalent if applicable.
 - **Libass rendering off the main thread** — Android and TV apply LibassWorkerPolicy at startup. It limits native subtitle worker count on low-memory devices. Off-main rendering parity still needs verification.
+
+### Enhanced beta 8 selective port
+
+Run 49243743526 failed applying the entire 02378b6..e4cf7b5 range over official Android beta 8 plus Smart Picks. That range includes overlapping official changes, missing iOS and BadgePattern files and conflicting profile, settings and stream changes. e4cf7b5 is the next diff boundary, not a claim of full parity. Keep comparing against 02378b6 for remaining work.
+
+- Remember brightness is opt-in on Android. Sync the preference, keep the brightness level local. Fire TV cannot set the attached television panel brightness.
+- Still review custom fonts, cloud library matching and grids, anime sharpening, AniList, badges and the remaining platform differences. Hardware verification outstanding.
