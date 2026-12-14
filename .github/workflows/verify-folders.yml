@@ -1,7 +1,7 @@
 name: Verify downloaded Home rows
 on:
   push:
-    branches: [review/downloaded-home-folders]
+    branches: [review/downloaded-home-folders, feature/native-guide]
 permissions:
   contents: read
 jobs:
