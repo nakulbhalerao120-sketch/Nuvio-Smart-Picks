@@ -1,0 +1,182 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/SourcePins.kt
+@@ -0,0 +1,83 @@
++package com.nuvio.tv.ui.screens.stream
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.window.Dialog
++
++internal data class PinTarget(val addon: String, val scraper: String? = null) {
++    val key = "${addon.length}:$addon" + scraper.orEmpty()
++    val label = if (scraper == null) addon else "$addon · $scraper"
++}
++
++internal fun <T> pinFirst(items: List<T>, pins: Set<String>, target: (T) -> PinTarget): List<T> {
++    if (pins.isEmpty()) return items
++    return items.sortedBy {
++        val source = target(it)
++        when {
++            source.scraper != null && source.key in pins -> 0
++            PinTarget(source.addon).key in pins -> 1
++            else -> 2
++        }
++    }
++}
++
++internal fun pinTarget(item: com.nuvio.tv.domain.model.Stream): PinTarget =
++    PinTarget(item.addonName, item.pluginSourceName?.takeIf { it.isNotBlank() && it != item.addonName })
++
++@Composable
++private fun PinAction(label: String, modifier: Modifier = Modifier, click: () -> Unit) {
++    var focus by remember { mutableStateOf(false) }
++    BasicText(label, modifier = modifier.onFocusChanged { focus = it.hasFocus }
++        .background(if (focus) Color(0xff125990) else Color.Transparent,RoundedCornerShape(10.dp))
++        .clickable(onClick = click).padding(12.dp), style = TextStyle(color=Color.White,fontSize=14.sp))
++}
++
++@Composable
++internal fun PinMenu(items: List<com.nuvio.tv.domain.model.Stream>, pins: Set<String>, save: (Set<String>) -> Unit) {
++    var open by remember { mutableStateOf(false) }
++    PinAction(if (pins.isEmpty()) "Pin sources" else "Pinned (${pins.size})") { open = true }
++    if (!open) return
++    val targets = remember(items) {
++        items.flatMap { item ->
++            val source = pinTarget(item)
++            listOf(PinTarget(source.addon),source)
++        }.filter { it.addon.isNotBlank() }.distinctBy { it.key }.sortedBy { it.label.lowercase() }
++    }
++    Dialog(onDismissRequest = { open = false }) {
++        Column(Modifier.fillMaxWidth().heightIn(max = 390.dp).background(Color(0xff151920), RoundedCornerShape(18.dp)).padding(12.dp)) {
++            val first = remember { FocusRequester() }
++            Row {
++                PinAction("Done",Modifier.focusRequester(first)) { open = false }
++                if (pins.isNotEmpty()) PinAction("Clear all pins") { save(emptySet()) }
++            }
++            LaunchedEffect(Unit) { first.requestFocus() }
++            if (targets.isEmpty()) BasicText("No sources yet",style=TextStyle(color=Color.White))
++            LazyColumn(Modifier.weight(1f,fill=false)) {
++                items(targets,key={it.key}) { option ->
++                    val selected = option.key in pins
++                    PinAction((if (selected) "✓  " else "○  ") + option.label,Modifier.fillMaxWidth()) {
++                        save(if (selected) pins - option.key else pins + option.key)
++                    }
++                }
++            }
++        }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/SourceQuery.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/SourceQuery.kt
+@@ -31,13 +31,14 @@
+ }
+ 
+ @Composable
+-internal fun SourceQueryBar(value: String, change: (String) -> Unit) {
++internal fun SourceQueryBar(value: String, pinsMenu: @Composable () -> Unit, change: (String) -> Unit) {
+     var open by remember { mutableStateOf(value.isNotEmpty()) }
+     var focused by remember { mutableStateOf(false) }
+     val shape = RoundedCornerShape(10.dp)
+     val style = TextStyle(color = Color.White, fontSize = 14.sp)
+     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++        if (!open) pinsMenu()
+         if (open) {
+             BasicTextField(
+                 value = value,
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
+@@ -315,6 +315,16 @@
+                 pending = currentAddons.filter { it.addonName !in badgedAddonNames }
+             }
+         }
++    }
++
++    private val pinsStore = context.getSharedPreferences("provider_pins", 0)
++    private val pinKey = "profile_$playbackProfileId"
++    internal val sourcePins = androidx.compose.runtime.mutableStateOf(pinsStore.getStringSet(pinKey,null).orEmpty().toSet())
++    internal fun updateSourcePins(pins: Set<String>) {
++        if (playbackProfileId != currentProfileId.value) return
++        pinsStore.edit().putStringSet(pinKey,pins).apply()
++        sourcePins.value = pins
++        filterByAddon(_uiState.value.selectedAddonFilter, force = true)
+     }
+ 
+     init {
+@@ -1582,10 +1592,10 @@
+     private fun viewOf(all: List<Stream>, addonName: String?): List<Stream> {
+         val matcher = search
+         val chosen = all.filter { (addonName == null || matchesChip(it, addonName)) && matcher.accepts(it) }
+-        if (!listSortBestFirst || all.isEmpty()) return groupStreamsByProvider(chosen)
++        if (!listSortBestFirst || all.isEmpty()) return pinFirst(groupStreamsByProvider(chosen),sourcePins.value,::pinTarget)
+         val order = listOrder
+         if (order == null || !order.covers(all)) scheduleListOrder(all)
+-        return order?.takeIf { it.covers(chosen) }?.apply(chosen) ?: groupStreamsByProvider(chosen)
++        return pinFirst(order?.takeIf { it.covers(chosen) }?.apply(chosen) ?: groupStreamsByProvider(chosen),sourcePins.value,::pinTarget)
+     }
+ 
+     private fun scheduleListOrder(all: List<Stream>) {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+@@ -504,6 +504,7 @@
+ 
+                 // Right side - Streams container
+                 RightStreamSection(
++                    pinsMenu = { PinMenu(uiState.allStreams,viewModel.sourcePins.value,viewModel::updateSourcePins) },
+                     query = viewModel.sourceQuery.value,
+                     onQuery = viewModel::updateSourceQuery,
+                     downloadMode = downloadMode,
+@@ -829,6 +830,7 @@
+ @OptIn(ExperimentalTvMaterial3Api::class)
+ @Composable
+ private fun RightStreamSection(
++    pinsMenu: @Composable () -> Unit,
+     query: String,
+     onQuery: (String) -> Unit,
+     downloadMode: Boolean,
+@@ -1043,7 +1045,7 @@
+                     )
+                 }
+ 
+-                SourceQueryBar(query) {
++                SourceQueryBar(query, pinsMenu) {
+                     userMovedFromFirstResult = true
+                     onQuery(it)
+                 }
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/stream/SourcePinsTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.tv.ui.screens.stream
++import kotlin.test.*
++
++class SourcePinsTest {
++    @Test fun stableOrderAndIsolation() {
++        val a = PinTarget("A","One")
++        val b = PinTarget("B","One")
++        val c = PinTarget("C")
++        val d = PinTarget("B","Two")
++        val list = listOf(a,b,c,d)
++        assertEquals(listOf(b,d,a,c),pinFirst(list,setOf(PinTarget("B").key)){it})
++        assertEquals(listOf(d,a,b,c),pinFirst(list,setOf(d.key)){it})
++        assertEquals(list,pinFirst(list,emptySet()){it})
++        assertNotEquals(PinTarget("AB","C").key,PinTarget("A","BC").key)
++    }
++}
