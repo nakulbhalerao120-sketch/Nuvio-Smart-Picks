@@ -1,7 +1,11 @@
 name: Sync official and Enhanced releases
 on:
   schedule:
-    - cron: '17 */4 * * *'
+    - cron: '37 * * * *'
+  workflow_run:
+    workflows: ["Compile native IPTV integrations"]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,19 +15,26 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sync:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with: {ref: main}
+      - name: Test update decisions
+        run: python3 release/test-upstream-check.py
       - name: Check mobile, Enhanced and native TV releases
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          runs=$(gh run list --workflow native-iptv.yml --branch main --limit 30 --json status)
-          if jq -e 'any(.[]; .status!="completed")' <<<"$runs" >/dev/null; then exit 0; fi
-          decision=$(python3 release/advance-upstreams.py)
+          decision=$(python3 release/advance-upstreams.py --check-runs)
+          echo "Update decision: $decision" >> "$GITHUB_STEP_SUMMARY"
           [[ "$decision" == build ]] || exit 0
           if ! git diff --quiet; then
             git config user.name github-actions
