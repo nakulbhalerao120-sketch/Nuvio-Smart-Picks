@@ -1,0 +1,235 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SourcePins.kt
+@@ -0,0 +1,88 @@
++package com.nuvio.app.features.streams
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.window.Dialog
++
++internal data class PinTarget(val addon: String, val scraper: String? = null) {
++    val key = "${addon.length}:$addon" + scraper.orEmpty()
++    val label = if (scraper == null) addon else "$addon · $scraper"
++}
++
++internal fun <T> pinFirst(items: List<T>, pins: Set<String>, target: (T) -> PinTarget): List<T> {
++    if (pins.isEmpty()) return items
++    return items.sortedBy {
++        val source = target(it)
++        when {
++            source.scraper != null && source.key in pins -> 0
++            PinTarget(source.addon).key in pins -> 1
++            else -> 2
++        }
++    }
++}
++
++internal fun pinTarget(item: StreamItem): PinTarget =
++    PinTarget(item.addonName, item.sourceName?.takeIf { it.isNotBlank() && it != item.addonName })
++
++@Composable
++private fun PinAction(label: String, modifier: Modifier = Modifier, click: () -> Unit) {
++    var focus by remember { mutableStateOf(false) }
++    BasicText(label, modifier = modifier.onFocusChanged { focus = it.hasFocus }
++        .background(if (focus) Color(0xff125990) else Color.Transparent,RoundedCornerShape(10.dp))
++        .clickable(onClick = click).padding(12.dp), style = TextStyle(color=Color.White,fontSize=14.sp))
++}
++
++@Composable
++internal fun PinMenu(items: List<StreamItem>, pins: Set<String>, save: (Set<String>) -> Unit) {
++    var open by remember { mutableStateOf(false) }
++    PinAction(if (pins.isEmpty()) "Pin sources" else "Pinned (${pins.size})") { open = true }
++    if (!open) return
++    val targets = remember(items) {
++        items.flatMap { item ->
++            val source = pinTarget(item)
++            listOf(PinTarget(source.addon),source)
++        }.filter { it.addon.isNotBlank() }.distinctBy { it.key }.sortedBy { it.label.lowercase() }
++    }
++    Dialog(onDismissRequest = { open = false }) {
++        Column(Modifier.fillMaxWidth().heightIn(max = 390.dp).background(Color(0xff151920), RoundedCornerShape(18.dp)).padding(12.dp)) {
++            val first = remember { FocusRequester() }
++            Row {
++                PinAction("Done",Modifier.focusRequester(first)) { open = false }
++                if (pins.isNotEmpty()) PinAction("Clear all pins") { save(emptySet()) }
++            }
++            LaunchedEffect(Unit) { first.requestFocus() }
++            if (targets.isEmpty()) BasicText("No sources yet",style=TextStyle(color=Color.White))
++            LazyColumn(Modifier.weight(1f,fill=false)) {
++                items(targets,key={it.key}) { option ->
++                    val selected = option.key in pins
++                    PinAction((if (selected) "✓  " else "○  ") + option.label,Modifier.fillMaxWidth()) {
++                        save(if (selected) pins - option.key else pins + option.key)
++                    }
++                }
++            }
++        }
++    }
++}
++
++internal object SourcePins {
++    var read: (Int) -> Set<String> = { emptySet() }
++    var write: (Int, Set<String>) -> Unit = { _, _ -> }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SourceQuery.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SourceQuery.kt
+@@ -31,13 +31,14 @@
+ }
+ 
+ @Composable
+-internal fun SourceQueryBar(value: String, change: (String) -> Unit) {
++internal fun SourceQueryBar(value: String, pinsMenu: @Composable () -> Unit, change: (String) -> Unit) {
+     var open by remember { mutableStateOf(value.isNotEmpty()) }
+     var focused by remember { mutableStateOf(false) }
+     val shape = RoundedCornerShape(10.dp)
+     val style = TextStyle(color = Color.White, fontSize = 14.sp)
+     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++        if (!open) pinsMenu()
+         if (open) {
+             BasicTextField(
+                 value = value,
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -222,6 +222,11 @@
+                 session.user?.id?.let { it to session.accessToken }
+             }
+         }
++        val sourcePins = applicationContext.getSharedPreferences("provider_pins", 0)
++        com.nuvio.app.features.streams.SourcePins.read = { id -> sourcePins.getStringSet("profile_$id",null).orEmpty().toSet() }
++        com.nuvio.app.features.streams.SourcePins.write = { id, pins ->
++            sourcePins.edit().putStringSet("profile_$id",pins).apply()
++        }
+         val downloadUi = applicationContext.getSharedPreferences("download_ui", 0)
+         com.nuvio.app.features.downloads.DownloadButtonPreference.initialize(
+             downloadUi.getBoolean("show_button", true)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -524,7 +524,14 @@
+                     onRefresh = onRefresh,
+                 )
+                 val query = remember(uiState.requestToken) { androidx.compose.runtime.mutableStateOf("") }
+-                SourceQueryBar(query.value) { query.value = it }
++                val pinProfile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
++                val pins = remember(pinProfile) { androidx.compose.runtime.mutableStateOf(SourcePins.read(pinProfile)) }
++                SourceQueryBar(query.value, {
++                    PinMenu(uiState.groups.flatMap { it.streams }, pins.value) { next ->
++                        pins.value = next
++                        SourcePins.write(pinProfile,next)
++                    }
++                }) { query.value = it }
+                 val searched = remember(uiState,query.value) {
+                     if (query.value.isBlank()) uiState else {
+                         val search = SourceQuery(query.value)
+@@ -544,6 +551,7 @@
+                     return@Column
+                 }
+                 StreamList(
++                    pins = pins.value,
+                     smartStreams = smart?.result?.sortedStreams,
+                     bestStream = smart?.result?.best?.stream,
+                     uiState = smart?.result?.listState ?: searched,
+@@ -764,6 +772,7 @@
+ 
+ @Composable
+ internal fun StreamList(
++    pins: Set<String> = emptySet(),
+     smartStreams: List<StreamItem>? = null,
+     bestStream: StreamItem? = null,
+     uiState: StreamsUiState,
+@@ -781,9 +790,22 @@
+     val qualityState by com.nuvio.app.features.streams.quality.QualitySettings.state.collectAsStateWithLifecycle()
+     val bestFirstLabel = stringResource(Res.string.stream_sort_best_first)
+     val sourceGroups = uiState.filteredGroups
+-    val filteredGroups = remember(sourceGroups, qualityState, uiState.selectedFilter) {
++    val rankedGroups = remember(sourceGroups, qualityState, uiState.selectedFilter) {
+         if (qualityState.listSort != com.nuvio.app.features.streams.quality.StreamListSort.BEST_QUALITY_FIRST) sourceGroups
+         else com.nuvio.app.features.streams.quality.StreamQualityRank.sortGroups(sourceGroups, combined = uiState.selectedFilter == null, label = bestFirstLabel, settings = qualityState)
++    }
++    val filteredGroups = remember(rankedGroups,pins) {
++        if (pins.isEmpty()) rankedGroups else rankedGroups.map { group ->
++            group.copy(streams = pinFirst(group.streams,pins,::pinTarget))
++        }.sortedBy { group ->
++            val first = group.streams.firstOrNull()?.let(::pinTarget)
++            when {
++                first == null -> 3
++                first.scraper != null && first.key in pins -> 0
++                PinTarget(first.addon).key in pins -> 1
++                else -> 2
++            }
++        }
+     }
+     val hasGroups = filteredGroups.isNotEmpty()
+     val hasAnyStreams = filteredGroups.any { it.streams.isNotEmpty() }
+@@ -870,7 +892,7 @@
+                 }
+                 if (smartStreams != null) {
+                     smartSortedStreamSection(
+-                        smartStreams, bestStream, debridEnabled, appendInstantServiceToDefaultName,
++                        pinFirst(smartStreams,pins,::pinTarget), bestStream, debridEnabled, appendInstantServiceToDefaultName,
+                         streamBadgeSettings.showFileSizeBadges, streamBadgeSettings.showAddonLogo,
+                         streamBadgeSettings.badgePlacement, torrentNotSupportedText, onStreamSelected,
+                         onStreamLongPress, resumePositionMs, resumeProgressFraction,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsTabletLayout.kt
+@@ -222,7 +222,14 @@
+                             )
+ 
+                             val query = remember(uiState.requestToken) { androidx.compose.runtime.mutableStateOf("") }
+-                            SourceQueryBar(query.value) { query.value = it }
++                            val pinProfile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
++                            val pins = remember(pinProfile) { androidx.compose.runtime.mutableStateOf(SourcePins.read(pinProfile)) }
++                            SourceQueryBar(query.value, {
++                                PinMenu(uiState.groups.flatMap { it.streams }, pins.value) { next ->
++                                    pins.value = next
++                                    SourcePins.write(pinProfile,next)
++                                }
++                            }) { query.value = it }
+                             val searched = remember(uiState,query.value) {
+                                 if (query.value.isBlank()) uiState else {
+                                     val search = SourceQuery(query.value)
+@@ -242,6 +249,7 @@
+                                 return@Column
+                             }
+                             StreamList(
++                                pins = pins.value,
+                                 smartStreams = smart?.result?.sortedStreams,
+                                 bestStream = smart?.result?.best?.stream,
+                                 uiState = smart?.result?.listState ?: searched,
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/streams/SourcePinsTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.app.features.streams
++import kotlin.test.*
++
++class SourcePinsTest {
++    @Test fun stableOrderAndIsolation() {
++        val a = PinTarget("A","One")
++        val b = PinTarget("B","One")
++        val c = PinTarget("C")
++        val d = PinTarget("B","Two")
++        val list = listOf(a,b,c,d)
++        assertEquals(listOf(b,d,a,c),pinFirst(list,setOf(PinTarget("B").key)){it})
++        assertEquals(listOf(d,a,b,c),pinFirst(list,setOf(d.key)){it})
++        assertEquals(list,pinFirst(list,emptySet()){it})
++        assertNotEquals(PinTarget("AB","C").key,PinTarget("A","BC").key)
++    }
++}

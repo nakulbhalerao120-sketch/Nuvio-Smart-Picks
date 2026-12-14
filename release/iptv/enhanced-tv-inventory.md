@@ -88,7 +88,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Streams
 
-- **Pinned sources** — Pending source and device review.
+- **Pinned sources** — The Pin sources menu on phone, tablet and TV prioritizes scraper and add-on labels in the manual list. Local preferences use the profile number. Play Best and resume selection remain independent. Device checks pending.
 - **Search bar** — Phone, tablet and Fire TV stream pickers have an inline Search streams control. All terms must match stream metadata. TV filters before pagination and after quality sorting. This uses an inline toggle instead of a persistent Layout setting. D-pad and keyboard checks pending.
 - **Smart Sorting toggle** — Android SmartSortMode.ADDON_ORDER restores provider order. Separate Layout switch and TV equivalent still need review.
 - **Smart Streams: sort & filters** — Android SmartStreamSettings defines all five modes and SmartStreamControls exposes filters. TV BestFilters applies device and file preferences to selection. Full TV list sorting parity remains open.
