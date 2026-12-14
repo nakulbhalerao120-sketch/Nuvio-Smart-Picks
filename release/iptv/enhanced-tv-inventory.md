@@ -12,7 +12,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Dynamic background** — Pending source and device review.
 - **Catalog accent underline** — Android ShelfComponents uses the profile theme preference. Fire TV Classic and Modern catalog headings use LayoutPreferenceDataStore and the native focus color. Off by default. Device review pending.
 - **Smart hero framing** — Android HomeHeroSection uses the existing Enhanced BackdropFocusState. ModernHomeHero and HeroCarousel on TV share the focus algorithm with a 64-entry cache and fall back to normal framing on oversized images. Seven pure Kotlin framing tests passed locally. Full builds and device testing pending.
-- **Accent gradient on more surfaces** — Pending source and device review.
+- **Accent gradient on more surfaces** — Enhanced e4cf7b5 theme gradients applied to Android primary buttons and settings icons alongside existing catalog underlines. Native TV uses gradients on enabled unfocused settings icons and optional Classic and Modern shelf underlines. Keep focus and disabled indicators distinct. Profile Insights and Taste DNA styling depend on their future port. Device contrast checks pending.
 
 ### Appearance
 

@@ -1,0 +1,52 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Components.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Components.kt
+@@ -330,15 +330,18 @@
+     onClick: () -> Unit = {},
+ ) {
+     val tokens = MaterialTheme.nuvio
++    val palette = MaterialTheme.themePalette
++    val gradient = enabled && palette.accentGradient.size > 1
+     Button(
+         onClick = onClick,
+         modifier = modifier
+             .fillMaxWidth()
++            .then(if (gradient) Modifier.background(palette.accentBrush(), tokens.shapes.button) else Modifier)
+             .height(NuvioTokens.Space.s48 + NuvioTokens.Space.s4),
+         enabled = enabled,
+         shape = tokens.shapes.button,
+         colors = ButtonDefaults.buttonColors(
+-            containerColor = tokens.colors.accent,
++            containerColor = if (gradient) Color.Transparent else tokens.colors.accent,
+             contentColor = tokens.colors.onAccent,
+             disabledContainerColor = tokens.colors.accent.copy(alpha = tokens.opacity.disabled),
+             disabledContentColor = tokens.colors.onAccent.copy(alpha = tokens.opacity.disabled),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
+@@ -62,6 +62,9 @@
+ import com.nuvio.app.core.ui.NuvioDragHandle
+ import com.nuvio.app.core.ui.NuvioSectionLabel
+ import com.nuvio.app.core.ui.nuvio
++import com.nuvio.app.core.ui.accentBrush
++import com.nuvio.app.core.ui.gradientMask
++import com.nuvio.app.core.ui.themePalette
+ import com.nuvio.app.core.ui.nuvioConsumePointerEvents
+ import com.nuvio.app.features.home.HomeCatalogSettingsItem
+ import nuvio.composeapp.generated.resources.Res
+@@ -257,6 +260,8 @@
+                     imageVector = icon,
+                     contentDescription = null,
+                     tint = if (selected) primary else contentColor,
++                    modifier = if (selected && MaterialTheme.themePalette.accentGradient.size > 1)
++                        Modifier.gradientMask(MaterialTheme.themePalette.accentBrush()) else Modifier,
+                 )
+             }
+         }
+@@ -355,6 +360,8 @@
+                                 imageVector = icon,
+                                 contentDescription = null,
+                                 tint = tokens.colors.accent,
++                                modifier = if (MaterialTheme.themePalette.accentGradient.size > 1)
++                                    Modifier.gradientMask(MaterialTheme.themePalette.accentBrush()) else Modifier,
+                             )
+                         }
+                     }

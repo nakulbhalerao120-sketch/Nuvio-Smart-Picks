@@ -115,6 +115,7 @@ jobs:
           git apply "../release/iptv/$TARGET-gif.patch"
           git apply "../release/iptv/$TARGET-profile-art.patch"
           git apply "../release/iptv/$TARGET-sheet-blur.patch"
+          git apply "../release/iptv/$TARGET-theme-surfaces.patch"
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-settings-layout.patch; fi
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app

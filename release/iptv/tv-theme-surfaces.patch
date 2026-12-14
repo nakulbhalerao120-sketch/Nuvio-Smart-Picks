@@ -1,0 +1,59 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsDesignSystem.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsDesignSystem.kt
+@@ -3,6 +3,9 @@
+ package com.nuvio.tv.ui.screens.settings
+ 
+ import com.nuvio.tv.ui.theme.NuvioTheme
++import com.nuvio.tv.ui.theme.accentBrush
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.draw.drawWithCache
+ 
+ import androidx.annotation.RawRes
+ import androidx.compose.animation.animateColorAsState
+@@ -193,6 +196,19 @@
+ }
+ 
+ @Composable
++private fun Modifier.settingsAccent(active: Boolean): Modifier {
++    if (!active || NuvioTheme.palette.accentGradient.size < 2) return this
++    val brush = NuvioTheme.palette.accentBrush()
++    return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
++        .drawWithCache {
++            onDrawWithContent {
++                drawContent()
++                drawRect(brush = brush, blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn)
++            }
++        }
++}
++
++@Composable
+ private fun SettingsRowLeadingIcon(
+     icon: ImageVector,
+     enabled: Boolean,
+@@ -206,6 +222,7 @@
+             .copy(alpha = contentAlpha),
+         modifier = Modifier
+             .size(NuvioTheme.spacing.xl)
++            .settingsAccent(enabled && !focused)
+             .testTag(SettingsTestTags.ROW_ICON)
+     )
+ }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
+@@ -1662,10 +1662,15 @@
+ internal fun Modifier.catalogAccent(visible: Boolean): Modifier {
+     if (!visible || !LocalCatalogAccent.current) return this
+     val tint = NuvioTheme.colors.FocusBackground
++    val stops = NuvioTheme.palette.accentGradient
+     return drawBehind {
+         val length = minOf(size.width, 48.dp.toPx())
+         val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - length else 0f
+-        drawRoundRect(color = tint, topLeft = androidx.compose.ui.geometry.Offset(start, size.height - 3.dp.toPx()),
++        if (length <= 0f) return@drawBehind
++        val brush = if (stops.size > 1) {
++            androidx.compose.ui.graphics.Brush.horizontalGradient(stops, start, start + length)
++        } else androidx.compose.ui.graphics.SolidColor(tint)
++        drawRoundRect(brush = brush, topLeft = androidx.compose.ui.geometry.Offset(start, size.height - 3.dp.toPx()),
+             size = androidx.compose.ui.geometry.Size(length, 3.dp.toPx()),
+             cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
+     }.padding(bottom = 6.dp)
