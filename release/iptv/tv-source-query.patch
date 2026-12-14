@@ -1,0 +1,168 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/SourceQuery.kt
+@@ -0,0 +1,65 @@
++package com.nuvio.tv.ui.screens.stream
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++
++internal class SourceQuery(query: String) {
++    private val terms = query.trim().lowercase().split(Regex("""\s+""")).filter { it.isNotEmpty() }.distinct()
++    fun matches(vararg fields: String?): Boolean {
++        if (terms.isEmpty()) return true
++        val text = fields.filterNotNull().joinToString(" ").lowercase()
++        return terms.all { it in text }
++    }
++
++    fun accepts(item: com.nuvio.tv.domain.model.Stream): Boolean = terms.isEmpty() || matches(
++        item.name,item.title,item.description,item.addonName,item.quality,item.behaviorHints?.filename,
++        item.badges.joinToString(" ") { it.name }
++    )
++}
++
++@Composable
++internal fun SourceQueryBar(value: String, change: (String) -> Unit) {
++    var open by remember { mutableStateOf(value.isNotEmpty()) }
++    var focused by remember { mutableStateOf(false) }
++    val shape = RoundedCornerShape(10.dp)
++    val style = TextStyle(color = Color.White, fontSize = 14.sp)
++    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
++        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++        if (open) {
++            BasicTextField(
++                value = value,
++                onValueChange = { change(it.take(120)) },
++                modifier = Modifier.weight(1f).onFocusChanged { focused = it.hasFocus }
++                    .background(Color(0xff20242b),shape)
++                    .border(1.dp,if (focused) Color.Cyan else Color.Gray,shape)
++                    .padding(10.dp),
++                textStyle = style, singleLine = true, cursorBrush = SolidColor(Color.White),
++                decorationBox = { input ->
++                    Box {
++                        if (value.isEmpty()) BasicText("1080 HEVC Hindi",style=style.copy(color=Color.LightGray))
++                        input()
++                    }
++                }
++            )
++        }
++        var buttonFocus by remember { mutableStateOf(false) }
++        BasicText(if (open) "Clear & close" else "Search streams",
++            modifier = Modifier.onFocusChanged { buttonFocus = it.hasFocus }
++                .background(if (buttonFocus) Color(0xff125990) else Color.Transparent,shape)
++                .clickable { if (open) change(""); open = !open }
++                .padding(horizontal = 12.dp,vertical = 10.dp), style = style)
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
+@@ -1537,10 +1537,18 @@
+         }
+     }
+ 
+-    private fun filterByAddon(addonName: String?) {
++    internal val sourceQuery = androidx.compose.runtime.mutableStateOf("")
++    @Volatile private var search = SourceQuery("")
++    internal fun updateSourceQuery(value: String) {
++        sourceQuery.value = value
++        search = SourceQuery(value)
++        filterByAddon(_uiState.value.selectedAddonFilter, force = true)
++    }
++
++    private fun filterByAddon(addonName: String?, force: Boolean = false) {
+         streamFilterExpandJob?.cancel()
+         updateUiStateIfChanged { state ->
+-            if (state.selectedAddonFilter == addonName) {
++            if (!force && state.selectedAddonFilter == addonName) {
+                 return@updateUiStateIfChanged state
+             }
+             val fullFiltered = viewOf(state.allStreams, addonName)
+@@ -1572,7 +1580,8 @@
+     }
+ 
+     private fun viewOf(all: List<Stream>, addonName: String?): List<Stream> {
+-        val chosen = if (addonName == null) all else all.filter { matchesChip(it, addonName) }
++        val matcher = search
++        val chosen = all.filter { (addonName == null || matchesChip(it, addonName)) && matcher.accepts(it) }
+         if (!listSortBestFirst || all.isEmpty()) return groupStreamsByProvider(chosen)
+         val order = listOrder
+         if (order == null || !order.covers(all)) scheduleListOrder(all)
+@@ -1589,10 +1598,7 @@
+                 listOrder = order
+                 updateUiStateIfChanged { state ->
+                     if (!order.covers(state.allStreams)) return@updateUiStateIfChanged state
+-                    val full = order.apply(
+-                        state.selectedAddonFilter?.let { name -> state.allStreams.filter { matchesChip(it, name) } }
+-                            ?: state.allStreams
+-                    )
++                    val full = viewOf(state.allStreams, state.selectedAddonFilter)
+                     streamFilterFullList = full
+                     val pageEnd = state.filteredStreams.size
+                         .coerceAtLeast(STREAM_FILTER_PAGE_SIZE.coerceAtMost(full.size))
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+@@ -504,6 +504,8 @@
+ 
+                 // Right side - Streams container
+                 RightStreamSection(
++                    query = viewModel.sourceQuery.value,
++                    onQuery = viewModel::updateSourceQuery,
+                     downloadMode = downloadMode,
+                     isLoading = uiState.isLoading,
+                     resumeText = resumeText,
+@@ -827,6 +829,8 @@
+ @OptIn(ExperimentalTvMaterial3Api::class)
+ @Composable
+ private fun RightStreamSection(
++    query: String,
++    onQuery: (String) -> Unit,
+     downloadMode: Boolean,
+     isLoading: Boolean,
+     resumeText: String?,
+@@ -1039,6 +1043,10 @@
+                     )
+                 }
+ 
++                SourceQueryBar(query) {
++                    userMovedFromFirstResult = true
++                    onQuery(it)
++                }
+                 if (streams.isNotEmpty()) {
+                     com.nuvio.tv.ui.screens.player.BestSourceActions(streams, onStreamSelected, bestFocus)
+                 }
+@@ -1060,7 +1068,7 @@
+                             )
+                         }
+                         sharedStream == null && streams.isEmpty() -> {
+-                            EmptyState(downloadMode)
++                            if (query.isNotBlank()) Text("No streams match your search") else EmptyState(downloadMode)
+                         }
+                         else -> {
+                             StreamsList(
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/stream/SourceQueryTest.kt
+@@ -0,0 +1,12 @@
++package com.nuvio.tv.ui.screens.stream
++import kotlin.test.*
++
++class SourceQueryTest {
++    @Test fun matchesEveryTermAcrossFields() {
++        val q = SourceQuery("  1080  HEVC hindi ")
++        assertTrue(q.matches("Hindi","1080p",null,"video.hevc"))
++        assertFalse(q.matches("1080p HEVC","English"))
++        assertTrue(SourceQuery("  ").matches(null))
++        assertTrue(SourceQuery("a+b [hd]").matches("[HD]", "A+B"))
++    }
++}

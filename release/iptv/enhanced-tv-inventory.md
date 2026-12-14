@@ -89,7 +89,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 ### Streams
 
 - **Pinned sources** — Pending source and device review.
-- **Search bar** — Pending source and device review.
+- **Search bar** — Phone, tablet and Fire TV stream pickers have an inline Search streams control. All terms must match stream metadata. TV filters before pagination and after quality sorting. This uses an inline toggle instead of a persistent Layout setting. D-pad and keyboard checks pending.
 - **Smart Sorting toggle** — Android SmartSortMode.ADDON_ORDER restores provider order. Separate Layout switch and TV equivalent still need review.
 - **Smart Streams: sort & filters** — Android SmartStreamSettings defines all five modes and SmartStreamControls exposes filters. TV BestFilters applies device and file preferences to selection. Full TV list sorting parity remains open.
 - **Play best for this device** — Android SmartStreamRanking and TV StreamAutoPlaySelector.playBest with BestFilters are present. Verify the long-press explanation and real-device playback.
