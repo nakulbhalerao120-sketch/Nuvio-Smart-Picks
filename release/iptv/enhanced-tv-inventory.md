@@ -129,7 +129,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 ### iOS look and feel
 
 - **Morphed Liquid Glass tab bar** — Requires iPhone and iOS 26 per Enhanced README. Native API unavailable on Android and Fire OS.
-- **Skia graphics engine** — Pending source and device review.
+- **Skia graphics engine** — Android and Fire TV reuse Coil platform GIF decoders. Enhanced e4cf7b5 HomeCollectionRowSection behavior adapted for Imgur GIFV collection URLs, badges and avatar picker. Android falls back to a cover on load failure. TV keeps the static base under the focus image in classic, grid and modern layouts. TV badge request metadata capped at 96 entries. No iOS Skia rewrite. Device playback and memory profiling remain open.
 - **Bundle CJK Font** — Enhanced revision 02378b6 places NotoSans-Regular.ttf in iosApp resources. No matching Android or TV bundled CJK font identified. Check Chinese subtitle glyphs on both players before deciding whether a fallback font is needed. Device verification pending.
 - **Subtitles in Picture in Picture** — Pending source and device review.
 - **Dolby Vision in Picture in Picture** — Pending source and device review.
