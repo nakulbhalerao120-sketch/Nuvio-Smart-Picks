@@ -1,0 +1,116 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeArtworkStyle.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.tv.ui.screens.home
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object HomeArtworkStyle {
++    private val inset = mutableStateOf(false)
++    private var persist: (Boolean) -> Unit = {}
++
++    var card: Boolean
++        get() = inset.value
++        set(value) {
++            inset.value = value
++            persist(value)
++        }
++
++    fun initialize(initial: Boolean, write: (Boolean) -> Unit) {
++        inset.value = initial
++        persist = write
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
++++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+@@ -123,6 +123,10 @@
+         com.nuvio.tv.settings.sharing.SharingPolicy.install(sharingPrefs.getString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,null)) {
+             sharingPrefs.edit().putString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,it).commit()
+         }
++        val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
++        com.nuvio.tv.ui.screens.home.HomeArtworkStyle.initialize(heroPrefs.getBoolean("card", false)) { enabled ->
++            heroPrefs.edit().putBoolean("card", enabled).apply()
++        }
+         com.nuvio.tv.core.player.BestFilters.init(this)
+         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+kotlinx.coroutines.Dispatchers.IO).launch {
+             audioOrderSettings.playerSettings.collect { settings ->
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
+@@ -74,6 +74,13 @@
+         }
+     }
+ 
++    SettingsToggleRow(
++        title = "Card style hero",
++        subtitle = "Inset featured artwork with rounded corners on Home.",
++        checked = com.nuvio.tv.ui.screens.home.HomeArtworkStyle.card,
++        onToggle = { com.nuvio.tv.ui.screens.home.HomeArtworkStyle.card = !com.nuvio.tv.ui.screens.home.HomeArtworkStyle.card }
++    )
++
+     if (uiState.selectedLayout == HomeLayout.MODERN) {
+         SettingsToggleRow(
+             title = stringResource(R.string.layout_fullscreen_hero_backdrop),
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
+@@ -94,6 +94,9 @@
+     onTrailerEnded: () -> Unit,
+     onFirstFrameRendered: () -> Unit
+ ) {
++    val artworkModifier = if (HomeArtworkStyle.card)
++        modifier.padding(horizontal = 18.dp, vertical = 10.dp).clip(RoundedCornerShape(18.dp))
++    else modifier
+     ModernHeroMediaLayer(
+         heroBackdrop = { state().heroBackdrop },
+         enrichmentActive = { state().enrichmentActive },
+@@ -106,14 +109,14 @@
+         isFullScreen = isFullScreen,
+         onTrailerEnded = onTrailerEnded,
+         onFirstFrameRendered = onFirstFrameRendered,
+-        modifier = modifier,
++        modifier = artworkModifier,
+         requestWidthPx = requestWidthPx,
+         requestHeightPx = requestHeightPx
+     )
+     ModernHeroGradientLayer(
+         bgColor = bgColor,
+         isFullScreen = isFullScreen,
+-        modifier = modifier
++        modifier = artworkModifier
+     )
+ }
+ 
+--- a/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
+@@ -518,6 +518,9 @@
+ 
+     Box(
+         modifier = modifier
++            .then(if (com.nuvio.tv.ui.screens.home.HomeArtworkStyle.card)
++                Modifier.padding(horizontal = 18.dp, vertical = 10.dp).clip(RoundedCornerShape(18.dp))
++            else Modifier)
+             .graphicsLayer {
+                 compositingStrategy = CompositingStrategy.Offscreen
+             }
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeArtworkStyleTest.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.tv.ui.screens.home
++import kotlin.test.*
++
++class HomeArtworkStyleTest {
++    @Test fun savesAndRestoresCardChoice() {
++        var stored = false
++        HomeArtworkStyle.initialize(false) { stored = it }
++        try {
++            assertFalse(HomeArtworkStyle.card)
++            HomeArtworkStyle.card = true
++            assertTrue(stored)
++            HomeArtworkStyle.initialize(stored) { stored = it }
++            assertTrue(HomeArtworkStyle.card)
++            HomeArtworkStyle.card = false
++            assertFalse(stored)
++        } finally {
++            HomeArtworkStyle.initialize(false) {}
++        }
++    }
++}

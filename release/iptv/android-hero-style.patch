@@ -1,0 +1,133 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeArtworkStyle.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.app.features.home.components
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object HomeArtworkStyle {
++    private val inset = mutableStateOf(false)
++    private var persist: (Boolean) -> Unit = {}
++
++    var card: Boolean
++        get() = inset.value
++        set(value) {
++            inset.value = value
++            persist(value)
++        }
++
++    fun initialize(initial: Boolean, write: (Boolean) -> Unit) {
++        inset.value = initial
++        persist = write
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -227,6 +227,10 @@
+         com.nuvio.app.features.streams.SourcePins.write = { id, pins ->
+             sourcePins.edit().putStringSet("profile_$id",pins).apply()
+         }
++        val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
++        com.nuvio.app.features.home.components.HomeArtworkStyle.initialize(heroPrefs.getBoolean("card", false)) { enabled ->
++            heroPrefs.edit().putBoolean("card", enabled).apply()
++        }
+         val downloadUi = applicationContext.getSharedPreferences("download_ui", 0)
+         com.nuvio.app.features.downloads.DownloadButtonPreference.initialize(
+             downloadUi.getBoolean("show_button", true)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/HomescreenSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/HomescreenSettingsPage.kt
+@@ -96,6 +96,14 @@
+                 )
+                 SettingsGroupDivider(isTablet = isTablet)
+                 SettingsSwitchRow(
++                    title = "Card style hero",
++                    description = "Inset featured artwork with rounded corners on Home.",
++                    checked = com.nuvio.app.features.home.components.HomeArtworkStyle.card,
++                    isTablet = isTablet,
++                    onCheckedChange = { com.nuvio.app.features.home.components.HomeArtworkStyle.card = it },
++                )
++                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
+                     title = stringResource(Res.string.layout_catalog_type),
+                     description = stringResource(Res.string.layout_catalog_type_sub),
+                     checked = showCatalogType,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
+@@ -139,15 +139,17 @@
+         pagerState.animateScrollToPage(nextPage)
+     }
+ 
++    val insetHero = HomeArtworkStyle.card
+     BoxWithConstraints(
+         modifier = modifier
+             .fillMaxWidth()
++            .then(if (insetHero) Modifier.padding(horizontal = 14.dp, vertical = 8.dp) else Modifier)
+             .homeHeroPagerGesture(
+                 pagerState = pagerState,
+                 itemCount = items.size,
+                 coroutineScope = coroutineScope,
+             )
+-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
++            .clip(if (insetHero) RoundedCornerShape(22.dp) else RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
+     ) {
+         val layout = homeHeroLayout(
+             maxWidthDp = maxWidth.value,
+@@ -214,9 +216,9 @@
+                                     .fillMaxSize()
+                                     .graphicsLayer {
+                                         alpha = layer.visibility
+-                                        translationX = -layer.offset * heroWidthPx * HERO_BACKGROUND_PARALLAX
+-                                        scaleX = HERO_BACKGROUND_SCALE
+-                                        scaleY = HERO_BACKGROUND_SCALE
++                                        translationX = if (insetHero) 0f else -layer.offset * heroWidthPx * HERO_BACKGROUND_PARALLAX
++                                        scaleX = if (insetHero) 1f else HERO_BACKGROUND_SCALE
++                                        scaleY = if (insetHero) 1f else HERO_BACKGROUND_SCALE
+                                     },
+                                 alignment = if (layout.isTablet) Alignment.TopCenter else Alignment.Center,
+                                 contentScale = ContentScale.Crop,
+@@ -281,7 +283,7 @@
+                                 Box(
+                                     modifier = Modifier.graphicsLayer {
+                                         alpha = layer.visibility
+-                                        translationX = -layer.offset * heroWidthPx * HERO_CONTENT_PARALLAX
++                                        translationX = if (insetHero) 0f else -layer.offset * heroWidthPx * HERO_CONTENT_PARALLAX
+                                     },
+                                 ) {
+                                     HeroContentBlock(
+@@ -377,10 +379,12 @@
+     viewportHeight: Dp? = null,
+     mobileBelowSectionHeightHint: Dp? = null,
+ ) {
++    val insetHero = HomeArtworkStyle.card
+     BoxWithConstraints(
+         modifier = modifier
+             .fillMaxWidth()
+-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
++            .then(if (insetHero) Modifier.padding(horizontal = 14.dp, vertical = 8.dp) else Modifier)
++            .clip(if (insetHero) RoundedCornerShape(22.dp) else RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
+     ) {
+         val layout = homeHeroLayout(
+             maxWidthDp = maxWidth.value,
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/home/components/HomeArtworkStyleTest.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.app.features.home.components
++import kotlin.test.*
++
++class HomeArtworkStyleTest {
++    @Test fun savesAndRestoresCardChoice() {
++        var stored = false
++        HomeArtworkStyle.initialize(false) { stored = it }
++        try {
++            assertFalse(HomeArtworkStyle.card)
++            HomeArtworkStyle.card = true
++            assertTrue(stored)
++            HomeArtworkStyle.initialize(stored) { stored = it }
++            assertTrue(HomeArtworkStyle.card)
++            HomeArtworkStyle.card = false
++            assertFalse(stored)
++        } finally {
++            HomeArtworkStyle.initialize(false) {}
++        }
++    }
++}
