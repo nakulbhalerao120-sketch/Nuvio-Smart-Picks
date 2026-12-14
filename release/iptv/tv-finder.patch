@@ -1,0 +1,169 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+@@ -0,0 +1,85 @@
++package com.nuvio.tv.ui.screens.detail
++
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.window.Dialog
++
++internal data class FinderEpisode<T>(
++    val video: T, val number: Int?, val title: String, val plot: String?,
++    val rating: Double?, val watched: Boolean,
++)
++
++internal enum class FinderOrder(val label: String) {
++    First("First to last"), Last("Last to first"), Rating("Highest rated"), Fresh("Unwatched first")
++}
++
++internal fun <T> List<FinderEpisode<T>>.findEpisodes(query: String, order: FinderOrder): List<FinderEpisode<T>> {
++    val text = query.trim()
++    val number = text.toIntOrNull()
++    val matched = filter {
++        when {
++            number != null -> it.number == number
++            else -> it.title.contains(text, true) || it.plot?.contains(text, true) == true
++        }
++    }
++    val ascending = compareBy<FinderEpisode<T>> { it.number ?: Int.MAX_VALUE }
++    return matched.sortedWith(when (order) {
++        FinderOrder.First -> ascending
++        FinderOrder.Last -> compareByDescending { it.number }
++        FinderOrder.Rating -> compareByDescending<FinderEpisode<T>> { it.rating }.then(ascending)
++        FinderOrder.Fresh -> compareBy<FinderEpisode<T>> { it.watched }.then(ascending)
++    })
++}
++
++@Composable
++internal fun <T> EpisodeFinder(
++    entries: List<FinderEpisode<T>>, dismiss: () -> Unit, select: (T) -> Unit,
++) {
++    var query by remember { mutableStateOf("") }
++    var order by remember { mutableStateOf(FinderOrder.First) }
++    val results = remember(entries, query, order) { entries.findEpisodes(query, order) }
++    Dialog(onDismissRequest = dismiss) {
++        val focus = remember { FocusRequester() }
++        Surface(shape = MaterialTheme.shapes.large) {
++            Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(16.dp)) {
++                OutlinedTextField(
++                    value = query, onValueChange = { query = it }, singleLine = true,
++                    label = { androidx.tv.material3.Text("Episode number, title or plot") },
++                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
++                )
++                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                    FinderButton({
++                        val options = FinderOrder.values()
++                        order = options[(order.ordinal + 1) % options.size]
++                    }) { androidx.tv.material3.Text("Sort · " + order.label) }
++                    FinderButton(dismiss) { androidx.tv.material3.Text("Close") }
++                }
++                if (results.isEmpty()) androidx.tv.material3.Text("No matching episodes")
++                key(query, order) {
++                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                        items(results) { entry ->
++                            FinderButton({ dismiss(); select(entry.video) }, Modifier.fillMaxWidth()) {
++                                androidx.tv.material3.Text(listOfNotNull(entry.number?.let { "E$it" }, entry.title.takeIf { it.isNotBlank() },
++                                    if (entry.watched) "Watched" else null).joinToString(" · ").ifBlank { "Episode" },
++                                    maxLines = 2)
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        LaunchedEffect(Unit) { focus.requestFocus() }
++    }
++}
++
++@Composable
++private fun FinderButton(action: () -> Unit, modifier: Modifier = Modifier, label: @Composable () -> Unit) {
++    androidx.tv.material3.Button(onClick = action, modifier = modifier) { label() }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodesSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodesSection.kt
+@@ -1354,6 +1354,7 @@
+ @OptIn(ExperimentalTvMaterial3Api::class)
+ @Composable
+ fun SeasonOptionsDialog(
++    onFindEpisodes: () -> Unit,
+     season: Int,
+     isFullyWatched: Boolean,
+     hasPreviousSeasons: Boolean = false,
+@@ -1386,6 +1387,9 @@
+             Text(if (isFullyWatched) stringResource(R.string.episodes_mark_season_unwatched) else stringResource(R.string.episodes_mark_season_watched))
+         }
+ 
++        Button(onClick = onFindEpisodes, modifier = Modifier.fillMaxWidth()) {
++            Text("Find or sort episodes")
++        }
+         if (hasPreviousSeasons && season > 0) {
+             Button(
+                 onClick = onMarkPreviousSeasonsWatched,
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -3063,11 +3063,34 @@
+         }
+         }
+ 
++        var finderSeason by remember(meta.id) { mutableStateOf<Int?>(null) }
++        finderSeason?.let { season ->
++            val candidates = if (season == selectedSeason) episodesForSeason else meta.videos.filter { it.season == season }
++            EpisodeFinder(
++                entries = candidates.distinctBy { it.id }.map { video ->
++                    val pair = season to (video.episode ?: -1)
++                    FinderEpisode(
++                        video, video.episode, video.title, video.overview,
++                        visibleEpisodeImdbRatings[pair] ?: video.rating,
++                        pair in watchedEpisodes || episodeProgressMap[pair]?.isCompleted() == true,
++                    )
++                },
++                dismiss = { finderSeason = null },
++                select = { video ->
++                    if (season != selectedSeason) onSeasonSelected(season)
++                    episodeClick(video)
++                },
++            )
++        }
+         seasonOptionsDialogSeason?.let { season ->
+             val hasPreviousSeasons = remember(season, seasons) {
+                 seasons.any { it != 0 && it < season }
+             }
+             SeasonOptionsDialog(
++                onFindEpisodes = {
++                    seasonOptionsDialogSeason = null
++                    finderSeason = season
++                },
+                 season = season,
+                 isFullyWatched = isSeasonFullyWatched(season),
+                 hasPreviousSeasons = hasPreviousSeasons,
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/detail/EpisodeFinderTest.kt
+@@ -0,0 +1,21 @@
++package com.nuvio.tv.ui.screens.detail
++import org.junit.Test
++
++class EpisodeFinderTest {
++    private val entries = listOf(
++        FinderEpisode("a", 12, "Snow", null, null, false),
++        FinderEpisode("b", 2, "Rain", "Snow storm", 8.5, true),
++        FinderEpisode("c", 1, "Sun", null, 7.0, false),
++    )
++    @Test fun exactNumberAndText() {
++        check(entries.findEpisodes("02", FinderOrder.First).single().video == "b")
++        check(entries.findEpisodes(" SNOW ", FinderOrder.First).map { it.video } == listOf("b", "a"))
++        check(entries.findEpisodes("99", FinderOrder.First).isEmpty())
++    }
++    @Test fun sortWithoutChangingSeason() {
++        check(entries.findEpisodes("", FinderOrder.Last).first().video == "a")
++        check(entries.findEpisodes("", FinderOrder.Rating).map { it.video } == listOf("b", "c", "a"))
++        check(entries.findEpisodes("", FinderOrder.Fresh).map { it.video } == listOf("c", "a", "b"))
++        check(entries.first().number == 12)
++    }
++}
