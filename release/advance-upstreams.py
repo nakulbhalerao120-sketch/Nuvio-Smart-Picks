@@ -31,16 +31,36 @@ def advance(retry_missing=True):
     state = json.loads(upstream_path.read_text())
     releases = json.loads(gh("release", "list", "--limit", "200", "--json", "tagName"))
     published = {r["tagName"] for r in releases}
+    # A retry runs against current main. Published tags are immutable, so an
+    # older half-release cannot be reused after main moves.
+    existing = []
+    missing = False
     for tag, asset in [(f'auto-{mobile["version"]}', "Nuvio-v2.apk"),
                        (f'tv-v{state["tv"]["tag"]}.tv.{state["tvCode"]}', "Nuvio-v2-TV-armeabi-v7a.apk")]:
-        if tag not in published or asset not in json.loads(gh("release", "view", tag, "--json", "assets", "--jq", "[.assets[].name]")):
-            return retry_missing
-    changed = False
-    for repo, entry in [("NuvioMedia/NuvioMobile", mobile), (state["tv"]["repo"], state["tv"]), (state["enhanced"]["repo"], state["enhanced"])]:
-        tag = newest(repo, entry["tag"])
-        if tag:
-            entry.update(tag=tag, sha=gh("api", f"repos/{repo}/commits/{tag}", "--jq", ".sha").strip())
-            changed = True
+        if tag not in published:
+            missing = True
+            continue
+        release = json.loads(gh("release", "view", tag, "--json", "targetCommitish,assets"))
+        complete = any(a["name"] == asset and a.get("size", 0) > 0 for a in release["assets"])
+        existing.append((release["targetCommitish"], complete))
+        missing |= not complete
+    if missing:
+        if not retry_missing:
+            return False
+        if not existing:
+            return True
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        if all(commit == head and complete for commit, complete in existing):
+            return True
+        # Allocate a fresh pair without skipping the pending upstream inputs.
+        changed = True
+    else:
+        changed = False
+        for repo, entry in [("NuvioMedia/NuvioMobile", mobile), (state["tv"]["repo"], state["tv"]), (state["enhanced"]["repo"], state["enhanced"])]:
+            tag = newest(repo, entry["tag"])
+            if tag:
+                entry.update(tag=tag, sha=gh("api", f"repos/{repo}/commits/{tag}", "--jq", ".sha").strip())
+                changed = True
     if changed:
         mobile["code"] += 1
         prefix, number = mobile["version"].rsplit(".", 1)
