@@ -139,7 +139,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Faster startup** — Pending source and device review.
 - **Instant home** — Pending source and device review.
-- **Lighter Live TV** — Pending source and device review.
+- **Lighter Live TV** — Enhanced e4cf7b5 LiveTvRepository uses lazy channel restoration, parallel source jobs and six-hour guide caching. Android and TV retain disk caches and explicit interval preferences, defaulting to six hours. LiveCacheAgeTest covers expiry and clock skew. TV propagates playlist cancellation. Deferred loading and concurrent refresh remain open because both repositories share mutable refresh state and support background guide consumers.
 - **Smoother artwork colours** — Pending source and device review.
 - **Faster details** — Pending source and device review.
 - **Smoother scrolling** — Pending source and device review.
