@@ -1,0 +1,173 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
+@@ -73,6 +73,7 @@
+     private const val BACKGROUND_PER_MINUTE = 12
+     /** Groups read at the same time: quick, without swamping an add-on running on this device. */
+     private const val PARALLEL = 4
++    private val catalogGate = Semaphore(PARALLEL)
+     /** How long a channel's links are reused (switching back, retrying) before asking again. */
+     private const val LINKS_TTL_MS = 3 * 60_000L
+ 
+@@ -369,7 +370,7 @@
+         var seenTotal = HashSet<String>()
+         var failures = 0
+         var firstError: Throwable? = null
+-        val gate = Semaphore(PARALLEL)
++        val gate = catalogGate
+         var groups: List<Pair<String, List<Meta>>> = coroutineScope {
+             (genres.ifEmpty { listOf<String?>(null) }).map { genre ->
+                 async {
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/PlaylistBatch.kt
+@@ -0,0 +1,40 @@
++package com.nuvio.app.features.livetv.data
++
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.async
++import kotlinx.coroutines.coroutineScope
++
++// Stage at most two distinct lists. Only the ordered consumer mutates files or preferences.
++internal suspend fun <P, R> refreshPlaylistBatch(
++    playlists: List<P>,
++    key: (P) -> String,
++    eligible: (P) -> Boolean,
++    fetch: suspend (P) -> R,
++    onStart: (P) -> Unit = {},
++    consume: suspend (P, Result<R>?) -> Unit,
++) = coroutineScope {
++    var index = 0
++    while (index < playlists.size) {
++        val current = playlists[index++]
++        if (!eligible(current)) {
++            consume(current, null)
++            continue
++        }
++        val next = playlists.getOrNull(index)
++        val pair = next != null && key(current) != key(next) && eligible(next)
++        val batch = if (pair) listOf(current, playlists[index++]) else listOf(current)
++        onStart(current)
++        val jobs = batch.map { item ->
++            async {
++                try {
++                    Result.success(fetch(item))
++                } catch (cancelled: CancellationException) {
++                    throw cancelled
++                } catch (failure: Exception) {
++                    Result.failure(failure)
++                }
++            }
++        }
++        batch.forEachIndexed { i, item -> consume(item, jobs[i].await()) }
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/PlaylistBatchTest.kt
+@@ -0,0 +1,34 @@
++package com.nuvio.app.features.livetv.data
++import kotlin.test.Test
++import kotlinx.coroutines.*
++
++class PlaylistBatchTest {
++    @Test fun overlapIsBoundedAndFailuresAreIndependent() = runBlocking {
++        val secondStarted = CompletableDeferred<Unit>()
++        val saved = mutableListOf<String>()
++        withTimeout(5000) {
++            refreshPlaylistBatch(listOf("a", "b", "c", "cached"), { it }, { it != "cached" }, {
++                when (it) {
++                    "a" -> secondStarted.await()
++                    "b" -> { secondStarted.complete(Unit); error("failed") }
++                    "c" -> check(saved.size == 2)
++                    else -> error("unexpected request")
++                }
++                it
++            }) { item, result ->
++                saved += if (result == null) item else result.getOrNull() ?: "failed"
++            }
++        }
++        check(saved == listOf("a", "failed", "c", "cached"))
++    }
++
++    @Test fun cancellationStopsWrites() = runBlocking {
++        var writes = 0
++        val stopped = runCatching {
++            refreshPlaylistBatch(listOf(1), { it.toString() }, { true }, {
++                throw CancellationException("stop")
++            }) { _, _ -> writes++ }
++        }
++        check(stopped.exceptionOrNull() is CancellationException && writes == 0)
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
+@@ -616,26 +616,38 @@
+         val newlyAdded = ArrayList<String>()
+ 
+         val playlistsT0 = LiveTvClock.nowMs()
+-        for (pl in playlists) {
++        refreshPlaylistBatch(playlists, { it.id }, { pl ->
+             val file = playlistFile(pl.id)
+             val exists = LiveTvFiles.exists(LiveTvDirs.PLAYLISTS, file)
+             // Refresh Clown lists cached before the country filter shipped.
+             val oldClownList = pl.isAddon && pl.addonCatalog == "cnc_ClownIPTV_tv" &&
+                 pl.lastUpdatedMs < 1797072600000L
+             val stale = oldClownList || !exists || liveCacheExpired(now, LiveTvFiles.lastModified(LiveTvDirs.PLAYLISTS, file), settings.playlistRefreshHours)
+-            if (!(forcePlaylists || stale || pl.id in forceIds)) {
++            pl.isAddon && (forcePlaylists || stale || pl.id in forceIds)
++        }, { pl ->
++            stageAddonList(pl)
++        }, onStart = { pl ->
++            setStatus(loading = true, message = "Updating playlist \"${pl.name}\"…")
++        }) { pl, staged ->
++            val file = playlistFile(pl.id)
++            val exists = LiveTvFiles.exists(LiveTvDirs.PLAYLISTS, file)
++            // Refresh Clown lists cached before the country filter shipped.
++            val oldClownList = pl.isAddon && pl.addonCatalog == "cnc_ClownIPTV_tv" &&
++                pl.lastUpdatedMs < 1797072600000L
++            val stale = oldClownList || !exists || liveCacheExpired(now, LiveTvFiles.lastModified(LiveTvDirs.PLAYLISTS, file), settings.playlistRefreshHours)
++            if (staged == null && !(forcePlaylists || stale || pl.id in forceIds)) {
+                 if (pl.isM3u && pl.m3uLogin == null && !pl.vodInPlaylist && exists && linkLoginChecked.add(pl.id)) {
+                     // Playlists saved before movies, series and logins were read from their links:
+                     // looked at once per start, so On Demand doesn't wait for the next playlist update.
+                     runCatching { refreshM3uAccount(pl) }
+                 }
+-                continue
++                return@refreshPlaylistBatch
+             }
+             setStatus(loading = true, message = "Updating playlist \"${pl.name}\"…")
+             REPORT.add("Checking playlist \"${pl.name}\" for updates")
+             val result = runCatching {
+                 if (pl.isStalker) downloadStalker(pl, file)
+-                else if (pl.isAddon) downloadAddonList(pl, file)
++                else if (pl.isAddon) downloadAddonList(pl, file, staged)
+                 else if (pl.isXtream) downloadXtream(pl, file)
+                 else if (!pl.isM3u) throw StalkerException(StalkerError.UNSUPPORTED)
+                 else downloadM3u(pl, file)
+@@ -890,16 +902,19 @@
+      * An add-on's channel list, saved like any playlist. Its channels' links are placeholders the
+      * add-on is asked about when a channel is tuned (see [AddonChannels]).
+      */
+-    private suspend fun downloadAddonList(pl: PlaylistSource, file: String): Boolean {
+-        val lines = ArrayList<String>()
+-        // Read in full first, so a list cut off half-way leaves the saved one as it was.
+-        val result = try {
+-            AddonChannels.download(pl) { lines += it }
++    private suspend fun stageAddonList(pl: PlaylistSource): Pair<AddonChannels.Downloaded, List<String>> {
++        val rows = ArrayList<String>()
++        val metadata = AddonChannels.download(pl) { rows += it }
++        return metadata to rows
++    }
++
++    private suspend fun downloadAddonList(
++        pl: PlaylistSource, file: String, staged: Result<Pair<AddonChannels.Downloaded, List<String>>>?,
++    ): Boolean {
++        val (result, lines) = try {
++            staged?.getOrThrow() ?: stageAddonList(pl)
+         } catch (e: AddonChannels.AddonLinkException) {
+-            // The add-on changed (new address or list id): found again and saved, then read from there.
+-            val moved = addonListMoved(pl) ?: throw e
+-            lines.clear()
+-            AddonChannels.download(moved) { lines += it }
++            stageAddonList(addonListMoved(pl) ?: throw e)
+         }
+         val order = result.order
+         // Lists that bring their own guide (Stremio's native EPG) get it as their built-in guide.
