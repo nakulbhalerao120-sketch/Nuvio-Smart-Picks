@@ -1,0 +1,69 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/model/LiveTvModels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/model/LiveTvModels.kt
+@@ -544,7 +544,7 @@
+     val openFullscreenOnSelect: Boolean = false,
+     val infoBannerSeconds: Int = 5,
+     val playlistRefreshHours: Int = 24,
+-    val epgRefreshHours: Int = 12,
++    val epgRefreshHours: Int = 6,
+     val epgPastHours: Int = 24,
+     val epgFutureDays: Int = 3,
+     val use24HourClock: Boolean = false,
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/LiveCacheAge.kt
+@@ -0,0 +1,8 @@
++package com.nuvio.tv.livetv.data
++
++internal fun liveCacheExpired(now: Long, modified: Long, hours: Int): Boolean {
++    if (modified <= 0L) return true
++    // A download can finish after the refresh batch started. Allow minor clock skew.
++    if (modified > now) return modified - now > 5L * 60_000L
++    return now - modified >= hours.coerceAtLeast(1) * 3_600_000L
++}
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/LiveTvRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/LiveTvRepository.kt
+@@ -833,7 +833,7 @@
+             val oldClownList = pl.isAddon && pl.addonCatalog == "cnc_ClownIPTV_tv" &&
+                 pl.lastUpdatedMs < 1797072600000L
+             val stale = oldClownList || !file.exists() ||
+-                now - file.lastModified() > settings.playlistRefreshHours.coerceAtLeast(1) * HOUR
++                liveCacheExpired(now, file.lastModified(), settings.playlistRefreshHours)
+             if (forcePlaylists || stale || pl.id in forceIds) {
+                 LIVE_REPORT.add("Checking playlist \"${pl.name}\" for updates")
+                 setStatus(loading = true, message = statusText(R.string.iptv_repository_status_updating_playlist, pl.name))
+@@ -854,6 +854,7 @@
+                         !unchanged
+                     } else downloadM3u(pl, file, full = forcePlaylists || pl.id in forceIds)
+                 }
++                result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+                 // M3U links from Xtream providers (get.php with a login): the account's details.
+                 if (!pl.hasCatalog && !pl.isAddon) refreshM3uAccount(pl)
+                 val err = result.exceptionOrNull()?.let { e ->
+@@ -899,7 +900,7 @@
+             waitForUpdateWindow(automatic)
+             val file = epgFile(target.fileId)
+             val stale = !file.exists() ||
+-                now - file.lastModified() > settings.epgRefreshHours.coerceAtLeast(1) * HOUR
++                liveCacheExpired(now, file.lastModified(), settings.epgRefreshHours)
+             // A playlist saved again (its login, user agent…): its own guide is downloaded again too.
+             val forcedHere = target.sourceId in forceIds || target.playlistId in forceIds
+             if (forceEpg || stale || forcedHere || guideHoles || (target.sourceId == null && changed && !file.exists())) {
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/LiveCacheAgeTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.tv.livetv.data
++import org.junit.Test
++
++class LiveCacheAgeTest {
++    @Test fun expiryAndOverrides() {
++        val hour = 3_600_000L
++        val now = 50 * hour
++        check(!liveCacheExpired(now, now - 6 * hour + 1, 6))
++        check(liveCacheExpired(now, now - 6 * hour, 6))
++        check(!liveCacheExpired(now, now - 6 * hour, 12))
++        check(liveCacheExpired(now, now - 24 * hour, 24))
++        check(liveCacheExpired(now, 0L, 12))
++        check(!liveCacheExpired(now, now + 60_000L, 6))
++        check(liveCacheExpired(now, now + hour, 6))
++    }
++}

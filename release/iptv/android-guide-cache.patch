@@ -1,0 +1,61 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/model/LiveTvModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/model/LiveTvModels.kt
+@@ -450,7 +450,7 @@
+     val openFullscreenOnSelect: Boolean = false,
+     val infoBannerSeconds: Int = 5,
+     val playlistRefreshHours: Int = 24,
+-    val epgRefreshHours: Int = 12,
++    val epgRefreshHours: Int = 6,
+     val epgPastHours: Int = 24,
+     val epgFutureDays: Int = 3,
+     val use24HourClock: Boolean = false,
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveCacheAge.kt
+@@ -0,0 +1,8 @@
++package com.nuvio.app.features.livetv.data
++
++internal fun liveCacheExpired(now: Long, modified: Long, hours: Int): Boolean {
++    if (modified <= 0L) return true
++    // A download can finish after the refresh batch started. Allow minor clock skew.
++    if (modified > now) return modified - now > 5L * 60_000L
++    return now - modified >= hours.coerceAtLeast(1) * 3_600_000L
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
+@@ -622,7 +622,7 @@
+             // Refresh Clown lists cached before the country filter shipped.
+             val oldClownList = pl.isAddon && pl.addonCatalog == "cnc_ClownIPTV_tv" &&
+                 pl.lastUpdatedMs < 1797072600000L
+-            val stale = oldClownList || !exists || now - LiveTvFiles.lastModified(LiveTvDirs.PLAYLISTS, file) > settings.playlistRefreshHours.coerceAtLeast(1) * HOUR
++            val stale = oldClownList || !exists || liveCacheExpired(now, LiveTvFiles.lastModified(LiveTvDirs.PLAYLISTS, file), settings.playlistRefreshHours)
+             if (!(forcePlaylists || stale || pl.id in forceIds)) {
+                 if (pl.isM3u && pl.m3uLogin == null && !pl.vodInPlaylist && exists && linkLoginChecked.add(pl.id)) {
+                     // Playlists saved before movies, series and logins were read from their links:
+@@ -670,7 +670,7 @@
+         for (target in targets) {
+             val file = epgFile(target.fileId)
+             val exists = LiveTvFiles.exists(LiveTvDirs.EPG, file)
+-            val stale = !exists || now - LiveTvFiles.lastModified(LiveTvDirs.EPG, file) > settings.epgRefreshHours.coerceAtLeast(1) * HOUR
++            val stale = !exists || liveCacheExpired(now, LiveTvFiles.lastModified(LiveTvDirs.EPG, file), settings.epgRefreshHours)
+             val forcedHere = target.sourceId in forceIds || target.playlistId in forceIds
+             if (!(forceEpg || stale || forcedHere)) continue
+             setStatus(loading = true, message = "Downloading guide \"${target.name}\"…")
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/LiveCacheAgeTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.app.features.livetv.data
++import kotlin.test.Test
++
++class LiveCacheAgeTest {
++    @Test fun expiryAndOverrides() {
++        val hour = 3_600_000L
++        val now = 50 * hour
++        check(!liveCacheExpired(now, now - 6 * hour + 1, 6))
++        check(liveCacheExpired(now, now - 6 * hour, 6))
++        check(!liveCacheExpired(now, now - 6 * hour, 12))
++        check(liveCacheExpired(now, now - 24 * hour, 24))
++        check(liveCacheExpired(now, 0L, 12))
++        check(!liveCacheExpired(now, now + 60_000L, 6))
++        check(liveCacheExpired(now, now + hour, 6))
++    }
++}
