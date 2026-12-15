@@ -1,0 +1,35 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -790,9 +790,18 @@
+     val qualityState by com.nuvio.app.features.streams.quality.QualitySettings.state.collectAsStateWithLifecycle()
+     val bestFirstLabel = stringResource(Res.string.stream_sort_best_first)
+     val sourceGroups = uiState.filteredGroups
+-    val rankedGroups = remember(sourceGroups, qualityState, uiState.selectedFilter) {
+-        if (qualityState.listSort != com.nuvio.app.features.streams.quality.StreamListSort.BEST_QUALITY_FIRST) sourceGroups
+-        else com.nuvio.app.features.streams.quality.StreamQualityRank.sortGroups(sourceGroups, combined = uiState.selectedFilter == null, label = bestFirstLabel, settings = qualityState)
++    val rankedGroups = if (smartStreams != null ||
++        qualityState.listSort != com.nuvio.app.features.streams.quality.StreamListSort.BEST_QUALITY_FIRST
++    ) sourceGroups else androidx.compose.runtime.key(sourceGroups, qualityState, uiState.selectedFilter, bestFirstLabel) {
++        val combined = uiState.selectedFilter == null
++        val rules = qualityState
++        androidx.compose.runtime.produceState(initialValue = sourceGroups) {
++            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
++                com.nuvio.app.features.streams.quality.StreamQualityRank.sortGroups(
++                    sourceGroups, combined = combined, label = bestFirstLabel, settings = rules,
++                )
++            }
++        }.value
+     }
+     val filteredGroups = remember(rankedGroups,pins) {
+         if (pins.isEmpty()) rankedGroups else rankedGroups.map { group ->
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/SmartStreamControls.kt
+@@ -86,7 +86,7 @@
+     DisposableEffect(Unit) {
+         onDispose { SmartStreamSettingsRepository.onStreamsScreenClosed() }
+     }
+-    val result by androidx.compose.runtime.key(listState) { produceState<SmartStreamsResult?>(
++    val result by androidx.compose.runtime.key(listState, allState, settings, device, debridEnabled, isEpisode) { produceState<SmartStreamsResult?>(
+         initialValue = null,
+         listState, allState, settings, device, debridEnabled, isEpisode,
+     ) {

@@ -145,7 +145,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Smoother scrolling** — Pending source and device review.
 - **Lower memory on iPhone** — iOS-specific. Review Fire OS equivalent if applicable.
 - **Lighter subtitle switching** — iOS-specific. Review Fire OS equivalent if applicable.
-- **Instant addon switching** — Pending source and device review.
+- **Instant addon switching** — Enhanced e4cf7b5 SmartStreamControls discards results for another filter. Android exposes current source groups during background quality ranking and invalidates stale smart picks on changes to filters, settings or device. TV StreamScreenViewModel already ranks asynchronously. Its Usenet outcome refresh now also respects search, chip and source pins. Hardware latency checks pending.
 - **Lighter iOS playback polling** — iOS-specific. Review Fire OS equivalent if applicable.
 - **Libass rendering off the main thread** — Android and TV apply LibassWorkerPolicy at startup. It limits native subtitle worker count on low-memory devices. Off-main rendering parity still needs verification.
 
