@@ -171,3 +171,14 @@
          }
          val order = result.order
          // Lists that bring their own guide (Stremio's native EPG) get it as their built-in guide.
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistStreamFormatRepositoryTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/PlaylistStreamFormatRepositoryTest.kt
+@@ -72,7 +72,7 @@
+             providerRequests += firstArg<PlaylistSource>()
+             false
+         }
+-        coEvery { LiveTvRepository["downloadAddonList"](any<PlaylistSource>(), any<String>()) } coAnswers {
++        coEvery { LiveTvRepository["stageAddonList"](any<PlaylistSource>()) } coAnswers {
+             addonRequests.incrementAndGet()
+             throw IllegalStateException("The add-on no longer offers this list")
+         }
