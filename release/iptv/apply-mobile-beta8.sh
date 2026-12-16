@@ -20,7 +20,3 @@ paths=(composeApp androidApp gradle build.gradle.kts settings.gradle.kts)
 git diff --binary "$base" "$merged" -- "${paths[@]}" "${skip[@]}" > "$delta"
 git apply --3way "$delta"
 git apply --index "$patch"
-if [[ "$official" != "$merged" ]]; then
-  git diff --binary "$merged" "$official" -- "${paths[@]}" > "$delta"
-  if [[ -s "$delta" ]]; then git apply --3way "$delta"; fi
-fi
