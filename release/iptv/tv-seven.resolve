@@ -91,8 +91,12 @@
          // Live TV fork: VPN progress lines go into the start-up report.
          com.nuvio.vpn.android.VpnPlaybackProtection.diagnostics =
              java.util.function.Consumer { line -> com.nuvio.tv.livetv.model.LiveTvLoadReport.add(line) }
-@@ -211,8 +198,6 @@
-         serverUserStateProjection.start()
+@@ -207,12 +194,8 @@
+         com.nuvio.tv.livetv.data.MemoryPressure.start(this)
+         // The DNS setting (Live TV settings), before any Live TV or player request.
+         com.nuvio.tv.livetv.data.ForkDns.init(this)
+-        androidTvChannelSyncService.start()
+-        serverUserStateProjection.start()
          // Live TV fork: adult On Demand titles never stay in Continue watching.
          onDemandAdultGuard.start()
 -=======
@@ -100,7 +104,7 @@
          // Load locale synchronously so it's available before Activity.attachBaseContext.
          // SharedPreferences reads are fast (cached in memory after first access).
          val tag = getSharedPreferences("app_locale", Context.MODE_PRIVATE)
-@@ -234,10 +219,9 @@
+@@ -234,10 +217,9 @@
                  .connectTimeout(4, TimeUnit.SECONDS)
                  .readTimeout(5, TimeUnit.SECONDS)
                  .callTimeout(8, TimeUnit.SECONDS)
@@ -114,7 +118,7 @@
                  // Live TV fork: pictures asked for in the app's name. Some sites (Wikimedia, where many
                  // playlists and guides take channel logos) answer 403 to OkHttp's own user agent.
                  .addInterceptor { chain ->
-@@ -245,11 +229,6 @@
+@@ -245,11 +227,6 @@
                      if (request.header("User-Agent") != null) chain.proceed(request)
                      else chain.proceed(request.newBuilder().header("User-Agent", "Nuvio/${BuildConfig.VERSION_NAME}").build())
                  }
@@ -199,7 +203,7 @@
      private val context: Context,
 -    private val dispatcher: CoroutineDispatcher
 ->>>>>>> theirs
-+    private val dispatcher: CoroutineDispatcher,
++    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 +    private val watchStats: WatchStatsRepository? = null
  ) {
      @Inject
@@ -1358,20 +1362,19 @@
  </resources>
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -3687,10 +3687,8 @@
-     <string name="cd_emoji_option">Emoji %1$s</string>
-     <string name="cd_trailer_controls">Sterowanie zwiastunem</string>
-     <string name="cd_seek_bar">Pasek przewijania</string>
+@@ -494,15 +494,12 @@
+     <string name="settings_layout">Layout</string>
+     <string name="settings_content_discovery">Content &amp; Discovery</string>
+     <string name="settings_content_discovery_subtitle">Add-ons, plugins, catalogs, and discovery sources</string>
 -<<<<<<< ours
-     <string name="settings_home_screen_rows">Rzędy ekranu głównego</string>
-     <string name="settings_home_screen_rows_subtitle">Wybierz kolejność rzędów na ekranie głównym</string>
+     <string name="settings_home_screen_rows">Home Screen Rows</string>
+     <string name="settings_home_screen_rows_subtitle">Choose the order of rows on your home screen</string>
+     <string name="settings_content_discovery_addons_subtitle">Manage add-ons, catalog order, and collections</string>
 -=======
- 
-     <string name="episodes_cd_rewatched">Obejrzane ponownie</string>
-     <string name="episodes_mark_rewatched">Oznacz jako obejrzane ponownie</string>
-@@ -3752,5 +3750,4 @@
-         <item quantity="many">%d klipów</item>
-         <item quantity="other">%d klipu</item>
-     </plurals>
+     <string name="settings_content_discovery_addons_list_subtitle">Install, remove, and order your add-ons</string>
+     <string name="settings_content_discovery_section_sources">Sources</string>
+     <string name="settings_content_discovery_section_home">Home</string>
 ->>>>>>> theirs
- </resources>
+     <string name="settings_content_discovery_plugins_subtitle">Manage repositories and stream providers</string>
+     <string name="settings_plugins">Plugins</string>
+     <string name="settings_plugins_subtitle">Repositories and providers</string>
