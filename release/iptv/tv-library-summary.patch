@@ -1,0 +1,68 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.tv.ui.screens.account
++
++internal fun librarySummary(entries: List<Pair<String, String>>): String {
++    val titles = entries.map { (type, id) ->
++        val normalized = when (val value = type.lowercase()) {
++            "tv", "show" -> "series"
++            else -> value
++        }
++        normalized to id
++    }.distinct()
++    val movies = titles.count { it.first == "movie" }
++    val series = titles.count { it.first == "series" }
++    val other = titles.size - movies - series
++    val movieLabel = if (movies == 1) "movie" else "movies"
++    return "Library · $movies $movieLabel · $series series" + if (other > 0) " · $other other" else ""
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
+@@ -25,6 +25,7 @@
+ 
+ @HiltViewModel
+ internal class WatchStatsViewModel @Inject constructor(
++    library: com.nuvio.tv.domain.repository.LibraryRepository,
+     private val stats: WatchStatsRepository,
+     private val watched: WatchedItemsPreferences,
+     private val profileManager: ProfileManager,
+@@ -32,6 +33,9 @@
+     private val profileSync: ProfileSyncService,
+     private val authManager: AuthManager,
+ ) : ViewModel() {
++    val currentLibrarySummary = library.libraryItems.map { entries ->
++        librarySummary(entries.map { it.type to it.id })
++    }
+     val profiles = profileManager.profiles
+     val activeProfileId = profileManager.activeProfileId
+     val profileReady = profileManager.activeProfileReady
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
+@@ -187,6 +187,10 @@
+         if (profile == null) {
+             StatsNote(stringResource(R.string.watch_stats_loading))
+         } else {
++            if (activeId != null && profile.id == activeId) {
++                val libraryText by viewModel.currentLibrarySummary.collectAsStateWithLifecycle(initialValue = "")
++                if (libraryText.isNotEmpty()) StatsNote(libraryText)
++            }
+             WatchStatsReport(viewModel, profile.id, range, tracking, modifier)
+         }
+         SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
+@@ -0,0 +1,13 @@
++package com.nuvio.tv.ui.screens.account
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class LibrarySummaryTest {
++    @Test fun countsTitlesAcrossLists() {
++        assertEquals("Library · 1 movie · 1 series · 1 other", librarySummary(listOf(
++            "movie" to "a", "MOVIE" to "a", "series" to "a", "show" to "a", "anime" to "b"
++        )))
++        assertEquals("Library · 0 movies · 0 series", librarySummary(emptyList()))
++    }
++}
