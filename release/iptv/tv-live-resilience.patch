@@ -1,0 +1,77 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/LiveLinkPolicy.kt
+@@ -0,0 +1,8 @@
++package com.nuvio.tv.livetv.data
++
++internal object LiveLinkPolicy {
++    // Reuse the probe result for a quick handoff. Re-resolve older links and
++    // never wrap a failed list without first contacting the provider.
++    fun reusable(ageMs: Long, attempt: Int, size: Int): Boolean =
++        attempt in 0 until size && ageMs in 0L until (if (attempt == 0) 45_000L else 15_000L)
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/livetv/data/LiveLinkPolicyTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.tv.livetv.data
++
++import org.junit.Test
++import org.junit.Assert.*
++
++class LiveLinkPolicyTest {
++    @Test fun fastHandoffAndBoundedRetry() {
++        assertTrue(LiveLinkPolicy.reusable(1000, 0, 1))
++        assertTrue(LiveLinkPolicy.reusable(2000, 1, 2))
++        assertFalse(LiveLinkPolicy.reusable(15000, 1, 2))
++        assertFalse(LiveLinkPolicy.reusable(45000, 0, 1))
++        assertFalse(LiveLinkPolicy.reusable(0, 1, 1))
++        assertFalse(LiveLinkPolicy.reusable(-1, 0, 1))
++        assertFalse(LiveLinkPolicy.reusable(0, 0, 0))
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
+@@ -84,8 +84,7 @@
+     /** Groups read at the same time: quick, without swamping an add-on running on this TV. */
+     private const val PARALLEL = 4
+     private val catalogGate = Semaphore(PARALLEL)
+     /** How long a channel's links are reused (switching back, reconnecting) before asking again. */
+-    private const val LINKS_TTL_MS = 3 * 60_000L
+ 
+     private val TYPES = setOf("tv", "channel", "channels", "live")
+     private val NOT_CHANNELS = listOf("highlight", "replay", "recap", "catchup", "catch-up", "vod", "movie", "series")
+@@ -700,12 +699,12 @@
+     /**
+      * The link to open for an add-on channel: its first one, or on a later try ([attempt]) the
+      * next one, so a dead link doesn't stop the channel. Asked again once every link was tried or
+-     * the answer is a few minutes old. Throws [AddonLinkException] with a message to show.
++     * the short handoff window expires. Throws [AddonLinkException] with a message to show.
+      */
+     suspend fun pick(channel: LiveChannel, attempt: Int = 0): Link {
+         val r = decode(channel.url) ?: throw AddonLinkException("This channel's add-on details are damaged. Update the playlist.")
+         val now = System.currentTimeMillis()
+-        val cached = cache[channel.url]?.takeIf { now - it.at < LINKS_TTL_MS && attempt < it.links.size }
++        val cached = cache[channel.url]?.takeIf { LiveLinkPolicy.reusable(now - it.at, attempt, it.links.size) }
+         val links = cached?.links ?: fetchLinks(r, channel.sourceName.ifBlank { "this add-on" }).also {
+             if (cache.size > 300) cache.clear()
+             cache[channel.url] = Cached(now, it)
+--- a/app/src/main/java/com/nuvio/tv/livetv/multiview/LiveTvMediaSourceBuilder.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/multiview/LiveTvMediaSourceBuilder.kt
+@@ -284,6 +284,7 @@
+                 "small" -> 10_000L
+                 "large" -> 30_000L
+                 "xlarge" -> 45_000L
++                "normal" -> 20_000L
+                 else -> null
+             }
+             builder.setLiveConfiguration(
+--- a/app/src/main/java/com/nuvio/tv/livetv/player/LiveTvPlaybackController.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/player/LiveTvPlaybackController.kt
+@@ -2318,7 +2318,7 @@
+             "small" -> listOf(10_000, 30_000, 1_000, 2_000)
+             "large" -> listOf(40_000, 90_000, 3_000, 6_000)
+             "xlarge" -> listOf(60_000, 150_000, 5_000, 10_000)
+-            else -> listOf(25_000, 60_000, 2_000, 4_000)
++            else -> listOf(25_000, 60_000, 3_000, 6_000)
+         }
+         val bufferPolicy = playerBufferPolicy()
+         val targetBufferBytes = bufferPolicy.targetBytes
