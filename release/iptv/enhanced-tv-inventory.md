@@ -68,7 +68,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Profiles
 
-- **Profile Insights** — Pending source and device review.
+- **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Library breakdown, remaining Enhanced comparisons and device checks pending.
 - **Custom profile background** — Enhanced e4cf7b5 ProfileEditScreen URL entry adapted to the existing Android profile card and native TV Background tab. Retains membership checks, catalog selection and profile_background_url sync. Input tests cover trimming, query preservation, schemes, length and empty hosts. Remote typing and cross-device rendering need device checks.
 - **Biometric unlock** — Android port outstanding. Enhanced ProfileBiometricAuth.android.kt uses AndroidKeyStore. No corresponding BiometricPrompt found in either target. Preserve PIN fallback and invalidate on enrollment changes. Fire Stick remotes lack biometric sensors, so retain PIN there. Device verification pending.
 
@@ -159,7 +159,5 @@ Run 49243743526 failed applying the entire 02378b6..e4cf7b5 range over official 
 ### Official Android beta 9
 Applied 8f68717f after the custom patches. The reviewed merge preserves remote input, Live TV calendar and recording handoff, custom watching thresholds, server and on-demand sources, and swipe controls. Beta 9 supplies brightness settings directly. Enhanced remains at e4cf7b5.
 
-### Pending TV beta 7
-Run 49805004807 failed three-way application of 0beceefa over TV beta 6. Reconcile the TV customizations before removing the single release exclusion in advance-upstreams.py. Later TV releases remain eligible.
-
-Reproduced 49 conflict blocks in 22 files during the beta 7 merge, including profile isolation, playback, navigation, resources and Home. The RTL backport is applied after upstream deltas and skipped when already present. The remaining beta 7 integration is pending.
+### TV beta 7
+PR #70 merged. Main run 49888197254 published both signed APKs including TV beta 7 build 1172.

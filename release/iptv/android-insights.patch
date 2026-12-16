@@ -1,0 +1,63 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchstats/WatchStatsModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchstats/WatchStatsModels.kt
+@@ -24,7 +24,23 @@
+     val episodePlays: Long = 0,
+     val channels: List<WatchStatsBreakdown> = emptyList(),
+     val genres: List<WatchStatsBreakdown> = emptyList(),
+-)
++) {
++    internal fun profileInsights(): List<String> = buildList {
++        fun share(a: Long, b: Long) = (100.0 * a / (a + b) + 0.5).toInt()
++        if (liveMillis + onDemandMillis > 0) {
++            val live = share(liveMillis, onDemandMillis)
++            add("Watch time · $live% live · ${100 - live}% on demand")
++        }
++        if (moviePlays + episodePlays > 0) {
++            val movies = share(moviePlays, episodePlays)
++            add("Plays · $movies% movies · ${100 - movies}% episodes")
++        }
++        genres.filter { it.durationMillis > 0 && it.name.isNotBlank() }
++            .maxByOrNull { it.durationMillis }?.let {
++                add("Taste · Most watched genre by time · ${it.name}")
++            }
++    }
++}
+ 
+ internal data class WatchStatsDay(val key: String, val weekday: Int, val startMs: Long, val nextStartMs: Long)
+ 
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
+@@ -190,6 +190,8 @@
+ 
+     Text(stringResource(Res.string.watch_stats_total), style = MaterialTheme.typography.titleSmall)
+     Text(watchStatsDuration(total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
++    Text("Profile Insights")
++    summary.profileInsights().forEach { Text(it) }
+     WatchStatsValue(stringResource(Res.string.watch_stats_live), watchStatsDuration(summary.liveMillis))
+     WatchStatsValue(stringResource(Res.string.watch_stats_on_demand), watchStatsDuration(summary.onDemandMillis))
+     WatchStatsValue(stringResource(Res.string.watch_stats_movies), summary.moviePlays.toString())
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/watchstats/ProfileInsightsTest.kt
+@@ -0,0 +1,22 @@
++package com.nuvio.app.features.watchstats
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class ProfileInsightsTest {
++    @Test fun noActivity() {
++        assertEquals(emptyList<String>(), WatchStatsSummary().profileInsights())
++    }
++
++    @Test fun usesTimeForTasteAndCountsForPlays() {
++        val stats = WatchStatsSummary(1, 2, 3, 1, genres = listOf(
++            WatchStatsBreakdown("Comedy", 3, 1),
++            WatchStatsBreakdown("Drama", 1, 2)
++        ))
++        assertEquals(listOf(
++            "Watch time · 33% live · 67% on demand",
++            "Plays · 75% movies · 25% episodes",
++            "Taste · Most watched genre by time · Drama"
++        ), stats.profileInsights())
++    }
++}

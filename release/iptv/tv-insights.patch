@@ -1,0 +1,63 @@
+--- a/app/src/main/java/com/nuvio/tv/data/watchstats/WatchStatsModels.kt
++++ b/app/src/main/java/com/nuvio/tv/data/watchstats/WatchStatsModels.kt
+@@ -35,7 +35,23 @@
+     val episodePlays: Long = 0L,
+     val channels: List<WatchStatsBreakdown> = emptyList(),
+     val genres: List<WatchStatsBreakdown> = emptyList()
+-)
++) {
++    internal fun profileInsights(): List<String> = buildList {
++        fun share(a: Long, b: Long) = (100.0 * a / (a + b) + 0.5).toInt()
++        if (liveMillis + onDemandMillis > 0) {
++            val live = share(liveMillis, onDemandMillis)
++            add("Watch time · $live% live · ${100 - live}% on demand")
++        }
++        if (moviePlays + episodePlays > 0) {
++            val movies = share(moviePlays, episodePlays)
++            add("Plays · $movies% movies · ${100 - movies}% episodes")
++        }
++        genres.filter { it.durationMillis > 0 && it.name.isNotBlank() }
++            .maxByOrNull { it.durationMillis }?.let {
++                add("Taste · Most watched genre by time · ${it.name}")
++            }
++    }
++}
+ 
+ internal data class WatchStatsDaySlice(val epochDay: Long, val durationMs: Long, val plays: Int)
+ 
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
+@@ -344,6 +344,8 @@
+         StatsNote(stringResource(R.string.watch_stats_no_activity))
+         return
+     }
++    StatsNote("Profile Insights")
++    summary.profileInsights().forEach { StatsNote(it) }
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+         WatchMetric(stringResource(R.string.watch_stats_live_time), watchDuration(summary.liveMillis), Modifier.weight(1f))
+         WatchMetric(stringResource(R.string.watch_stats_on_demand_time), watchDuration(summary.onDemandMillis), Modifier.weight(1f))
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/data/watchstats/ProfileInsightsTest.kt
+@@ -0,0 +1,22 @@
++package com.nuvio.tv.data.watchstats
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class ProfileInsightsTest {
++    @Test fun noActivity() {
++        assertEquals(emptyList<String>(), WatchStatsSummary().profileInsights())
++    }
++
++    @Test fun usesTimeForTasteAndCountsForPlays() {
++        val stats = WatchStatsSummary(1, 2, 3, 1, genres = listOf(
++            WatchStatsBreakdown("Comedy", 3, 1),
++            WatchStatsBreakdown("Drama", 1, 2)
++        ))
++        assertEquals(listOf(
++            "Watch time · 33% live · 67% on demand",
++            "Plays · 75% movies · 25% episodes",
++            "Taste · Most watched genre by time · Drama"
++        ), stats.profileInsights())
++    }
++}
