@@ -9,6 +9,23 @@ esac
 # Official beta 9 includes the brightness feature. See enhanced-tv-inventory.md.
 if [[ "$1" == android ]]; then bash ../release/iptv/apply-mobile-beta9.sh; fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
+if [[ "$1" == tv ]]; then
+  seven=0beceefaaf0e091240f6d3b08933cc11cb406654
+  git fetch --depth=1 "https://github.com/$repo.git" "$base" "$seven"
+  git add -A
+  git diff --binary "$base" "$seven" -- . ':(exclude).github' ':(exclude)iosApp' > ../tv-seven.diff
+  if ! git apply --3way ../tv-seven.diff; then
+    # Resolve only reviewed conflict blocks on this pinned upgrade.
+    test "$(git diff --name-only --diff-filter=U | wc -l)" -eq 22
+    git apply ../release/iptv/tv-seven.resolve
+    if git diff --name-only --diff-filter=U -z | xargs -0 grep -nE '^(<<<<<<< |=======|>>>>>>> )'; then exit 1; fi
+    git add -A
+  fi
+  git diff --quiet --diff-filter=U
+  git apply ../release/iptv/tv-seven-compat.patch
+  git apply ../release/iptv/tv-seven-tests.patch
+  base=$seven
+fi
 [[ "$target" != "$base" ]] || exit 0
 git fetch --depth=1 "https://github.com/$repo.git" "$base" "$target"
 git add -A

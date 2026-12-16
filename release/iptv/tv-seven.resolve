@@ -1,0 +1,1386 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -141,17 +141,12 @@
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         minSdk = 24
+         targetSdk = 36
+-<<<<<<< ours
+-        versionCode = 1085
+-        versionName = "1.2.0-beta.6"
++        versionCode = 1086
++        versionName = "1.2.0-beta.7"
+         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
+         // build; -PfastTsRewind=false turns it off.
+         buildConfigField("boolean", "FAST_TS_REWIND",
+             (providers.gradleProperty("fastTsRewind").orNull?.toBoolean() ?: true).toString())
+-=======
+-        versionCode = 1086
+-        versionName = "1.2.0-beta.7"
+->>>>>>> theirs
+ 
+         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
+         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -1865,14 +1865,11 @@
+     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+     val drawerItemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
+     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+-<<<<<<< ours
+     // Live TV fork: full screen now happens inside the Live TV screen (one video view that just
+     // grows), which is one of the menu's pages, so the menu has to step aside for it.
+     val liveTvFullscreen by com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.collectAsState()
+     val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen &&
+         !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending
+-=======
+-    val showSidebar = currentRoute in rootRoutes
+     val legacySidebarPresence by animateFloatAsState(
+         targetValue = if (showSidebar) 1f else 0f,
+         animationSpec = tween(
+@@ -1881,7 +1878,6 @@
+         ),
+         label = "legacySidebarPresence"
+     )
+->>>>>>> theirs
+ 
+     LaunchedEffect(currentRoute) {
+         // A held Back can navigate Sports to full screen. Only its UP releases the
+--- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
++++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+@@ -12,7 +12,6 @@
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+-import kotlinx.coroutines.launch
+ import coil3.ImageLoader
+ import coil3.SingletonImageLoader
+ import coil3.network.NetworkFetcher
+@@ -64,19 +63,9 @@
+ @HiltAndroidApp
+ class NuvioApplication : Application(), SingletonImageLoader.Factory {
+ 
+-<<<<<<< ours
+     @Inject lateinit var audioOrderSettings: com.nuvio.tv.data.local.PlayerSettingsDataStore
+     @Inject lateinit var sharingAuth: com.nuvio.tv.core.auth.AuthManager
+-    @Inject lateinit var startupSyncService: StartupSyncService
+-    @Inject lateinit var androidTvChannelSyncService: AndroidTvChannelSyncService
+-    @Inject lateinit var sentrySettingsDataStore: SentrySettingsDataStore
+-    @Inject lateinit var imagePerformancePreferences: ImagePerformancePreferences
+-    @Inject lateinit var simklAnimeIdPreferenceHolder: SimklAnimeIdPreferenceHolder
+-    @Inject lateinit var serverUserStateProjection: ServerUserStateProjection
+     @Inject lateinit var onDemandAdultGuard: com.nuvio.tv.livetv.ondemand.OnDemandAdultGuard
+-    @Inject lateinit var plexArtworkSigner: PlexArtworkSigner
+-    @Inject lateinit var siloArtworkRefresher: SiloArtworkRefresher
+-=======
+     @Inject lateinit var androidTvChannelSyncService: Lazy<AndroidTvChannelSyncService>
+     @Inject lateinit var sentrySettingsDataStore: SentrySettingsDataStore
+     @Inject lateinit var imagePerformancePreferences: ImagePerformancePreferences
+@@ -99,7 +88,6 @@
+             libraryStatusAutomation.get().start()
+         }
+     }
+->>>>>>> theirs
+ 
+     companion object {
+         /**
+@@ -195,7 +183,6 @@
+         })
+         SentryInitializer.start(this, sentrySettingsDataStore)
+         PluginRuntimeHooks.onApplicationCreate(this)
+-<<<<<<< ours
+         // Live TV fork: VPN progress lines go into the start-up report.
+         com.nuvio.vpn.android.VpnPlaybackProtection.diagnostics =
+             java.util.function.Consumer { line -> com.nuvio.tv.livetv.model.LiveTvLoadReport.add(line) }
+@@ -207,12 +194,8 @@
+         com.nuvio.tv.livetv.data.MemoryPressure.start(this)
+         // The DNS setting (Live TV settings), before any Live TV or player request.
+         com.nuvio.tv.livetv.data.ForkDns.init(this)
+-        androidTvChannelSyncService.start()
+-        serverUserStateProjection.start()
+         // Live TV fork: adult On Demand titles never stay in Continue watching.
+         onDemandAdultGuard.start()
+-=======
+->>>>>>> theirs
+         // Load locale synchronously so it's available before Activity.attachBaseContext.
+         // SharedPreferences reads are fast (cached in memory after first access).
+         val tag = getSharedPreferences("app_locale", Context.MODE_PRIVATE)
+@@ -234,10 +217,9 @@
+                 .connectTimeout(4, TimeUnit.SECONDS)
+                 .readTimeout(5, TimeUnit.SECONDS)
+                 .callTimeout(8, TimeUnit.SECONDS)
+-<<<<<<< ours
+-                .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner else null })
+-                .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner else null })
+-                .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher else null }))
++                .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
++                .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
++                .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher.get() else null }))
+                 // Live TV fork: pictures asked for in the app's name. Some sites (Wikimedia, where many
+                 // playlists and guides take channel logos) answer 403 to OkHttp's own user agent.
+                 .addInterceptor { chain ->
+@@ -245,11 +227,6 @@
+                     if (request.header("User-Agent") != null) chain.proceed(request)
+                     else chain.proceed(request.newBuilder().header("User-Agent", "Nuvio/${BuildConfig.VERSION_NAME}").build())
+                 }
+-=======
+-                .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+-                .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+-                .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher.get() else null }))
+->>>>>>> theirs
+                 .addInterceptor { chain ->
+                     try {
+                         chain.proceed(chain.request())
+--- a/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
+@@ -18,19 +18,17 @@
+         firstAddonName: String? = null
+     ): List<AddonStreams> {
+         if (streams.isEmpty()) return streams
+-<<<<<<< ours
++        // The addon being watched goes ahead of every other source, servers and debrid included.
++        if (!firstAddonName.isNullOrBlank()) {
++            val (first, rest) = streams.partition { isFromAddon(it, firstAddonName) }
++            if (first.isNotEmpty()) return first + orderAddonStreams(rest, installedOrder, preferredNames)
++        }
+         // Live TV fork: the On Demand tab goes where it's set in Live TV settings (first, after
+         // the first addon, or last), not wherever sorting by installed addons would put it.
+         val onDemand = streams.firstOrNull { it.addonName == com.nuvio.tv.livetv.ondemand.OnDemandStreams.GROUP_NAME }
+         if (onDemand != null) {
+             val rest = orderAddonStreams(streams.filter { it !== onDemand }, installedOrder, preferredNames)
+             return com.nuvio.tv.livetv.ondemand.OnDemandStreams.placeTab(rest, onDemand)
+-=======
+-        // The addon being watched goes ahead of every other source, servers and debrid included.
+-        if (!firstAddonName.isNullOrBlank()) {
+-            val (first, rest) = streams.partition { isFromAddon(it, firstAddonName) }
+-            if (first.isNotEmpty()) return first + orderAddonStreams(rest, installedOrder, preferredNames)
+->>>>>>> theirs
+         }
+         if (preferredNames.isNotEmpty()) {
+             val (preferred, rest) = streams.partition { it.addonName in preferredNames }
+@@ -57,7 +55,6 @@
+         return directDebridEntries + orderedAddons + pluginEntries
+     }
+ 
+-<<<<<<< ours
+     private val theater = Regex("""(?i)\b(cam|hdcam|telesync|hdts|telecine|camrip)\b""")
+     private val clean = Regex("""(?i)\b(web[ ._-]?(dl|rip)|blu[ ._-]?ray|b[dr]rip|remux)\b""")
+     @Volatile internal var audioOrder = AudioOrder.order(null,null)
+@@ -105,10 +102,8 @@
+         val parsed = AudioOrder.read(label,label.lowercase(),emptyList())
+         return quality * 8 + AudioOrder.rank(parsed.codes,parsed.multiAudio,audio)
+     }
+-=======
+     fun isFromAddon(group: AddonStreams, name: String): Boolean =
+         group.addonName == name || group.streams.any { it.addonName == name }
+->>>>>>> theirs
+ 
+     private fun isPlayable(stream: Stream): Boolean {
+         // External URL streams (e.g. error pages, web links) are not playable,
+--- a/app/src/main/java/com/nuvio/tv/core/profile/ProfileManager.kt
++++ b/app/src/main/java/com/nuvio/tv/core/profile/ProfileManager.kt
+@@ -20,13 +20,10 @@
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.filter
+ import kotlinx.coroutines.flow.first
+-<<<<<<< ours
+ import kotlinx.coroutines.flow.onEach
+ import kotlinx.coroutines.flow.launchIn
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+-=======
+->>>>>>> theirs
+ import kotlinx.coroutines.flow.stateIn
+ import kotlinx.coroutines.flow.take
+ import kotlinx.coroutines.sync.Mutex
+@@ -41,21 +38,18 @@
+     private val profileDataStore: ProfileDataStore,
+     private val factory: ProfileDataStoreFactory,
+     private val credentialStores: Set<@JvmSuppressWildcards ProfileScopedCredentialStore>,
+-<<<<<<< ours
+-    @ApplicationContext private val context: Context,
+-    private val watchStats: WatchStatsRepository,
+-=======
+     private val context: Context,
+-    private val dispatcher: CoroutineDispatcher
+->>>>>>> theirs
++    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
++    private val watchStats: WatchStatsRepository? = null
+ ) {
+     @Inject
+     constructor(
+         profileDataStore: ProfileDataStore,
+         factory: ProfileDataStoreFactory,
+         credentialStores: Set<@JvmSuppressWildcards ProfileScopedCredentialStore>,
+-        @ApplicationContext context: Context
+-    ) : this(profileDataStore, factory, credentialStores, context, Dispatchers.IO)
++        @ApplicationContext context: Context,
++        watchStats: WatchStatsRepository
++    ) : this(profileDataStore, factory, credentialStores, context, Dispatchers.IO, watchStats)
+ 
+     companion object {
+         const val MAX_PROFILES = 6
+@@ -77,7 +71,6 @@
+     val resolvedActiveProfileId: StateFlow<Int?> = profileDataStore.activeProfileId
+         .stateIn(scope, SharingStarted.Eagerly, null)
+ 
+-<<<<<<< ours
+     private val currentId = MutableStateFlow(1)
+     private val ready = MutableStateFlow(false)
+     val activeProfileId: StateFlow<Int> = currentId.asStateFlow()
+@@ -91,22 +84,6 @@
+             ready.value = true
+         }.launchIn(scope)
+     }
+-=======
+-    val activeProfileId: StateFlow<Int> = profileDataStore.activeProfileId
+-        .stateIn(scope, SharingStarted.Eagerly, 1)
+-
+-    /**
+-     * True once [activeProfileId] holds the persisted profile. Each flow above collects the store on
+-     * its own, so readiness waits for [activeProfileId] itself: a reader that waits for it and then
+-     * reads [activeProfileId] never gets the default profile 1 on a cold start. Stays true after.
+-     */
+-    val activeProfileReady: StateFlow<Boolean> = combine(resolvedActiveProfileId, activeProfileId) { resolved, active ->
+-        resolved != null && resolved == active
+-    }
+-        .filter { it }
+-        .take(1)
+-        .stateIn(scope, SharingStarted.Eagerly, false)
+->>>>>>> theirs
+ 
+     val hasEverSelectedProfile: StateFlow<Boolean> = profileDataStore.hasEverSelectedProfile
+         .stateIn(scope, SharingStarted.Eagerly, false)
+@@ -244,19 +221,14 @@
+         (previousIds - remoteIds).forEach { id -> removeLocalProfileData(id) }
+     }
+ 
+-<<<<<<< ours
+-    private suspend fun removeLocalProfileData(id: Int) {
+-        if (id == 1) return
+-        try {
+-            watchStats.clearProfile(id)
+-        } catch (failure: IOException) {
+-            Log.w("ProfileManager", "Could not clear watch stats before removing profile data", failure)
+-        }
+-=======
+     private suspend fun removeLocalProfileData(id: Int) = withContext(dispatcher) {
+         if (id == 1) return@withContext
+         // Credential stores write synchronously (e.g. SharedPreferences.commit()).
+->>>>>>> theirs
++        try {
++            watchStats?.clearProfile(id)
++        } catch (failure: IOException) {
++            Log.w("ProfileManager", "Could not clear watch stats before removing profile data", failure)
++        }
+         credentialStores.forEach { store -> store.removeProfile(id) }
+         deleteProfileDataAsync(id)
+     }
+--- a/app/src/main/java/com/nuvio/tv/data/local/ContinueWatchingEnrichmentCache.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/ContinueWatchingEnrichmentCache.kt
+@@ -140,23 +140,6 @@
+         return dir
+     }
+ 
+-<<<<<<< ours
+-    suspend fun getNextUpSnapshot(): List<CachedNextUpItem> = withContext(Dispatchers.IO) {
+-        mutex.withLock {
+-            try {
+-                val file = nextUpFile()
+-                if (!file.exists()) return@withContext emptyList()
+-                val items: List<CachedNextUpItem> =
+-                    gson.fromJson(file.readText(), object : TypeToken<List<CachedNextUpItem>>() {}.type)
+-                        ?: emptyList()
+-                // Live TV fork: a cache written by another build of the app (its field names
+-                // differ) reads back with missing values; drop it, it's rebuilt straight away.
+-                if (items.all { it.intact() }) items else { file.delete(); emptyList() }
+-            } catch (e: Exception) {
+-                Log.w(TAG, "Failed to read next-up cache: ${e.message}")
+-                emptyList()
+-            }
+-=======
+     private fun nextUpFile(profileId: Int, createDir: Boolean = false): File =
+         File(cacheDir(createDir), "nextup_${profileId}.json")
+ 
+@@ -192,24 +175,18 @@
+         } catch (e: Exception) {
+             Log.w(TAG, "Failed to read next-up cache: ${e.message}")
+             emptyList()
+->>>>>>> theirs
+         }
+     }
+ 
+     /**
+      * @param force bypass throttle and content-change check (use at end of pipeline or for clears)
+      */
+-<<<<<<< ours
+-    suspend fun saveNextUpSnapshot(allItems: List<CachedNextUpItem>, force: Boolean = false) = withContext(Dispatchers.IO) {
+-        // Live TV fork: the Calendar's cards aren't kept (the Calendar puts them in again).
+-        val items = allItems.filterNot { com.nuvio.tv.livetv.calendar.CalendarHomeFeed.isInjected(it.contentId, it.videoId) }
+-=======
+     suspend fun saveNextUpSnapshot(
+-        items: List<CachedNextUpItem>,
++        allItems: List<CachedNextUpItem>,
+         force: Boolean = false,
+         profileId: Int? = null
+     ) = withContext(Dispatchers.IO) {
+->>>>>>> theirs
++        val items = allItems.filterNot { com.nuvio.tv.livetv.calendar.CalendarHomeFeed.isInjected(it.contentId, it.videoId) }
+         val contentHash = items.hashCode()
+         if (!force) {
+             if (contentHash == lastNextUpHash) return@withContext
+@@ -249,22 +226,6 @@
+         mutex.withLock { readInProgressLocked(profileId) }
+     }
+ 
+-<<<<<<< ours
+-    suspend fun getInProgressSnapshot(): List<CachedInProgressItem> = withContext(Dispatchers.IO) {
+-        mutex.withLock {
+-            try {
+-                val file = inProgressFile()
+-                if (!file.exists()) return@withContext emptyList()
+-                val items: List<CachedInProgressItem> =
+-                    gson.fromJson(file.readText(), object : TypeToken<List<CachedInProgressItem>>() {}.type)
+-                        ?: emptyList()
+-                // Live TV fork: see getNextUpSnapshot.
+-                if (items.all { it.intact() }) items else { file.delete(); emptyList() }
+-            } catch (e: Exception) {
+-                Log.w(TAG, "Failed to read in-progress cache: ${e.message}")
+-                emptyList()
+-            }
+-=======
+     private fun readInProgressLocked(profileId: Int): List<CachedInProgressItem> {
+         return try {
+             val file = inProgressFile(profileId)
+@@ -290,24 +251,18 @@
+         } catch (e: Exception) {
+             Log.w(TAG, "Failed to read in-progress cache: ${e.message}")
+             emptyList()
+->>>>>>> theirs
+         }
+     }
+ 
+     /**
+      * @param force bypass throttle and content-change check (use at end of pipeline or for clears)
+      */
+-<<<<<<< ours
+-    suspend fun saveInProgressSnapshot(allItems: List<CachedInProgressItem>, force: Boolean = false) = withContext(Dispatchers.IO) {
+-        // Live TV fork: the Calendar's movie cards aren't kept (the Calendar puts them in again).
+-        val items = allItems.filterNot { com.nuvio.tv.livetv.calendar.CalendarHomeFeed.isInjectedMovie(it.contentId) }
+-=======
+     suspend fun saveInProgressSnapshot(
+-        items: List<CachedInProgressItem>,
++        allItems: List<CachedInProgressItem>,
+         force: Boolean = false,
+         profileId: Int? = null
+     ) = withContext(Dispatchers.IO) {
+->>>>>>> theirs
++        val items = allItems.filterNot { com.nuvio.tv.livetv.calendar.CalendarHomeFeed.isInjectedMovie(it.contentId) }
+         val contentHash = items.hashCode()
+         if (!force) {
+             if (contentHash == lastInProgressHash) return@withContext
+--- a/app/src/main/java/com/nuvio/tv/ui/components/posteroptions/PosterOptionsDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/posteroptions/PosterOptionsDialog.kt
+@@ -34,7 +34,7 @@
+     onDismiss: () -> Unit,
+     onDetails: () -> Unit,
+     onToggleLibrary: () -> Unit,
+-<<<<<<< ours
++    onManageLists: () -> Unit = {},
+     onToggleWatched: () -> Unit,
+     /** Live TV fork: the Calendar's bell for a show ("Ring the bell…"), when offered. */
+     bellLabel: String? = null,
+@@ -42,10 +42,6 @@
+     /** Live TV fork: one more option (On Demand's "Fix Match"), when offered. */
+     extraLabel: String? = null,
+     onExtra: () -> Unit = {}
+-=======
+-    onManageLists: () -> Unit,
+-    onToggleWatched: () -> Unit
+->>>>>>> theirs
+ ) {
+     val primaryFocusRequester = remember { FocusRequester() }
+ 
+--- a/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
+@@ -626,7 +626,11 @@
+             val heroBackdropUrl = detailArgs?.getString("heroBackdropUrl")?.takeIf { it.isNotBlank() }
+             val playOnLoad = detailArgs?.getString("playOnLoad")?.toBooleanStrictOrNull() == true
+             val manualSelection = detailArgs?.getString("manualSelection")?.toBooleanStrictOrNull() == true
+-<<<<<<< ours
++            val entryEpisodeFocus = DetailEntryEpisodeFocus.fromRouteArgs(
++                videoId = detailArgs?.getString("entryVideoId"),
++                season = detailArgs?.getString("entrySeason"),
++                episode = detailArgs?.getString("entryEpisode")
++            )
+             val onDemandScope = androidx.compose.runtime.rememberCoroutineScope()
+             var onDemandVersions by androidx.compose.runtime.remember {
+                 androidx.compose.runtime.mutableStateOf<List<com.nuvio.tv.livetv.ondemand.OnDemandRepository.Version>?>(null)
+@@ -656,16 +660,7 @@
+             DetailChildHost(parentNavController = navController) { childNav ->
+             MetaDetailsScreen(
+                 onDownload = download,
+-=======
+-            val entryEpisodeFocus = DetailEntryEpisodeFocus.fromRouteArgs(
+-                videoId = detailArgs?.getString("entryVideoId"),
+-                season = detailArgs?.getString("entrySeason"),
+-                episode = detailArgs?.getString("entryEpisode")
+-            )
+-            DetailChildHost(parentNavController = navController) { childNav ->
+-            MetaDetailsScreen(
+                 entryEpisodeFocus = entryEpisodeFocus,
+->>>>>>> theirs
+                 returnFocusSeason = returnFocusSeason,
+                 returnFocusEpisode = returnFocusEpisode,
+                 returnFocusAllowSeasonAdvance = returnFocusAllowSeasonAdvance,
+@@ -2035,12 +2030,8 @@
+                 },
+                 onNavigateToAddons = { navController.navigate(Screen.AddonManager.route) },
+                 onNavigateToPlugins = { navController.navigate(Screen.Plugins.route) },
+-<<<<<<< ours
+-                onNavigateToHomeRows = { navController.navigate(Screen.CatalogOrder.route) },
+-=======
+                 onNavigateToCatalogOrder = { navController.navigate(Screen.CatalogOrder.route) },
+                 onNavigateToCollections = { navController.navigate(Screen.Collections.route) },
+->>>>>>> theirs
+                 onNavigateToAuthQrSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
+                 onNavigateToManageProfiles = { navController.navigate(Screen.ManageProfiles.route) },
+                 onNavigateToSupportersContributors = {
+--- a/app/src/main/java/com/nuvio/tv/ui/navigation/Screen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/navigation/Screen.kt
+@@ -22,11 +22,7 @@
+ 
+ sealed class Screen(val route: String) {
+     data object Home : Screen("home")
+-<<<<<<< ours
+-    data object Detail : Screen("detail/{itemId}/{itemType}?addonBaseUrl={addonBaseUrl}&returnFocusSeason={returnFocusSeason}&returnFocusEpisode={returnFocusEpisode}&returnFocusAllowSeasonAdvance={returnFocusAllowSeasonAdvance}&returnToHomeOnBack={returnToHomeOnBack}&heroBackdropUrl={heroBackdropUrl}&playOnLoad={playOnLoad}&manualSelection={manualSelection}&chooseDownloadEpisode={chooseDownloadEpisode}") {
+-=======
+-    data object Detail : Screen("detail/{itemId}/{itemType}?addonBaseUrl={addonBaseUrl}&returnFocusSeason={returnFocusSeason}&returnFocusEpisode={returnFocusEpisode}&returnFocusAllowSeasonAdvance={returnFocusAllowSeasonAdvance}&returnToHomeOnBack={returnToHomeOnBack}&heroBackdropUrl={heroBackdropUrl}&playOnLoad={playOnLoad}&manualSelection={manualSelection}&entryVideoId={entryVideoId}&entrySeason={entrySeason}&entryEpisode={entryEpisode}") {
+->>>>>>> theirs
++    data object Detail : Screen("detail/{itemId}/{itemType}?addonBaseUrl={addonBaseUrl}&returnFocusSeason={returnFocusSeason}&returnFocusEpisode={returnFocusEpisode}&returnFocusAllowSeasonAdvance={returnFocusAllowSeasonAdvance}&returnToHomeOnBack={returnToHomeOnBack}&heroBackdropUrl={heroBackdropUrl}&playOnLoad={playOnLoad}&manualSelection={manualSelection}&chooseDownloadEpisode={chooseDownloadEpisode}&entryVideoId={entryVideoId}&entrySeason={entrySeason}&entryEpisode={entryEpisode}") {
+         private fun encode(value: String): String =
+             URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+ 
+@@ -41,24 +37,17 @@
+             heroBackdropUrl: String? = null,
+             playOnLoad: Boolean = false,
+             manualSelection: Boolean = false,
+-<<<<<<< ours
+-            chooseDownloadEpisode: Boolean = false
+-=======
++            chooseDownloadEpisode: Boolean = false,
+             entryEpisodeFocus: DetailEntryEpisodeFocus? = null
+->>>>>>> theirs
+         ): String {
+             val encodedItemId = encode(itemId)
+             val encodedItemType = encode(itemType)
+             val encodedAddon = addonBaseUrl?.let { encode(it) } ?: ""
+             val encodedHeroBackdrop = heroBackdropUrl?.let { encode(it) } ?: ""
+-<<<<<<< ours
+-            return "detail/$encodedItemId/$encodedItemType?addonBaseUrl=$encodedAddon&returnFocusSeason=${returnFocusSeason ?: ""}&returnFocusEpisode=${returnFocusEpisode ?: ""}&returnFocusAllowSeasonAdvance=$returnFocusAllowSeasonAdvance&returnToHomeOnBack=$returnToHomeOnBack&heroBackdropUrl=$encodedHeroBackdrop&playOnLoad=$playOnLoad&manualSelection=$manualSelection&chooseDownloadEpisode=$chooseDownloadEpisode"
+-=======
+-            return "detail/$encodedItemId/$encodedItemType?addonBaseUrl=$encodedAddon&returnFocusSeason=${returnFocusSeason ?: ""}&returnFocusEpisode=${returnFocusEpisode ?: ""}&returnFocusAllowSeasonAdvance=$returnFocusAllowSeasonAdvance&returnToHomeOnBack=$returnToHomeOnBack&heroBackdropUrl=$encodedHeroBackdrop&playOnLoad=$playOnLoad&manualSelection=$manualSelection" +
++            return "detail/$encodedItemId/$encodedItemType?addonBaseUrl=$encodedAddon&returnFocusSeason=${returnFocusSeason ?: ""}&returnFocusEpisode=${returnFocusEpisode ?: ""}&returnFocusAllowSeasonAdvance=$returnFocusAllowSeasonAdvance&returnToHomeOnBack=$returnToHomeOnBack&heroBackdropUrl=$encodedHeroBackdrop&playOnLoad=$playOnLoad&manualSelection=$manualSelection&chooseDownloadEpisode=$chooseDownloadEpisode" +
+                 (entryEpisodeFocus?.let {
+                     "&entryVideoId=${encode(it.videoId)}&entrySeason=${it.season}&entryEpisode=${it.episode}"
+                 } ?: "")
+->>>>>>> theirs
+         }
+     }
+     data object Stream : Screen("stream/{videoId}/{contentType}/{title}?poster={poster}&backdrop={backdrop}&logo={logo}&season={season}&episode={episode}&episodeName={episodeName}&genres={genres}&year={year}&contentId={contentId}&contentName={contentName}&runtime={runtime}&manualSelection={manualSelection}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&startFromBeginning={startFromBeginning}&contentLanguage={contentLanguage}&profileId={profileId}&downloadMode={downloadMode}&resumeSameSource={resumeSameSource}") {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+@@ -1,11 +1,14 @@
+ package com.nuvio.tv.ui.screens.home
+ 
+-<<<<<<< ours
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
++import androidx.tv.material3.Button
++import androidx.tv.material3.ButtonDefaults
++import com.nuvio.tv.ui.components.NuvioDialog
+ import com.nuvio.resume.*
+ 
+-=======
+ import com.nuvio.tv.core.tracking.providerId
+->>>>>>> theirs
+ import com.nuvio.tv.ui.theme.NuvioTheme
+ 
+ import androidx.activity.compose.ReportDrawnWhen
+@@ -28,11 +31,8 @@
+ import androidx.lifecycle.LifecycleEventObserver
+ import androidx.lifecycle.compose.LocalLifecycleOwner
+ import androidx.compose.runtime.LaunchedEffect
+-<<<<<<< ours
+ import androidx.compose.runtime.compositionLocalOf
+-=======
+ import androidx.compose.runtime.SideEffect
+->>>>>>> theirs
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -211,16 +211,8 @@
+     val latestContinueWatchingClickAction = androidx.compose.runtime.rememberUpdatedState(uiState.continueWatchingClickAction)
+     val onContinueWatchingClickStable = remember(onContinueWatchingClick, onContinueWatchingDetails) {
+         { item: ContinueWatchingItem ->
+-<<<<<<< ours
+-            if (item is ContinueWatchingItem.NextUp && latestContinueWatchingClickAction.value.opensDetails(item)) {
+-                when (item) {
+-                    is ContinueWatchingItem.InProgress -> onNavigateToDetail(item.progress.contentId, item.progress.contentType, "")
+-                    is ContinueWatchingItem.NextUp -> onNavigateToDetail(item.info.contentId, item.info.contentType, "")
+-                }
+-=======
+             if (latestContinueWatchingClickAction.value.opensDetails(item)) {
+                 onContinueWatchingDetails(item)
+->>>>>>> theirs
+             } else {
+                 onContinueWatchingClick(item)
+             }
+@@ -422,57 +414,11 @@
+                                 )
+                         }
+                     ) {
+-<<<<<<< ours
+                         CompositionLocalProvider(
+                             LocalCatalogAccent provides viewModel.layoutPreferenceDataStore.catalogAccentEnabled
+                                 .collectAsStateWithLifecycle(initialValue = false).value,
+                             LocalHomeContinueWatchingDownload provides continueWatchingDownload
+                         ) {
+-                            when (uiState.homeLayout) {
+-                                HomeLayout.CLASSIC -> ClassicHomeRoute(
+-                                    viewModel = viewModel,
+-                                    uiState = uiState,
+-                                    posterCardStyle = posterCardStyle,
+-                                    onNavigateToDetail = onNavigateToDetailStable,
+-                                    onContinueWatchingClick = onContinueWatchingClickStable,
+-                                    onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginningStable,
+-                                    onContinueWatchingPlayManually = onContinueWatchingPlayManuallyStable,
+-                                    showContinueWatchingManualPlayOption = effectiveAutoplayEnabled,
+-                                    onNavigateToCatalogSeeAll = onNavigateToCatalogSeeAllStable,
+-                                    onNavigateToFolderDetail = onNavigateToFolderDetailStable,
+-                                    isCatalogItemWatched = isCatalogItemWatched,
+-                                    onCatalogItemLongPress = onCatalogItemLongPress
+-                                )
+-
+-                                HomeLayout.GRID -> GridHomeRoute(
+-                                    viewModel = viewModel,
+-                                    uiState = uiState,
+-                                    posterCardStyle = posterCardStyle,
+-                                    onNavigateToDetail = onNavigateToDetailStable,
+-                                    onContinueWatchingClick = onContinueWatchingClickStable,
+-                                    onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginningStable,
+-                                    onContinueWatchingPlayManually = onContinueWatchingPlayManuallyStable,
+-                                    showContinueWatchingManualPlayOption = effectiveAutoplayEnabled,
+-                                    onNavigateToCatalogSeeAll = onNavigateToCatalogSeeAllStable,
+-                                    onNavigateToFolderDetail = onNavigateToFolderDetailStable,
+-                                    isCatalogItemWatched = isCatalogItemWatched,
+-                                    onCatalogItemLongPress = onCatalogItemLongPress
+-                                )
+-
+-                                HomeLayout.MODERN -> ModernHomeRoute(
+-                                    viewModel = viewModel,
+-                                    uiState = uiState,
+-                                    onNavigateToDetail = onNavigateToDetailStable,
+-                                    onContinueWatchingClick = onContinueWatchingClickStable,
+-                                    onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginningStable,
+-                                    onContinueWatchingPlayManually = onContinueWatchingPlayManuallyStable,
+-                                    showContinueWatchingManualPlayOption = effectiveAutoplayEnabled,
+-                                    onNavigateToFolderDetail = onNavigateToFolderDetailStable,
+-                                    isCatalogItemWatched = isCatalogItemWatched,
+-                                    onCatalogItemLongPress = onCatalogItemLongPress
+-                                )
+-                            }
+-=======
+                         when (uiState.homeLayout) {
+                             HomeLayout.CLASSIC -> ClassicHomeRoute(
+                                 viewModel = viewModel,
+@@ -519,7 +465,7 @@
+                                 isCatalogItemWatched = isCatalogItemWatched,
+                                 onCatalogItemLongPress = onCatalogItemLongPress
+                             )
+->>>>>>> theirs
++                        }
+                         }
+                     }
+                 }
+@@ -564,7 +510,6 @@
+         val item = selectedPoster.item
+         val statusKey = homeItemStatusKey(item.id, item.apiType)
+         val isSeries = isSeriesLikeType(item.apiType)
+-<<<<<<< ours
+         val isMovie = item.apiType.trim().equals("movie", ignoreCase = true)
+         val playlist = selectedPoster.playlist
+         val download: (() -> Unit)? = when {
+@@ -580,9 +525,6 @@
+             else -> null
+         }
+         HomePosterOptionsDialog(
+-=======
+-        PosterOptionsDialog(
+->>>>>>> theirs
+             title = item.name,
+             isInLibrary = uiState.posterLibraryMembership[statusKey] == true,
+             isLibraryPending = statusKey in uiState.posterLibraryPending,
+@@ -920,7 +862,6 @@
+         }
+     )
+ }
+-<<<<<<< ours
+ 
+ @OptIn(ExperimentalTvMaterial3Api::class)
+ @Composable
+@@ -928,7 +869,7 @@
+     title: String,
+     isInLibrary: Boolean,
+     isLibraryPending: Boolean,
+-    showManageLists: Boolean,
++    onManageLists: () -> Unit,
+     isWatched: Boolean,
+     isWatchedPending: Boolean,
+     onDismiss: () -> Unit,
+@@ -1001,18 +942,12 @@
+             )
+         ) {
+             Text(
+-                if (showManageLists) {
+-                    stringResource(R.string.library_manage_lists)
+-                } else {
+-                    if (isInLibrary) {
+-                        stringResource(R.string.hero_remove_from_library)
+-                    } else {
+-                        stringResource(R.string.hero_add_to_library)
+-                    }
+-                }
++                stringResource(if (isInLibrary) R.string.hero_remove_from_library else R.string.hero_add_to_library)
+             )
+         }
+-
++        Button(onClick = onManageLists, modifier = Modifier.fillMaxWidth()) {
++            Text(stringResource(R.string.library_manage_lists))
++        }
+         Button(
+             onClick = onToggleWatched,
+             enabled = !isWatchedPending,
+@@ -1033,5 +968,3 @@
+     }
+ }
+ 
+-=======
+->>>>>>> theirs
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
+@@ -744,13 +744,9 @@
+                 }
+             }
+ 
+-<<<<<<< ours
+             // Live TV fork: a highlighted Live TV or Sports card's own hero (see LiveHomeHero).
+             val liveRowHeroState = com.nuvio.tv.livetv.home.LiveHomeHero.hero.collectAsStateWithLifecycle()
+-            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, heroItem, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
+-=======
+             val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
+->>>>>>> theirs
+                 derivedStateOf {
+                     val liveKey = activeRowKey.value?.takeIf { com.nuvio.tv.livetv.home.isLiveHomeRowKey(it) }
+                     if (liveKey != null) {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
+@@ -442,38 +442,14 @@
+             if (heroMediaRect != rect) heroMediaRect = rect
+         }
+     ) {
+-<<<<<<< ours
+-        androidx.compose.animation.Crossfade(
+-            targetState = imageModel,
+-            animationSpec = if (trailerVisible) snap() else tween(durationMillis = NuvioMotion.tokens.durations.overlay),
+-            label = "heroBackdropCrossfade"
+-        ) { target ->
+-            val framing = rememberBackdropFocusState(target?.data as? String)
+-            AsyncImage(
+-                model = target,
+-                contentDescription = null,
+-                onSuccess = {
+-                    loadedImageModel = target
+-                    framing.onImageLoaded(it.result.image)
+-                },
+-                onError = { framing.onImageFailed() },
+-                modifier = Modifier
+-                    .fillMaxSize()
+-                    .graphicsLayer {
+-                        compositingStrategy = CompositingStrategy.Offscreen
+-                        alpha = 1f - transitionProgressState.value
+-                    },
+-                contentScale = ContentScale.Crop,
+-                alignment = framing.focusedAlignment(Alignment.TopEnd)
+-            )
+-=======
+         val currentSlotAModel = slotController.slotAModel
+         if (currentSlotAModel != null) {
+             key(slotController.slotAGeneration) {
++                val framing = rememberBackdropFocusState(currentSlotAModel.data as? String)
+                 AsyncImage(
+                     model = currentSlotAModel,
+                     contentDescription = null,
+-                    onSuccess = { slotController.onSuccess(0, currentSlotAModel) },
++                    onSuccess = { framing.onImageLoaded(it.result.image); slotController.onSuccess(0, currentSlotAModel) },
+                     onError = { slotController.onError(0, currentSlotAModel) },
+                     modifier = Modifier
+                         .fillMaxSize()
+@@ -482,17 +458,18 @@
+                             alpha = (1f - backdropBlend.value) * (1f - transitionProgressState.value)
+                         },
+                     contentScale = ContentScale.Crop,
+-                    alignment = Alignment.TopEnd
++                    alignment = framing.focusedAlignment(Alignment.TopEnd)
+                 )
+             }
+         }
+         val currentSlotBModel = slotController.slotBModel
+         if (currentSlotBModel != null) {
+             key(slotController.slotBGeneration) {
++                val framing = rememberBackdropFocusState(currentSlotBModel.data as? String)
+                 AsyncImage(
+                     model = currentSlotBModel,
+                     contentDescription = null,
+-                    onSuccess = { slotController.onSuccess(1, currentSlotBModel) },
++                    onSuccess = { framing.onImageLoaded(it.result.image); slotController.onSuccess(1, currentSlotBModel) },
+                     onError = { slotController.onError(1, currentSlotBModel) },
+                     modifier = Modifier
+                         .fillMaxSize()
+@@ -501,10 +478,9 @@
+                             alpha = backdropBlend.value * (1f - transitionProgressState.value)
+                         },
+                     contentScale = ContentScale.Crop,
+-                    alignment = Alignment.TopEnd
++                    alignment = framing.focusedAlignment(Alignment.TopEnd)
+                 )
+             }
+->>>>>>> theirs
+         }
+         if (backgroundTrailerController != null) {
+             val fullScreenVal = isFullScreen()
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
+@@ -599,7 +599,6 @@
+         val textModifier = remember(rowTitleBottom) {
+             Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
+         }
+-<<<<<<< ours
+         Row(modifier = textModifier, verticalAlignment = Alignment.CenterVertically) {
+             Text(
+                 text = rowTitle,
+@@ -610,17 +609,6 @@
+             // Live TV fork: "Live TV ▲" hint when this is the top row.
+             com.nuvio.tv.livetv.home.LiveTvHomeHint()
+         }
+-=======
+-        val rowTitleStyleWithDir = remember(rowTitle, rowTitleStyle) {
+-            rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection())
+-        }
+-        NuvioFastText(
+-            text = rowTitle,
+-            style = rowTitleStyleWithDir,
+-            color = textColor,
+-            modifier = textModifier
+-        )
+->>>>>>> theirs
+ 
+         val rowListState = rowListStates.getOrPut(row.key) {
+             // Resolved when the row is built, so a refresh that already moved the card is seen.
+@@ -1231,7 +1219,7 @@
+         } else {
+             item.metaPreview?.landscapePoster ?: effectiveBackdropUrl ?: item.heroPreview.poster
+         }
+-    } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
++            } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
+         // Emoji cover folders: never fall back to backdrop for the card poster
+         item.imageUrl
+     } else {
+@@ -1438,72 +1426,12 @@
+                                 drawContent()
+                                 drawRect(brush = MODERN_LANDSCAPE_LOGO_GRADIENT, size = size)
+                             }
+-<<<<<<< ours
+-                    } else {
+-                        Modifier.fillMaxSize()
+-                    }
+-                }
+-
+-                Box(modifier = mediaLayerModifier) {
+-                    val isPlaceholderItem = item.imageUrl.isPlaceholder()
+-                    if (isPlaceholderItem) {
+-                        // Horizontal sweeping shimmer for placeholder cards
+-                        val effectivePlaceholderShimmerOffsetState =
+-                            placeholderShimmerOffsetState ?: rememberPlaceholderShimmerOffsetState(
+-                                label = "placeholderShimmer"
+-                            )
+-                        Box(
+-                            modifier = Modifier
+-                                .fillMaxSize()
+-                                .placeholderCardShimmer(effectivePlaceholderShimmerOffsetState)
+-                        )
+-                    } else if (hasImage) {
+-                        AsyncImage(
+-                            model = imageModel,
+-                            contentDescription = item.title,
+-                            modifier = Modifier.fillMaxSize(),
+-                            placeholder = backgroundPainter,
+-                            error = backgroundPainter,
+-                            fallback = backgroundPainter,
+-                            contentScale = imageContentScale,
+-                            onSuccess = loadedCover?.let { cover ->
+-                                { success: AsyncImagePainter.State.Success -> cover.value = success.result.image }
+-                            },
+-                            onError = {
+-                                if (!item.metaPreview?.landscapePoster.isNullOrBlank() || !item.metaPreview?.rawPosterUrl.isNullOrBlank()) {
+-                                    customPosterLoadFailed = true
+-                                }
+-                            }
+-                        )
+-                    } else if (payload?.textCardTint != null) {
+-                        com.nuvio.tv.ui.components.TextFolderCardFace(title = item.title, tint = payload.textCardTint, locked = payload.textCardLocked)
+-                    } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
+-                        Box(
+-                            modifier = Modifier.fillMaxSize(),
+-                            contentAlignment = Alignment.Center
+-                        ) {
+-                            Text(
+-                                text = payload!!.coverEmoji!!,
+-                                fontSize = 48.sp
+-                            )
+-=======
+->>>>>>> theirs
+                         }
+                 } else {
+                     Modifier.fillMaxSize()
+                 }
+             }
+ 
+-<<<<<<< ours
+-                    // GIF overlay: renders on top of image or emoji, visible only once loaded
+-                    if (!focusGifUrl.isNullOrBlank()) {
+-                        val gifModel = remember(context, focusGifUrl, requestWidthPx, requestHeightPx) {
+-                            ImageRequest.Builder(context)
+-                                .data(com.nuvio.tv.playableArtwork(focusGifUrl))
+-                                .memoryCacheKey("${focusGifUrl}_${requestWidthPx}x${requestHeightPx}")
+-                                .size(width = requestWidthPx, height = requestHeightPx)
+-                                .build()
+-=======
+             if (isPlaceholderItem) {
+                 val effectivePlaceholderShimmerOffsetState =
+                     placeholderShimmerOffsetState ?: rememberPlaceholderShimmerOffsetState(
+@@ -1529,10 +1457,11 @@
+                     onError = {
+                         if (!item.metaPreview?.landscapePoster.isNullOrBlank() || !item.metaPreview?.rawPosterUrl.isNullOrBlank()) {
+                             customPosterLoadFailed = true
+->>>>>>> theirs
+                         }
+                     }
+                 )
++            } else if (payload?.textCardTint != null) {
++                com.nuvio.tv.ui.components.TextFolderCardFace(title = item.title, tint = payload.textCardTint, locked = payload.textCardLocked)
+             } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
+                 Box(
+                     modifier = mediaLayerModifier,
+@@ -1551,7 +1480,7 @@
+             if (!focusGifUrl.isNullOrBlank()) {
+                 val gifModel = remember(context, focusGifUrl, requestWidthPx, requestHeightPx) {
+                     ImageRequest.Builder(context)
+-                        .data(focusGifUrl)
++                        .data(com.nuvio.tv.playableArtwork(focusGifUrl))
+                         .memoryCacheKey("${focusGifUrl}_${requestWidthPx}x${requestHeightPx}")
+                         .size(width = requestWidthPx, height = requestHeightPx)
+                         .build()
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRowsList.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRowsList.kt
+@@ -389,24 +389,19 @@
+             itemsIndexed(
+                 items = carouselRows.list,
+                 key = { index, row -> "${row.key}_$index" },
+-<<<<<<< ours
+-                contentType = { _, row -> row.apiType ?: "modern_home_row" }
++                contentType = { _, row ->
++                    when {
++                        row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY -> "modern_cw_row"
++                        row.items.list.firstOrNull()?.payload is ModernPayload.CollectionFolder -> "modern_collection_row"
++                        else -> "modern_catalog_row"
++                    }
++                }
+             ) { rowIndex, row ->
+                 // Live TV fork: the Live TV row sits with Continue watching (above or below it),
+                 // or above the first row when there's no Continue watching.
+                 val hasContinueWatching = carouselRows.list.any { it.key == MODERN_CONTINUE_WATCHING_ROW_KEY }
+                 val liveTvHere = liveTvRowAbove != null &&
+                     (if (hasContinueWatching) row.key == MODERN_CONTINUE_WATCHING_ROW_KEY else rowIndex == 0)
+-=======
+-                contentType = { _, row ->
+-                    when {
+-                        row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY -> "modern_cw_row"
+-                        row.items.list.firstOrNull()?.payload is ModernPayload.CollectionFolder -> "modern_collection_row"
+-                        else -> "modern_catalog_row"
+-                    }
+-                }
+-            ) { _, row ->
+->>>>>>> theirs
+                 val stableOnContinueWatchingOptions = remember(onContinueWatchingOptions) {
+                     { item: ContinueWatchingItem -> onContinueWatchingOptions(item) }
+                 }
+@@ -465,7 +460,6 @@
+                         }
+                     }
+                 }
+-<<<<<<< ours
+                 androidx.compose.foundation.layout.Column {
+                 if (liveTvHere && (liveTvRowAbove == true || !hasContinueWatching)) {
+                     com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = liveTvRowAbove == true, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
+@@ -536,7 +530,8 @@
+                     onCatalogItemLongPress = onCatalogItemLongPress,
+                     onItemFocus = onItemFocus,
+                     onPreloadAdjacentItem = onPreloadAdjacentItem,
+-                    enrichedPreviews = enrichedPreviews,
++                    enrichedCardArtStore = enrichedCardArtStore,
++                    targetFocusStore = targetFocusStore,
+                     onCatalogSelectionFocused = stableOnCatalogSelectionFocused,
+                     onNavigateToDetail = onNavigateToDetail,
+                     onNavigateToFolderDetail = onNavigateToFolderDetail,
+@@ -554,75 +549,6 @@
+                 if (liveTvHere && liveTvRowAbove == false && hasContinueWatching) {
+                     com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = false, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
+                 }
+-=======
+-                val rowBottomPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+-                Box(
+-                    modifier = Modifier
+-                        .onPlaced { rowBottomPx.floatValue = it.positionInParent().y + it.size.height }
+-                        .graphicsLayer {
+-                            val visible = (rowBottomPx.floatValue / rowFadeDistancePx).coerceIn(0f, 1f)
+-                            alpha = visible * visible
+-                            compositingStrategy = CompositingStrategy.ModulateAlpha
+-                        }
+-                ) {
+-                    ModernRowSection(
+-                        row = row,
+-                        isActiveRow = isActiveRowLambda,
+-                        rowFocusRequester = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
+-                        rowTitleBottom = 14.dp, // rowTitleBottom
+-                        defaultBringIntoViewSpec = defaultBringIntoViewSpec,
+-                        focusStateCatalogRowScrollIndex = focusState.catalogRowScrollStates[row.key] ?: 0,
+-                        focusStateCatalogRowScrollAnchor = focusState.catalogRowScrollAnchors[row.key],
+-                        focusedItemByRow = focusedItemByRow,
+-                        rowListStates = rowListStates,
+-                        loadMoreRequestedTotals = loadMoreRequestedTotals,
+-                        pendingRowFocusKey = pendingRowFocusKey,
+-                        pendingRowFocusIndex = pendingRowFocusIndex,
+-                        pendingRowFocusNonce = pendingRowFocusNonce,
+-                        onPendingRowFocusCleared = onPendingRowFocusCleared,
+-                        onRowItemFocused = stableOnRowItemFocused,
+-                        useLandscapePosters = useLandscapePosters,
+-                        alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
+-                        showLabels = showLabels,
+-                        posterCardCornerRadius = posterCardCornerRadius,
+-                        focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
+-                        effectiveExpandEnabled = effectiveExpandEnabled,
+-                        effectiveAutoplayEnabled = effectiveAutoplayEnabled,
+-                        trailerPlaybackTarget = trailerPlaybackTarget,
+-                        expandedCatalogFocusKey = expandedCatalogFocusKey,
+-                        expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,
+-                        expandedTrailerPreviewAudioUrl = expandedTrailerPreviewAudioUrl,
+-                        portraitCatalogCardWidth = portraitCatalogCardWidth,
+-                        portraitCatalogCardHeight = portraitCatalogCardHeight,
+-                        landscapeCatalogCardWidth = landscapeCatalogCardWidth,
+-                        landscapeCatalogCardHeight = landscapeCatalogCardHeight,
+-                        continueWatchingCardWidth = continueWatchingCardWidth,
+-                        continueWatchingCardHeight = continueWatchingCardHeight,
+-                        blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+-                        useEpisodeThumbnails = useEpisodeThumbnails,
+-                        continueWatchingCardStyle = continueWatchingCardStyle,
+-                        continueWatchingCornerRadius = continueWatchingCornerRadius,
+-                        onContinueWatchingClick = onContinueWatchingClick,
+-                        onContinueWatchingOptions = stableOnContinueWatchingOptions,
+-                        isCatalogItemWatched = isCatalogItemWatched,
+-                        onCatalogItemLongPress = onCatalogItemLongPress,
+-                        onItemFocus = onItemFocus,
+-                        onPreloadAdjacentItem = onPreloadAdjacentItem,
+-                        enrichedCardArtStore = enrichedCardArtStore,
+-                        targetFocusStore = targetFocusStore,
+-                        onCatalogSelectionFocused = stableOnCatalogSelectionFocused,
+-                        onNavigateToDetail = onNavigateToDetail,
+-                        onNavigateToFolderDetail = onNavigateToFolderDetail,
+-                        onLoadMoreCatalog = onLoadMoreCatalog,
+-                        onBackdropInteraction = onBackdropInteraction,
+-                        onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
+-                        sharedPlaceholderShimmerOffsetState = sharedPlaceholderShimmerOffsetState,
+-                        isVerticalRowsScrollingState = isVerticalRowsScrollingState,
+-                        itemFocusRequesters = stableItemFocusRequestersByRow.getOrPut(row.key) {
+-                            StableRef(mutableMapOf())
+-                        }
+-                    )
+->>>>>>> theirs
+                 }
+             }
+             item(key = "offline_downloads") { com.nuvio.tv.offline.DownloadedHomeRow() }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+@@ -85,7 +85,6 @@
+         mpv.addObserver(failureObserver)
+     }
+ 
+-<<<<<<< ours
+     private var vpnProxy: String? = null
+     private var originalHttpProxy: String? = null
+     fun applyVpnProxy(address: String?) {
+@@ -100,15 +99,12 @@
+         }
+     }
+ 
+-    fun setMedia(url: String, headers: Map<String, String>, startPositionMs: Long = 0L) {
+-=======
+     fun setMedia(
+         url: String,
+         headers: Map<String, String>,
+         startPositionMs: Long = 0L,
+         startPercent: Float? = null
+     ) {
+->>>>>>> theirs
+         playbackFailure.set(null)
+         ensureInitialized()
+         val percentStart = startPercent?.takeIf { startPositionMs <= 0L && it > 0f && it < 100f }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
+@@ -153,13 +153,9 @@
+             ?.takeIf { initialResumePosition <= 0L && it.isPercentOnlyResume() }
+             ?.progressPercent
+         mpvLastRequestedStartPositionMs = initialResumePosition.coerceAtLeast(0L)
+-<<<<<<< ours
+-        view.setMedia(url, effectiveHeaders, initialResumePosition)
+-        watchStatsMpvMediaRequested = true
+-=======
+         mpvLastRequestedStartPercent = initialResumePercent
+         view.setMedia(url, effectiveHeaders, initialResumePosition, initialResumePercent)
+->>>>>>> theirs
++        watchStatsMpvMediaRequested = true
+         playbackAnalyticsDiagnostics.recordRawEventLine(
+             "PLAYER_INIT: engine=MPV host=${url.safeMpvTraceHost()} " +
+                 "playbackSpeed=${_uiState.value.playbackSpeed} resumePositionMs=$initialResumePosition"
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionViewModel.kt
+@@ -296,12 +296,7 @@
+ 
+     fun deleteProfile(id: Int) {
+         viewModelScope.launch {
+-<<<<<<< ours
+             runCatching { liveTvPreferences.stopMatching(id, keepCopy = false) }
+-            profileManager.deleteProfile(id)
+-            profileSyncService.deleteProfileData(id)
+-            profileSyncService.pushToRemote()
+-=======
+             // Not cancellable as a whole: Back mid-delete cancels this scope, and a delete that stops after
+             // its local half leaves the profile on the server, so the next pull lists it again, empty.
+             withContext(NonCancellable) {
+@@ -309,7 +304,6 @@
+                 profileSyncService.deleteProfileData(id)
+                 profileSyncService.pushToRemote()
+             }
+->>>>>>> theirs
+             refreshProfilePinStates()
+         }
+     }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ContentDiscoverySettingsContent.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ContentDiscoverySettingsContent.kt
+@@ -35,15 +35,6 @@
+ internal fun ContentDiscoverySettingsContent(
+     onNavigateToAddons: () -> Unit,
+     onNavigateToPlugins: () -> Unit,
+-<<<<<<< ours
+-    onNavigateToHomeRows: () -> Unit,
+-    showPlugins: Boolean,
+-    showHomeRows: Boolean,
+-    initialFocusRequester: FocusRequester?
+-) {
+-    var serverPage by rememberSaveable { mutableStateOf<String?>(null) }
+-    var returnFocus by rememberSaveable { mutableStateOf(FOCUS_TOP) }
+-=======
+     onNavigateToCatalogOrder: () -> Unit,
+     onNavigateToCollections: () -> Unit,
+     showPlugins: Boolean,
+@@ -53,7 +44,6 @@
+ ) {
+     var serverPage by rememberSaveable { mutableStateOf<String?>(null) }
+     var returnFocusRow by rememberSaveable { mutableStateOf(ADDONS_ROW) }
+->>>>>>> theirs
+     val hubServersRequester = remember { FocusRequester() }
+     val serversRequester = remember { FocusRequester() }
+     val serverRequester = remember { FocusRequester() }
+@@ -77,27 +67,6 @@
+     when (val page = serverPage) {
+         null -> ContentDiscoveryHub(
+             onNavigateToAddons = {
+-<<<<<<< ours
+-                returnFocus = FOCUS_ADDONS
+-                onNavigateToAddons()
+-            },
+-            onNavigateToPlugins = {
+-                returnFocus = FOCUS_PLUGINS
+-                onNavigateToPlugins()
+-            },
+-            onNavigateToHomeRows = {
+-                returnFocus = FOCUS_TOP
+-                onNavigateToHomeRows()
+-            },
+-            onNavigateToServers = { serverPage = SERVERS_PAGE },
+-            showPlugins = showPlugins,
+-            showHomeRows = showHomeRows,
+-            initialFocusRequester = initialFocusRequester,
+-            returnFocus = when {
+-                returnFocus == FOCUS_PLUGINS && !showPlugins -> FOCUS_TOP
+-                else -> returnFocus
+-            },
+-=======
+                 returnFocusRow = ADDONS_ROW
+                 onNavigateToAddons()
+             },
+@@ -124,7 +93,6 @@
+                 COLLECTIONS_ROW -> returnFocusRow.takeIf { showCollections }
+                 else -> null
+             } ?: ADDONS_ROW,
+->>>>>>> theirs
+             serversFocusRequester = hubServersRequester
+         )
+         SERVERS_PAGE -> MediaServersSettingsContent(
+@@ -144,52 +112,6 @@
+ private fun ContentDiscoveryHub(
+     onNavigateToAddons: () -> Unit,
+     onNavigateToPlugins: () -> Unit,
+-<<<<<<< ours
+-    onNavigateToHomeRows: () -> Unit,
+-    onNavigateToServers: () -> Unit,
+-    showPlugins: Boolean,
+-    showHomeRows: Boolean,
+-    initialFocusRequester: FocusRequester?,
+-    returnFocus: String,
+-    serversFocusRequester: FocusRequester
+-) {
+-    // The first row takes focus on entry unless we're coming back from another row's screen.
+-    val focusAddons = returnFocus == FOCUS_ADDONS || (returnFocus == FOCUS_TOP && !showHomeRows)
+-    fun focusModifier(target: Boolean): Modifier =
+-        if (initialFocusRequester != null && target) Modifier.focusRequester(initialFocusRequester) else Modifier
+-
+-    Column(
+-        modifier = Modifier.fillMaxSize(),
+-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+-    ) {
+-        SettingsDetailHeader(
+-            title = stringResource(R.string.settings_content_discovery),
+-            subtitle = stringResource(R.string.settings_content_discovery_subtitle)
+-        )
+-        SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+-            if (showHomeRows) {
+-                SettingsActionRow(
+-                    title = stringResource(R.string.settings_home_screen_rows),
+-                    subtitle = stringResource(R.string.settings_home_screen_rows_subtitle),
+-                    onClick = onNavigateToHomeRows,
+-                    leadingIcon = Icons.Default.Reorder,
+-                    modifier = focusModifier(returnFocus == FOCUS_TOP)
+-                )
+-            }
+-            SettingsActionRow(
+-                title = stringResource(R.string.addon_title),
+-                subtitle = stringResource(R.string.settings_content_discovery_addons_subtitle),
+-                onClick = onNavigateToAddons,
+-                leadingIcon = Icons.Default.Extension,
+-                modifier = focusModifier(focusAddons)
+-            )
+-            SettingsActionRow(
+-                title = stringResource(R.string.settings_media_servers),
+-                subtitle = stringResource(R.string.settings_media_servers_subtitle),
+-                onClick = onNavigateToServers,
+-                leadingIcon = Icons.Default.Dns,
+-                modifier = Modifier.focusRequester(serversFocusRequester)
+-=======
+     onNavigateToCatalogOrder: () -> Unit,
+     onNavigateToCollections: () -> Unit,
+     onNavigateToServers: () -> Unit,
+@@ -218,26 +140,17 @@
+             SettingsDetailHeader(
+                 title = stringResource(R.string.settings_content_discovery),
+                 subtitle = stringResource(R.string.settings_content_discovery_subtitle)
+->>>>>>> theirs
+             )
+             SettingsGroupCard(
+                 modifier = Modifier.fillMaxWidth(),
+                 title = stringResource(R.string.settings_content_discovery_section_sources)
+             ) {
+                 SettingsActionRow(
+-<<<<<<< ours
+-                    title = stringResource(R.string.plugin_title),
+-                    subtitle = stringResource(R.string.settings_content_discovery_plugins_subtitle),
+-                    onClick = onNavigateToPlugins,
+-                    leadingIcon = Icons.Default.Power,
+-                    modifier = focusModifier(returnFocus == FOCUS_PLUGINS)
+-=======
+                     title = stringResource(R.string.addon_title),
+                     subtitle = stringResource(R.string.settings_content_discovery_addons_list_subtitle),
+                     onClick = onNavigateToAddons,
+                     leadingIcon = Icons.Default.Extension,
+                     modifier = rowModifier(ADDONS_ROW)
+->>>>>>> theirs
+                 )
+                 SettingsActionRow(
+                     title = stringResource(R.string.settings_media_servers),
+@@ -287,13 +200,7 @@
+ }
+ 
+ private const val SERVERS_PAGE = "servers"
+-<<<<<<< ours
+-private const val FOCUS_TOP = "top"
+-private const val FOCUS_ADDONS = "addons"
+-private const val FOCUS_PLUGINS = "plugins"
+-=======
+ private const val ADDONS_ROW = "addons"
+ private const val PLUGINS_ROW = "plugins"
+ private const val CATALOG_ORDER_ROW = "catalog_order"
+ private const val COLLECTIONS_ROW = "collections"
+->>>>>>> theirs
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ProfileSettingsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ProfileSettingsViewModel.kt
+@@ -31,20 +31,12 @@
+         .map { it == 1 }
+         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+ 
+-<<<<<<< ours
+-    /** Profiles that use the main profile's add-ons can't change home row order (same rule as the Add-ons screen). */
+-    val isAddonManagementReadOnly: StateFlow<Boolean> =
+-        combine(profileManager.profiles, profileManager.activeProfileId) { list, id ->
+-            AddonManagementAccess.isReadOnly(list.find { it.id == id })
+-        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+-=======
+     val isAddonManagementReadOnly: StateFlow<Boolean> = combine(
+         profileManager.activeProfileId,
+         profileManager.profiles
+     ) { activeId, profiles ->
+         AddonManagementAccess.isReadOnly(profiles.firstOrNull { it.id == activeId })
+     }.stateIn(viewModelScope, SharingStarted.Eagerly, AddonManagementAccess.isReadOnly(profileManager.activeProfile))
+->>>>>>> theirs
+ 
+     val canAddProfile: Boolean
+         get() = profileManager.canCreateProfile
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
+@@ -113,7 +113,6 @@
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+-import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.withTimeoutOrNull
+ import kotlin.math.roundToInt
+@@ -203,12 +202,8 @@
+     onNavigateToSportsTeams: () -> Unit = {},
+     onNavigateToAddons: () -> Unit = {},
+     onNavigateToPlugins: () -> Unit = {},
+-<<<<<<< ours
+-    onNavigateToHomeRows: () -> Unit = {},
+-=======
+     onNavigateToCatalogOrder: () -> Unit = {},
+     onNavigateToCollections: () -> Unit = {},
+->>>>>>> theirs
+     onNavigateToAuthQrSignIn: () -> Unit = {},
+     onNavigateToManageProfiles: () -> Unit = {},
+     onNavigateToSupportersContributors: () -> Unit = {},
+@@ -791,13 +786,8 @@
+                                 onNavigateToManageProfiles = onNavigateToManageProfiles,
+                                 onNavigateToAddons = onNavigateToAddons,
+                                 onNavigateToPlugins = onNavigateToPlugins,
+-<<<<<<< ours
+-                                onNavigateToHomeRows = onNavigateToHomeRows,
+-                                isAddonManagementReadOnly = isAddonManagementReadOnly,
+-=======
+                                 onNavigateToCatalogOrder = onNavigateToCatalogOrder,
+                                 onNavigateToCollections = onNavigateToCollections,
+->>>>>>> theirs
+                                 onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
+                                 onNavigateToSupportersContributors = onNavigateToSupportersContributors,
+                                 onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
+@@ -964,13 +954,8 @@
+                                 onNavigateToManageProfiles = onNavigateToManageProfiles,
+                         onNavigateToAddons = onNavigateToAddons,
+                         onNavigateToPlugins = onNavigateToPlugins,
+-<<<<<<< ours
+-                        onNavigateToHomeRows = onNavigateToHomeRows,
+-                        isAddonManagementReadOnly = isAddonManagementReadOnly,
+-=======
+                         onNavigateToCatalogOrder = onNavigateToCatalogOrder,
+                         onNavigateToCollections = onNavigateToCollections,
+->>>>>>> theirs
+                         onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
+                         onNavigateToSupportersContributors = onNavigateToSupportersContributors,
+                         onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
+@@ -1007,13 +992,8 @@
+     onNavigateToManageProfiles: () -> Unit,
+     onNavigateToAddons: () -> Unit,
+     onNavigateToPlugins: () -> Unit,
+-<<<<<<< ours
+-    onNavigateToHomeRows: () -> Unit,
+-    isAddonManagementReadOnly: Boolean,
+-=======
+     onNavigateToCatalogOrder: () -> Unit,
+     onNavigateToCollections: () -> Unit,
+->>>>>>> theirs
+     onNavigateToAuthQrSignIn: () -> Unit,
+     onNavigateToSupportersContributors: () -> Unit,
+     onNavigateToLicensesAttributions: () -> Unit,
+@@ -1140,17 +1120,11 @@
+         SettingsCategory.CONTENT_DISCOVERY -> ContentDiscoverySettingsContent(
+             onNavigateToAddons = onNavigateToAddons,
+             onNavigateToPlugins = onNavigateToPlugins,
+-<<<<<<< ours
+-            onNavigateToHomeRows = onNavigateToHomeRows,
+-            showPlugins = AppFeaturePolicy.pluginsEnabled && !isEssentialMode,
+-            showHomeRows = !isEssentialMode && !isAddonManagementReadOnly,
+-=======
+             onNavigateToCatalogOrder = onNavigateToCatalogOrder,
+             onNavigateToCollections = onNavigateToCollections,
+             showPlugins = AppFeaturePolicy.pluginsEnabled && !isEssentialMode,
+             showCatalogOrder = !isAddonManagementReadOnly && !isEssentialMode,
+             showCollections = !isEssentialMode,
+->>>>>>> theirs
+             initialFocusRequester = if (allowDetailAutofocus) {
+                 contentFocusRequesters[SettingsCategory.CONTENT_DISCOVERY]
+             } else {
+--- a/app/src/main/res/values-pl/strings.xml
++++ b/app/src/main/res/values-pl/strings.xml
+@@ -3687,10 +3687,8 @@
+     <string name="cd_emoji_option">Emoji %1$s</string>
+     <string name="cd_trailer_controls">Sterowanie zwiastunem</string>
+     <string name="cd_seek_bar">Pasek przewijania</string>
+-<<<<<<< ours
+     <string name="settings_home_screen_rows">Rzędy ekranu głównego</string>
+     <string name="settings_home_screen_rows_subtitle">Wybierz kolejność rzędów na ekranie głównym</string>
+-=======
+ 
+     <string name="episodes_cd_rewatched">Obejrzane ponownie</string>
+     <string name="episodes_mark_rewatched">Oznacz jako obejrzane ponownie</string>
+@@ -3752,5 +3750,4 @@
+         <item quantity="many">%d klipów</item>
+         <item quantity="other">%d klipu</item>
+     </plurals>
+->>>>>>> theirs
+ </resources>
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -494,15 +494,12 @@
+     <string name="settings_layout">Layout</string>
+     <string name="settings_content_discovery">Content &amp; Discovery</string>
+     <string name="settings_content_discovery_subtitle">Add-ons, plugins, catalogs, and discovery sources</string>
+-<<<<<<< ours
+     <string name="settings_home_screen_rows">Home Screen Rows</string>
+     <string name="settings_home_screen_rows_subtitle">Choose the order of rows on your home screen</string>
+     <string name="settings_content_discovery_addons_subtitle">Manage add-ons, catalog order, and collections</string>
+-=======
+     <string name="settings_content_discovery_addons_list_subtitle">Install, remove, and order your add-ons</string>
+     <string name="settings_content_discovery_section_sources">Sources</string>
+     <string name="settings_content_discovery_section_home">Home</string>
+->>>>>>> theirs
+     <string name="settings_content_discovery_plugins_subtitle">Manage repositories and stream providers</string>
+     <string name="settings_plugins">Plugins</string>
+     <string name="settings_plugins_subtitle">Repositories and providers</string>
