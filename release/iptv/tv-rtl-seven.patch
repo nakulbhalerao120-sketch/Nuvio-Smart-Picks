@@ -1,0 +1,238 @@
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFix.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFix.kt
+index fa01e41..363a02c 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFix.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFix.kt
+@@ -282,7 +282,8 @@ internal object PlayerSubtitleRtlFix {
+             hasReversedBracketPair(line) ||
+             hasDoubleOpenerBracket(line) ||
+             hasDoubleCloserBracket(line) ||
+-            hasDisplacedPairedEdgeQuote(line)
++            hasDisplacedPairedEdgeQuote(line) ||
++            balancedOuterQuoteInner(line)?.let(::isBoundarySwapTelltale) == true
+ 
+     private fun startsWithSentencePunctuation(line: CharSequence): Boolean {
+         val end = line.contentEnd()
+@@ -452,9 +453,28 @@ internal object PlayerSubtitleRtlFix {
+         if (!profile.quotesIntact && (displacedOpeningQuoteIndex(line) >= 0 || leadingQuoteIsDisplacedClosing(line))) {
+             return true
+         }
++        val inner = balancedOuterQuoteInner(line)
++        if (inner != null && (leadingBracketIsDisplacedClosing(inner, inner.length) || startsWithEllipsis(inner))) {
++            return true
++        }
++        val dash = line.skip(0, end) { it.isBlankOrBidi() }
++        if (!profile.dashesIntact && dash < end && isDash(line[dash]) && !hasDashAtBothEnds(line)) {
++            val bodyStart = line.skip(dash + 1, end) { it.isWhitespace() }
++            if (bodyStart < end) {
++                val body = line.subSequence(bodyStart, end)
++                if (isBoundarySwapTelltale(body) || leadingBracketIsDisplacedClosing(body, body.length)) return true
++            }
++        }
+         return false
+     }
+ 
++    private fun startsWithEllipsis(line: CharSequence): Boolean {
++        val end = line.contentEnd()
++        val i = line.skip(0, end) { it.isBlankOrBidi() }
++        if (i >= end) return false
++        return line[i] == ELLIPSIS || (line[i] == '.' && i + 1 < end && line[i + 1] == '.')
++    }
++
+     // RLE+RLM forces FIRSTSTRONG_LTR to RTL and marks lines idempotent.
+     private fun wrapRtlLine(line: CharSequence, appendCr: Boolean): CharSequence {
+         val clean = stripOuterBidiControls(line)
+@@ -576,12 +596,13 @@ internal object PlayerSubtitleRtlFix {
+     private fun applyBoundaryRules(line: CharSequence, nm: Boolean): CharSequence =
+         restoreLeadingNumber(line, nm)
+             ?: restoreLeadingQuote(line, nm)
++            ?: repairOuterQuotePair(line, nm)
+             ?: restoreTrailingDisplacedOpeningBracket(line, nm)
+             ?: restoreTrailingLatinSegment(line, nm)
+             ?: reorderMixedRuns(line)
+             ?: restoreDoubleDash(line)
+             ?: (if (nm) restoreLeadingRun(line) else null)
+-            ?: repairPunctuation(line)
++            ?: repairPunctuation(line, nm)
+ 
+     private fun isDialogueLine(line: CharSequence): Boolean {
+         val end = line.contentEnd()
+@@ -910,25 +931,49 @@ internal object PlayerSubtitleRtlFix {
+         return runs
+     }
+ 
+-    private fun repairPunctuation(line: CharSequence): CharSequence {
++    private fun balancedOuterQuoteInner(line: CharSequence): CharSequence? {
++        val end = line.contentEnd()
++        if (end < 3 || !isQuote(line[0]) || !isQuote(line[end - 1])) return null
++        if (isInsideWord(line, end - 1) || quoteBalance(line, end - 1, 0).count != 0) return null
++        return line.subSequence(1, end - 1)
++    }
++
++    private fun repairOuterQuotePair(line: CharSequence, numbersMoved: Boolean): CharSequence? {
++        val inner = balancedOuterQuoteInner(line) ?: return null
++        val repaired = applyBoundaryRules(inner, numbersMoved)
++        if (repaired === inner) return null
++        val end = line.contentEnd()
++        return buildLike(line) {
++            put(line, 0, 1)
++            append(repaired)
++            put(line, end - 1, line.length)
++        }
++    }
++
++    private fun repairPunctuation(line: CharSequence, numbersMoved: Boolean): CharSequence {
+         var source = line
+         if (hasDashAtBothEnds(line)) {
+             source = swapDashWithFollowingPunctuation(line)
+             if (source === line) return line
+         }
+-        return moveTrailingDashToFront(source)
+-            ?: keepLeadingDashAndMovePunctuation(source)
++        return moveTrailingDashToFront(source, numbersMoved)
++            ?: keepLeadingDashAndMovePunctuation(source, numbersMoved)
+             ?: moveLeadingPunctuationToEnd(source)
+     }
+ 
+-    private fun keepLeadingDashAndMovePunctuation(line: CharSequence): CharSequence? {
++    private fun repairDashBody(body: CharSequence, numbersMoved: Boolean, allowDash: Boolean): CharSequence =
++        repairOuterQuotePair(body, numbersMoved)
++            ?: restoreTrailingDisplacedOpeningBracket(body, numbersMoved)
++            ?: moveLeadingPunctuationToEnd(body, allowDash = allowDash)
++
++    private fun keepLeadingDashAndMovePunctuation(line: CharSequence, numbersMoved: Boolean): CharSequence? {
+         val end = line.contentEnd()
+         val dash = line.skip(0, end) { it.isBlankOrBidi() }
+         if (dash >= end || !isDash(line[dash]) || hasDashAtBothEnds(line)) return null
+         val bodyStart = line.skip(dash + 1, end) { it.isWhitespace() }
+         if (bodyStart >= end) return null
+         val body = line.subSequence(bodyStart, end)
+-        val fixedBody = moveLeadingPunctuationToEnd(body)
++        val fixedBody = repairDashBody(body, numbersMoved, allowDash = false)
+         if (fixedBody === body) return null
+         return buildLike(line, cr = true) {
+             put(line, 0, bodyStart)
+@@ -953,7 +998,7 @@ internal object PlayerSubtitleRtlFix {
+         }
+     }
+ 
+-    private fun moveTrailingDashToFront(line: CharSequence): CharSequence? {
++    private fun moveTrailingDashToFront(line: CharSequence, numbersMoved: Boolean): CharSequence? {
+         val end = line.contentEnd()
+         if (end <= 1 || !isDash(line[end - 1]) || isDash(line[0]) || isDash(line[end - 2])) return null
+         val dash = end - 1
+@@ -962,7 +1007,7 @@ internal object PlayerSubtitleRtlFix {
+         return buildLike(line, cr = true) {
+             put(line, dash, dash + 1)
+             put(line, bodyEnd, dash)
+-            append(moveLeadingPunctuationToEnd(line.subSequence(bodyStart, bodyEnd), allowDash = true))
++            append(repairDashBody(line.subSequence(bodyStart, bodyEnd), numbersMoved, allowDash = true))
+         }
+     }
+ 
+@@ -984,23 +1029,9 @@ internal object PlayerSubtitleRtlFix {
+         return unmatched == 0 && (openers > 0 || !restHasBrackets)
+     }
+ 
+-    private fun swapQuotePair(line: CharSequence, end: Int): CharSequence? {
+-        if (end < 4 || !isQuote(line[0]) || !isQuote(line[end - 1])) return null
+-        val marksEnd = line.skip(1, end - 1) { it == '?' || it == '!' }
+-        if (marksEnd == 1 || marksEnd >= end - 1) return null
+-        if (isInsideWord(line, end - 1) || quoteBalance(line, end - 1, 0).count != 0) return null
+-        return buildLike(line) {
+-            put(line, 0, 1)
+-            put(line, marksEnd, end - 1)
+-            put(line, 1, marksEnd)
+-            put(line, end - 1, line.length)
+-        }
+-    }
+-
+     private fun moveLeadingPunctuationToEnd(line: CharSequence, allowDash: Boolean = false): CharSequence {
+         val end = line.contentEnd()
+         if (end == 0) return line
+-        swapQuotePair(line, end)?.let { return it }
+ 
+         val quotesMovable = leadingQuoteIsDisplacedClosing(line)
+         val parenMovable = leadingOpenBracketIsDisplacedClosing(line, end, '(', ')')
+diff --git a/app/src/test/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFixTest.kt b/app/src/test/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFixTest.kt
+index da18c05..474bba4 100644
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFixTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/PlayerSubtitleRtlFixTest.kt
+@@ -691,6 +691,78 @@ class PlayerSubtitleRtlFixTest {
+         }
+     }
+ 
++    @Test
++    fun arabicQuotedAndTrailingDashDisplacedBrackets_areRepaired_withoutBreakingBalancedQuotes() {
++        val padding = (1..60).map { "لقد تسببت بمقتل رجل وهناك عواقب لذلك" }
++        val track = listOf(
++            "\"أحثك على التحدث\" -",
++            "\"(اسمي (مويرا\" -",
++            "\"(يُعتبر مهندس اقتصاد (غيلياد\"",
++            "\"إميلي)؟)\"",
++            "\"تشارلي 472) جاهز)\"",
++            "\"...أريد أن أقتل\"",
++            "كيه)، ها هو، أيمكنك التوقيع من فضلك؟) -",
++            "جاكسون)؟ حسناً) -",
++            "\"!أمي\"",
++            "\"أجب يا (إيكو 980)، أجب\"",
++            "\"عُلم، (برافو 125)، نحن قادمون\" -",
++            "...(هانا) -",
++            "!(جون) -",
++            "!(يا إلهي يا (جون",
++            "(كلفوا (هانسن) بقضية اختطاف (نيكول",
++            "ووترفورد)، (ووترفورد) أيها الحثالة القذر)"
++        ) + padding
++
++        val profile = PlayerSubtitleRtlFix.analyzeLines(track.asSequence())
++        assertEquals(PlayerSubtitleRtlFix.ReorderMode.MIXED_BOUNDARY, profile.reorder)
++        assertFalse(profile.dashesIntact)
++
++        assertEquals(wrapped("- \"أحثك على التحدث\""), PlayerSubtitleRtlFix.fixLine("\"أحثك على التحدث\" -", profile))
++        assertEquals(wrapped("- \"اسمي (مويرا)\""), PlayerSubtitleRtlFix.fixLine("\"(اسمي (مويرا\" -", profile))
++        assertEquals(wrapped("- \"اسمي (مويرا)\""), PlayerSubtitleRtlFix.fixLine("- \"(اسمي (مويرا\"", profile))
++        assertEquals(
++            wrapped("\"يُعتبر مهندس اقتصاد (غيلياد)\""),
++            PlayerSubtitleRtlFix.fixLine("\"(يُعتبر مهندس اقتصاد (غيلياد\"", profile)
++        )
++        assertEquals(wrapped("\"(إميلي)؟\""), PlayerSubtitleRtlFix.fixLine("\"إميلي)؟)\"", profile))
++        assertEquals(wrapped("- \"(إميلي)؟\""), PlayerSubtitleRtlFix.fixLine("\"إميلي)؟)\" -", profile))
++        assertEquals(wrapped("\"(تشارلي 472) جاهز\""), PlayerSubtitleRtlFix.fixLine("\"تشارلي 472) جاهز)\"", profile))
++        assertEquals(wrapped("\"أريد أن أقتل...\""), PlayerSubtitleRtlFix.fixLine("\"...أريد أن أقتل\"", profile))
++        assertEquals(
++            wrapped("- (كيه)، ها هو، أيمكنك التوقيع من فضلك؟"),
++            PlayerSubtitleRtlFix.fixLine("كيه)، ها هو، أيمكنك التوقيع من فضلك؟) -", profile)
++        )
++        assertEquals(wrapped("- (جاكسون)؟ حسناً"), PlayerSubtitleRtlFix.fixLine("جاكسون)؟ حسناً) -", profile))
++        assertEquals(wrapped("\"أمي!\""), PlayerSubtitleRtlFix.fixLine("\"!أمي\"", profile))
++        assertEquals(wrapped("\"أجب يا (إيكو 980)، أجب\""), PlayerSubtitleRtlFix.fixLine("\"أجب يا (إيكو 980)، أجب\"", profile))
++        assertEquals(
++            wrapped("- \"عُلم، (برافو 125)، نحن قادمون\""),
++            PlayerSubtitleRtlFix.fixLine("\"عُلم، (برافو 125)، نحن قادمون\" -", profile)
++        )
++        assertEquals(wrapped("- (هانا)..."), PlayerSubtitleRtlFix.fixLine("...(هانا) -", profile))
++        assertEquals(wrapped("- (جون)!"), PlayerSubtitleRtlFix.fixLine("!(جون) -", profile))
++        assertEquals(wrapped("يا إلهي يا (جون)!"), PlayerSubtitleRtlFix.fixLine("!(يا إلهي يا (جون", profile))
++        assertEquals(
++            wrapped("كلفوا (هانسن) بقضية اختطاف (نيكول)"),
++            PlayerSubtitleRtlFix.fixLine("(كلفوا (هانسن) بقضية اختطاف (نيكول", profile)
++        )
++        assertEquals(
++            wrapped("(ووترفورد)، (ووترفورد) أيها الحثالة القذر"),
++            PlayerSubtitleRtlFix.fixLine("ووترفورد)، (ووترفورد) أيها الحثالة القذر)", profile)
++        )
++
++        val sparseQuotedTrack = listOf(
++            "\"(اسمي (مويرا\"",
++            "\"إميلي)؟)\"",
++            "\"...أريد أن أقتل\""
++        ) + padding.take(40)
++        val sparseProfile = PlayerSubtitleRtlFix.analyzeLines(sparseQuotedTrack.asSequence())
++        assertEquals(PlayerSubtitleRtlFix.ReorderMode.MIXED_BOUNDARY, sparseProfile.reorder)
++        assertEquals(wrapped("\"اسمي (مويرا)\""), PlayerSubtitleRtlFix.fixLine("\"(اسمي (مويرا\"", sparseProfile))
++        assertEquals(wrapped("\"(إميلي)؟\""), PlayerSubtitleRtlFix.fixLine("\"إميلي)؟)\"", sparseProfile))
++        assertEquals(wrapped("\"أريد أن أقتل...\""), PlayerSubtitleRtlFix.fixLine("\"...أريد أن أقتل\"", sparseProfile))
++    }
++
+     @Test
+     fun fixSyncCues_repairsArabicPreviewList_andReturnsSameInstanceForLtr() {
+         val ltr = listOf(SubtitleSyncCue(0L, 2000L, "Hello world"))
