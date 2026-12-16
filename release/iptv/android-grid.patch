@@ -1,0 +1,58 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt
+@@ -69,7 +69,6 @@
+ import com.nuvio.app.navigation.LocalUseNativeNavigation
+ import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.filter
+-import kotlinx.coroutines.flow.map
+ import nuvio.composeapp.generated.resources.*
+ import org.jetbrains.compose.resources.stringResource
+ 
+@@ -100,6 +99,9 @@
+             target = target,
+         )
+     }
++    val keyedPosters = remember(uiState.items) {
++        uiState.items.withDuplicateSafeLazyKeys { item -> item.stableKey() }
++    }
+     val gridState = rememberLazyGridState(
+         initialFirstVisibleItemIndex = initialScrollPosition.firstVisibleItemIndex,
+         initialFirstVisibleItemScrollOffset = initialScrollPosition.firstVisibleItemScrollOffset,
+@@ -126,12 +128,11 @@
+     }
+ 
+     LaunchedEffect(gridState, uiState.canLoadMore, uiState.isLoading) {
+-        snapshotFlow { gridState.layoutInfo }
+-            .map { layoutInfo ->
+-                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+-                lastVisible >= layoutInfo.totalItemsCount - 6
+-            }
+-            .distinctUntilChanged()
++        snapshotFlow {
++            val layout = gridState.layoutInfo
++            val last = layout.visibleItemsInfo.lastOrNull()?.index
++            last != null && last >= layout.totalItemsCount - 6
++        }
+             .filter { it && uiState.canLoadMore && !uiState.isLoading }
+             .collect {
+                 CatalogRepository.loadMore()
+@@ -183,7 +184,7 @@
+                 verticalArrangement = Arrangement.spacedBy(18.dp),
+             ) {
+                 if (uiState.items.isEmpty() && uiState.isLoading) {
+-                    items(columns * 3) {
++                    items(columns * 3, contentType = { "skeleton" }) {
+                         SkeletonPoster(
+                             modifier = Modifier.fillMaxWidth(),
+                             cornerRadius = posterCardStyle.cornerRadiusDp.dp,
+@@ -206,8 +207,9 @@
+                     }
+                 } else {
+                     items(
+-                        items = uiState.items.withDuplicateSafeLazyKeys { item -> item.stableKey() },
++                        items = keyedPosters,
+                         key = { item -> item.lazyKey },
++                        contentType = { "poster" },
+                     ) { keyedItem ->
+                         val item = keyedItem.value
+                         val libraryMembershipLookup = LocalLibraryMembershipLookup.current
