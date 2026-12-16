@@ -6,8 +6,8 @@ case "$1" in
   tv) key=tv; base=2aec00a8e3de71f717c0d75a9d90050e09e92df3; repo=NuvioMedia/NuvioTV ;;
   *) exit 2 ;;
 esac
-# Android beta 8 is a selective port over official beta 8. See enhanced-tv-inventory.md.
-if [[ "$1" == android ]]; then git apply ../release/iptv/android-brightness.patch; fi
+# Official beta 9 includes the brightness feature. See enhanced-tv-inventory.md.
+if [[ "$1" == android ]]; then bash ../release/iptv/apply-mobile-beta9.sh; fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
 [[ "$target" != "$base" ]] || exit 0
 git fetch --depth=1 "https://github.com/$repo.git" "$base" "$target"

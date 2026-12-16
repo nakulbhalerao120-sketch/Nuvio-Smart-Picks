@@ -155,3 +155,6 @@ Run 49243743526 failed applying the entire 02378b6..e4cf7b5 range over official 
 
 - Remember brightness is opt-in on Android. Sync the preference, keep the brightness level local. Fire TV cannot set the attached television panel brightness.
 - Still review custom fonts, cloud library matching and grids, anime sharpening, AniList, badges and the remaining platform differences. Hardware verification outstanding.
+
+### Official Android beta 9
+Applied 8f68717f after the custom patches. The reviewed merge preserves remote input, Live TV calendar and recording handoff, custom watching thresholds, server and on-demand sources, and swipe controls. Beta 9 supplies brightness settings directly. Enhanced remains at e4cf7b5.
