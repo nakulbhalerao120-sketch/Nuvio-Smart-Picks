@@ -131,8 +131,8 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Morphed Liquid Glass tab bar** — Requires iPhone and iOS 26 per Enhanced README. Native API unavailable on Android and Fire OS.
 - **Skia graphics engine** — Android and Fire TV reuse Coil platform GIF decoders. Enhanced e4cf7b5 HomeCollectionRowSection behavior adapted for Imgur GIFV collection URLs, badges and avatar picker. Android falls back to a cover on load failure. TV keeps the static base under the focus image in classic, grid and modern layouts. TV badge request metadata capped at 96 entries. No iOS Skia rewrite. Device playback and memory profiling remain open.
 - **Bundle CJK Font** — Enhanced revision 02378b6 places NotoSans-Regular.ttf in iosApp resources. No matching Android or TV bundled CJK font identified. Check Chinese subtitle glyphs on both players before deciding whether a fallback font is needed. Device verification pending.
-- **Subtitles in Picture in Picture** — Pending source and device review.
-- **Dolby Vision in Picture in Picture** — Pending source and device review.
+- **Subtitles in Picture in Picture** — Enhanced e4cf7b5 PictureInPictureSubtitleComposer is Swift. Android PlayerEngine already scales text using the pre-PiP video height. Native TV has no system PiP entry. Mini player and device subtitle checks remain open.
+- **Dolby Vision in Picture in Picture** — Enhanced e4cf7b5 PictureInPictureDolbyVisionConverter is an iOS Swift component. Android uses system PiP on the current player surface. Native TV has no system PiP entry. Profile 5 color fidelity remains unverified on compatible hardware.
 
 ### Performance
 
@@ -141,7 +141,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Instant home** — Pending source and device review.
 - **Lighter Live TV** — Enhanced e4cf7b5 LiveTvRepository uses lazy channel restoration, parallel source jobs and six-hour guide caching. Android and TV retain disk caches and explicit interval preferences, defaulting to six hours. LiveCacheAgeTest covers expiry and clock skew. TV propagates playlist cancellation. Adjacent stale add-on playlists now fetch in pairs with a shared four-permit catalog gate and ordered persistence. M3U, Xtream and Stalker remain sequential. Both apps now skip speculative channel loading on startup. Live screens, reminders and saved recording schedules can still request channels. Device memory checks remain open.
 - **Smoother artwork colours** — Pending source and device review.
-- **Faster details** — Pending source and device review.
+- **Faster details** — Enhanced e4cf7b5 fetchFirstAvailableMeta starts all providers concurrently. Android detail opens and eligible TV lookups prepare just one fallback after 350 ms, keeping preferred ordering and episode merging. TV skips speculation for catalog sources and duplicate providers. DetailBackupTest covers cancellation, reuse and failure isolation. Device timing pending.
 - **Smoother scrolling** — Enhanced e4cf7b5 HomeScreen groups reusable rows by type as both native Home layouts already do. Android CatalogScreen caches duplicate-safe poster keys and observes the pagination threshold. TV CatalogSeeAllScreen indexes first occurrences once per list for remote focus. Grid placeholders use separate content types. Shelf profiling and device frame measurements remain open.
 - **Lower memory on iPhone** — iOS-specific. Review Fire OS equivalent if applicable.
 - **Lighter subtitle switching** — iOS-specific. Review Fire OS equivalent if applicable.
