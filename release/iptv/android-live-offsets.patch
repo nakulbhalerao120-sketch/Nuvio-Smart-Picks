@@ -1,0 +1,102 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/model/LiveTiming.kt
+@@ -0,0 +1,12 @@
++package com.nuvio.app.features.livetv.model
++
++/** Scoped to a tune, never written back to the playlist. */
++enum class LiveTiming {
++    DEFAULT, HOME_CHANNEL, CRICKET;
++
++    fun offset(defaultMs: Long?): Long? = when (this) {
++        DEFAULT -> defaultMs
++        HOME_CHANNEL -> null
++        CRICKET -> 30_000L
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/model/LiveTimingTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.app.features.livetv.model
++
++import org.junit.Test
++import org.junit.Assert.*
++
++class LiveTimingTest {
++    @Test fun sameStationDifferentEntryPoints() {
++        for (base in listOf(null, 3_000L, 20_000L, 45_000L)) {
++            assertNull(LiveTiming.HOME_CHANNEL.offset(base))
++            assertEquals(30_000L, LiveTiming.CRICKET.offset(base))
++            assertEquals(base, LiveTiming.DEFAULT.offset(base))
++        }
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/model/LiveTvModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/model/LiveTvModels.kt
+@@ -315,6 +315,7 @@
+     val logoBackup: String? = null,
+     /** Optional audio/language declaration attached to this channel by the playlist. */
+     val guideLanguage: String? = null,
++    val liveTiming: LiveTiming = LiveTiming.DEFAULT,
+ )
+ 
+ /**
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+@@ -511,7 +511,10 @@
+             it.channel.sourceId != SportsAddonSource.SOURCE_ID && it.sure && !it.catchup &&
+                 it.guideEvidenceTitle != null
+         }
+-        val ranked = (addons + stations)
++        val cricket = ev.state != GameState.POST && SportsCatalog.league(ev.leagueId)?.sport == Sport.CRICKET
++        val ranked = (addons + stations).map { match ->
++            if (cricket) match.copy(channel = match.channel.copy(liveTiming = com.nuvio.app.features.livetv.model.LiveTiming.CRICKET)) else match
++        }
+             .sortedWith(compareByDescending<ChannelMatch> { height(it) >= 720 }
+                 .thenBy { it.languagePriority }.thenByDescending { height(it) }.thenByDescending { it.score })
+             .distinctBy { it.channel.key }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/home/HomeLiveRowSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/home/HomeLiveRowSection.kt
+@@ -154,7 +154,7 @@
+     var held by remember { mutableStateOf<HomeChannelEntry?>(null) }
+     fun tap(e: HomeChannelEntry) {
+         if (row.opensGuide) HomeLiveRowActions.openGuide?.invoke()
+-        else HomeLiveRowActions.playChannel?.invoke(e.channel, e.now?.title)
++        else HomeLiveRowActions.playChannel?.invoke(e.channel.copy(liveTiming = com.nuvio.app.features.livetv.model.LiveTiming.HOME_CHANNEL), e.now?.title)
+     }
+     NuvioShelfSection(
+         title = title,
+@@ -249,7 +249,7 @@
+             }
+         }
+         NuvioBottomSheetActionRow(stringResource(Res.string.home_rows_hold_play), icon = Icons.Filled.PlayArrow,
+-            onClick = { close { HomeLiveRowActions.playChannel?.invoke(entry.channel, entry.now?.title) } })
++            onClick = { close { HomeLiveRowActions.playChannel?.invoke(entry.channel.copy(liveTiming = com.nuvio.app.features.livetv.model.LiveTiming.HOME_CHANNEL), entry.now?.title) } })
+         NuvioBottomSheetActionRow(stringResource(Res.string.home_rows_hold_guide), icon = Icons.Filled.LiveTv,
+             onClick = { close { HomeLiveRowActions.openGuide?.invoke() } })
+         NuvioBottomSheetActionRow(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
+@@ -419,7 +419,7 @@
+             handOffPlayback {
+                 // The player knows which game this is, even for a stream with no guide.
+                 SportsLive.picked.value = if (ev.state == GameState.POST) null else channel.key to ev.id
+-                gameActions.onPlay(channel, title)
++                gameActions.onPlay(if (ev.state != GameState.POST && sport(ev) == Sport.CRICKET) channel.copy(liveTiming = com.nuvio.app.features.livetv.model.LiveTiming.CRICKET) else channel, title)
+             }
+         },
+         onPlayCatchup = { channel, programme -> handOffPlayback { gameActions.onPlayCatchup(channel, programme) } },
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
+@@ -320,6 +320,12 @@
+     /** The channel assigned to this source in the player, including after automatic fallback. */
+     fun watchStatsChannel(providerAddonId: String?, url: String): LiveChannel? =
+         if (owns(providerAddonId)) continuousChannel(url) else null
++
++    fun tuneOffset(url: String, continuous: Boolean): Long? = synchronized(lock) {
++        if (url in catchups || url in recordings) return@synchronized null
++        val timing = playing[url]?.liveTiming ?: com.nuvio.app.features.livetv.model.LiveTiming.DEFAULT
++        timing.offset(if (continuous) 20_000L else null)
++    }
+ 
+     fun continuousChannel(url: String): LiveChannel? = synchronized(lock) {
+         playing[url]?.takeIf { url !in catchups && url !in recordings && isLiveChannelSource(it) }

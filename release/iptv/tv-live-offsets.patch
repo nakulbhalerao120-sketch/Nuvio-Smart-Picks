@@ -1,0 +1,109 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/model/LiveTiming.kt
+@@ -0,0 +1,12 @@
++package com.nuvio.tv.livetv.model
++
++/** Scoped to a tune, never written back to the playlist. */
++enum class LiveTiming {
++    DEFAULT, HOME_CHANNEL, CRICKET;
++
++    fun offset(defaultMs: Long?): Long? = when (this) {
++        DEFAULT -> defaultMs
++        HOME_CHANNEL -> null
++        CRICKET -> 30_000L
++    }
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/livetv/model/LiveTimingTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.tv.livetv.model
++
++import org.junit.Test
++import org.junit.Assert.*
++
++class LiveTimingTest {
++    @Test fun sameStationDifferentEntryPoints() {
++        for (base in listOf(null, 3_000L, 20_000L, 45_000L)) {
++            assertNull(LiveTiming.HOME_CHANNEL.offset(base))
++            assertEquals(30_000L, LiveTiming.CRICKET.offset(base))
++            assertEquals(base, LiveTiming.DEFAULT.offset(base))
++        }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/livetv/model/LiveTvModels.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/model/LiveTvModels.kt
+@@ -369,7 +369,8 @@
+      */
+     val logoBackup: String? = null,
+     /** Audio language declared by the playlist, if present. */
+-    val guideLanguage: String? = null
++    val guideLanguage: String? = null,
++    val liveTiming: LiveTiming = LiveTiming.DEFAULT,
+ )
+ 
+ /**
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -858,7 +858,10 @@
+             it.channel.sourceId != SportsAddonSource.SOURCE_ID && it.sure && !it.catchup &&
+                 (it.program?.title ?: it.cachedGuideTitle) != null
+         }
+-        val ranked = (addons + stations)
++        val cricket = ev.state != GameState.POST && SportsCatalog.league(ev.leagueId)?.sport == Sport.CRICKET
++        val ranked = (addons + stations).map { match ->
++            if (cricket) match.copy(channel = match.channel.copy(liveTiming = com.nuvio.tv.livetv.model.LiveTiming.CRICKET)) else match
++        }
+             .sortedWith(compareByDescending<ChannelMatch> { height(it) >= 720 }
+                 .thenBy { it.languagePriority }.thenByDescending { height(it) }.thenByDescending { it.score })
+             .distinctBy { it.channel.key }
+--- a/app/src/main/java/com/nuvio/tv/livetv/home/HomeLiveRowSection.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/home/HomeLiveRowSection.kt
+@@ -241,7 +241,7 @@
+                     showNext = row.showNext,
+                     use24h = use24h,
+                     onClick = {
+-                        viewModel.play(e.channel, row.source)
++                        viewModel.play(e.channel.copy(liveTiming = com.nuvio.tv.livetv.model.LiveTiming.HOME_CHANNEL), row.source)
+                         if (row.opensGuide) actions.openGuide() else {
+                             viewModel.markFullscreenOpened()
+                             actions.openFullscreen()
+--- a/app/src/main/java/com/nuvio/tv/livetv/home/LiveTvHomeRowViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/home/LiveTvHomeRowViewModel.kt
+@@ -129,7 +129,7 @@
+                 )
+             }
+         }
+-        playback.play(channel)
++        playback.play(channel.copy(liveTiming = com.nuvio.tv.livetv.model.LiveTiming.HOME_CHANNEL))
+         // Remember the group you watched in, so Live TV reopens there.
+         val adult = com.nuvio.tv.livetv.parental.ParentalControls.isAdult(channel.group) ||
+             com.nuvio.tv.livetv.parental.ParentalControls.isAdult(channel.name)
+--- a/app/src/main/java/com/nuvio/tv/livetv/multiview/LiveTvMediaSourceBuilder.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/multiview/LiveTvMediaSourceBuilder.kt
+@@ -73,6 +73,7 @@
+     private val trackProgressiveHttp: ((HttpDataSource.Factory) -> HttpDataSource.Factory)? = null,
+     /** "Now playing" (channel name, logo) for the player's MediaSession: Android's media controls, Google Home. */
+     private val mediaMetadata: androidx.media3.common.MediaMetadata? = null,
++    private val timing: com.nuvio.tv.livetv.model.LiveTiming = com.nuvio.tv.livetv.model.LiveTiming.DEFAULT,
+ ) {
+     private fun captionExtractor(factory: DefaultHlsExtractorFactory): HlsExtractorFactory =
+         if (observeCaptions) LiveCaptions.Hls(factory) else factory
+@@ -288,7 +289,7 @@
+             }
+             builder.setLiveConfiguration(
+                 MediaItem.LiveConfiguration.Builder()
+-                    .apply { if (offset != null) setTargetOffsetMs(offset) }
++                    .apply { timing.offset(offset)?.let { setTargetOffsetMs(it) } }
+                     // No speeding up / slowing down to chase the live edge (can cause stutter).
+                     .setMinPlaybackSpeed(1f)
+                     .setMaxPlaybackSpeed(1f)
+--- a/app/src/main/java/com/nuvio/tv/livetv/player/LiveTvPlaybackController.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/player/LiveTvPlaybackController.kt
+@@ -3083,6 +3083,7 @@
+                         channel.sourceId != com.nuvio.tv.livetv.sports.SportsAddonSource.SOURCE_ID
+                 } == true,
+             mediaMetadata = nowPlayingMetadata(),
++            timing = currentChannel?.liveTiming ?: com.nuvio.tv.livetv.model.LiveTiming.DEFAULT,
+         ).build(url, headers, isLive).let(::withAudioSync)
+     }
+ 

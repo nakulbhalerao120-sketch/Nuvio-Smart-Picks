@@ -82,9 +82,9 @@
              ).buildUpon()
                  .setMediaId(sourceUrl)
                  .apply {
-+                    if (continuousLive && sourceUrl.startsWith("http", true)) {
++                    LiveTvPlayback.tuneOffset(sourceUrl, continuousLive)?.let { targetMs ->
 +                        setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
-+                            .setTargetOffsetMs(20_000L).build())
++                            .setTargetOffsetMs(targetMs).build())
 +                    }
                      val subtitleConfigs = startupSubtitleConfigurations(externalSubtitles)
                      if (subtitleConfigs.isNotEmpty()) {
