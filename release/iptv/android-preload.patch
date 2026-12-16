@@ -1,0 +1,92 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileRepository.kt
+@@ -506,14 +506,18 @@
+         persist()
+     }
+ 
+-    private fun decodeStoredPayload(): StoredProfilePayload? {
+-        val payload = ProfileStorage.loadPayload().orEmpty().trim()
+-        if (payload.isEmpty()) return null
+-
+-        return runCatching {
+-            json.decodeFromString<StoredProfilePayload>(payload)
+-        }.getOrNull()
+-    }
++    private val startupProfile = StartupProfileCache { payload ->
++        runCatching { json.decodeFromString<StoredProfilePayload>(payload) }.getOrNull()
++    }
++
++    internal fun preloadProfile(payload: String) {
++        if (_state.value.isLoaded) return
++        val prepared = startupProfile.prepare(payload)
++        scope.launch { prepared.value }
++    }
++
++    private fun decodeStoredPayload(): StoredProfilePayload? =
++        startupProfile.consume(ProfileStorage.loadPayload())
+ 
+     private fun applyStoredPayload(stored: StoredProfilePayload) {
+         val profiles = stored.profiles.sortedBy { it.profileIndex }
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/StartupProfileCache.kt
+@@ -0,0 +1,21 @@
++package com.nuvio.app.features.profiles
++
++import kotlinx.coroutines.flow.MutableStateFlow
++
++internal class StartupProfileCache<T>(private val decode: (String) -> T?) {
++    private val pending = MutableStateFlow<Pair<String, Lazy<T?>>?>(null)
++
++    fun prepare(payload: String): Lazy<T?> {
++        val result = lazy { decode(payload) }
++        pending.value = payload to result
++        return result
++    }
++
++    fun consume(current: String?): T? {
++        val saved = pending.value
++        pending.compareAndSet(saved, null)
++        if (current.isNullOrBlank()) return null
++        // A sign-out or profile edit may have replaced the saved data during startup.
++        return if (saved != null && saved.first == current) saved.second.value else decode(current)
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/profiles/ProfileStorage.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/profiles/ProfileStorage.android.kt
+@@ -13,7 +13,10 @@
+     fun initialize(context: Context) {
+         WatchStatsStorage.initialize(context)
+         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+-        if (loadPayload().isNullOrBlank() || ProfileRepository.state.value.isLoaded) {
++        val saved = loadPayload()
++        if (!saved.isNullOrBlank() && !ProfileRepository.state.value.isLoaded) {
++            ProfileRepository.preloadProfile(saved)
++        } else {
+             onActiveProfileChanged(ProfileRepository.activeProfileId)
+         }
+     }
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/profiles/StartupProfileCacheTest.kt
+@@ -0,0 +1,22 @@
++package com.nuvio.app.features.profiles
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class StartupProfileCacheTest {
++    @Test fun reuseOnlyOnce() {
++        var reads = 0
++        val cache = StartupProfileCache { _: String -> ++reads }
++        cache.prepare("A").value
++        assertEquals(1, cache.consume("A"))
++        assertEquals(2, cache.consume("A"))
++    }
++
++    @Test fun respectEditAndLogout() {
++        val cache = StartupProfileCache { it }
++        cache.prepare("A").value
++        assertEquals("B", cache.consume("B"))
++        cache.prepare("B").value
++        assertNull(cache.consume(null))
++    }
++}
