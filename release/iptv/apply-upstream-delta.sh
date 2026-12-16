@@ -23,6 +23,7 @@ if [[ "$1" == tv ]]; then
   fi
   git diff --quiet --diff-filter=U
   git apply ../release/iptv/tv-seven-compat.patch
+  git apply ../release/iptv/tv-seven-tests.patch
   base=$seven
 fi
 [[ "$target" != "$base" ]] || exit 0

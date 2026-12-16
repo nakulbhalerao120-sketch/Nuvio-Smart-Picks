@@ -1,0 +1,72 @@
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeProfileSwitchIsolationTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeProfileSwitchIsolationTest.kt
+@@ -474,6 +474,7 @@
+             mockk<SimklSyncRepository>(relaxed = true) { every { state } returns MutableStateFlow(SimklSyncState()) },
+             mockk(relaxed = true),
+             mockk<ServerCatalog>(relaxed = true) { every { addons } returns MutableStateFlow(emptyList()) },
++            mockk(relaxed = true),
+             mockk<CalendarRepository>(relaxed = true) {
+                 every { premieres } returns flowOf(emptyList())
+                 every { premiereRefreshIds } returns flowOf(emptySet())
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeSmoothnessStartupTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeSmoothnessStartupTest.kt
+@@ -450,6 +450,7 @@
+             serverCatalog = mockk(relaxed = true),
+             calendarRepository = calendarRepository,
+             trailerPlayerPool = mockk(relaxed = true),
++            homeLiveRows = mockk(relaxed = true),
+             backgroundTrailerController = mockk(relaxed = true)
+         )
+         viewModel.startupGracePeriodActive = false
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeStartupReviewFixesTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/HomeStartupReviewFixesTest.kt
+@@ -1073,6 +1073,7 @@
+             calendarRepository = calendarRepository,
+             trailerPlayerPool = mockk(relaxed = true),
+             backgroundTrailerController = mockk(relaxed = true),
++            homeLiveRows = mockk(relaxed = true),
+             metaPreviewEnricher = metaPreviewEnricher
+         )
+         viewModel.startupGracePeriodActive = false
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/profile/ProfileDeleteRemoteStepsTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/profile/ProfileDeleteRemoteStepsTest.kt
+@@ -56,7 +56,8 @@
+                 mockk<ProfileBackgroundRepository>(relaxed = true) { every { catalog } returns MutableStateFlow(emptyList()) },
+                 mockk<MemberAccessRepository>(relaxed = true) { every { access } returns MutableStateFlow(MemberAccess.None) },
+                 mockk<ProfileLockStateDataStore>(relaxed = true) { every { pinEnabled } returns flowOf(emptyMap()) },
+-                mockk<ThemeDataStore>(relaxed = true) { every { observeThemeForProfile(any()) } returns flowOf(null) }
++                mockk<ThemeDataStore>(relaxed = true) { every { observeThemeForProfile(any()) } returns flowOf(null) },
++                liveTvPreferences = mockk(relaxed = true)
+             )
+             assertRemoteDeleteSurvivesBack(viewModel, viewModel::deleteProfile)
+         }
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModelProfileTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModelProfileTest.kt
+@@ -246,6 +246,7 @@
+         return MetaDetailsViewModel(
+             mockk(relaxed = true),
+             mockk<MetaRepository>(relaxed = true) { every { getMetaFromAllAddons(any(), any()) } returns flowOf(NetworkResult.Success(meta)) },
++            mockk(relaxed = true),
+             mockk<TmdbSettingsDataStore>(relaxed = true) { every { settings } returns MutableStateFlow(TmdbSettings()) },
+             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+             mockk<MDBListRepository>(relaxed = true) { every { isAvailable(any()) } returns false; every { cachedRatingsForMeta(any(), any(), any(), any()) } returns null },
+--- a/app/src/test/java/com/nuvio/tv/livetv/sync/PlaybackSettingsBackupTest.kt
++++ b/app/src/test/java/com/nuvio/tv/livetv/sync/PlaybackSettingsBackupTest.kt
+@@ -45,10 +45,15 @@
+         every { AutoSyncPreferences.ensureLoaded(context) } just Runs
+         every { AudioSyncFallback.initialize(context) } just Runs
+         every { AutoSyncPreferences.enabled } returns enabled
+-        every { AutoSyncPreferences.aggressiveMode } returns aggressive
++        every { autoPreferences.getBoolean("automatic_subtitle_sync_aggressive_mode", false) } answers { aggressive.value }
+         every { AutoSyncPreferences.syncToleranceMs } returns tolerance
+         every { AutoSyncPreferences.setEnabled(context, any()) } answers { enabled.value = secondArg() }
+-        every { AutoSyncPreferences.setAggressiveMode(context, any()) } answers { aggressive.value = secondArg() }
++        val editor = mockk<SharedPreferences.Editor>(relaxed = true)
++        every { autoPreferences.edit() } returns editor
++        every { editor.putBoolean("automatic_subtitle_sync_aggressive_mode", any()) } answers {
++            aggressive.value = secondArg<Boolean>()
++            editor
++        }
+         every { AutoSyncPreferences.setSyncToleranceMs(context, any()) } answers { tolerance.value = secondArg() }
+         every { AudioSyncSettings.fallbackEnabled } returns audioEnabled
+         every { AudioSyncSettings.samplingMode } returns sampling
