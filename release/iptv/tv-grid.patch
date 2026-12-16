@@ -1,0 +1,35 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/CatalogSeeAllScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/CatalogSeeAllScreen.kt
+@@ -134,13 +134,16 @@
+     var shouldRestoreFocus by rememberSaveable(catalogKey) { mutableStateOf(true) }
+     val lifecycleOwner = LocalLifecycleOwner.current
+ 
+-    val focusedItemIndex = remember(catalogRow?.items, focusedItemKey) {
+-        val items = catalogRow?.items.orEmpty()
+-        if (items.isEmpty()) return@remember 0
+-        val key = focusedItemKey
+-        if (key.isNullOrBlank()) return@remember 0
+-        items.indexOfFirst { catalogItemFocusKey(it) == key }.takeIf { it >= 0 } ?: 0
+-    }
++    // Keep the first occurrence, matching the previous indexOfFirst on duplicate IDs.
++    val focusIndices = remember(catalogRow?.items) {
++        buildMap<String, Int> {
++            catalogRow?.items?.forEachIndexed { index, item ->
++                val key = catalogItemFocusKey(item)
++                if (!containsKey(key)) put(key, index)
++            }
++        }
++    }
++    val focusedItemIndex = focusedItemKey?.let { focusIndices[it] } ?: 0
+ 
+     // Load more when scrolling near the bottom
+     LaunchedEffect(gridState, catalogRow?.items?.size) {
+@@ -299,7 +302,7 @@
+                     }
+ 
+                     if (catalogRow.isLoading) {
+-                        item(key = "loading_more") {
++                        item(key = "loading_more", contentType = "loading") {
+                             val cardShape = remember(posterCardStyle.cornerRadius) {
+                                 androidx.compose.foundation.shape.RoundedCornerShape(posterCardStyle.cornerRadius)
+                             }
