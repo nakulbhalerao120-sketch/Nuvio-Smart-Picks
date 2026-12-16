@@ -30,9 +30,10 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
 +++ b/app/src/main/java/com/nuvio/tv/livetv/data/AddonChannels.kt
-@@ -84,7 +84,6 @@
+@@ -84,8 +84,7 @@
      /** Groups read at the same time: quick, without swamping an add-on running on this TV. */
      private const val PARALLEL = 4
+     private val catalogGate = Semaphore(PARALLEL)
      /** How long a channel's links are reused (switching back, reconnecting) before asking again. */
 -    private const val LINKS_TTL_MS = 3 * 60_000L
  

@@ -99,14 +99,14 @@
          // Audio focus is handled by PlayerAudioFocus, so a denied request (e.g. during a call)
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/NuvioExoPlayerPerformanceHelper.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/NuvioExoPlayerPerformanceHelper.kt
-@@ -85,6 +85,7 @@
- 
+@@ -86,6 +86,7 @@
      fun buildLoadControl(
          context: Context,
-+        continuousLive: Boolean = false,
          bufferSettings: PlaybackBufferSettings = PlaybackBufferSettings(),
++        continuousLive: Boolean = false,
          localFileSource: Boolean = false,
          enforceVodBudget: Boolean = false,
+         adaptiveBufferLimit: AdaptiveVodBufferLimit? = null,
 @@ -116,8 +117,8 @@
                  .setBufferDurationsMs(
                      DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
