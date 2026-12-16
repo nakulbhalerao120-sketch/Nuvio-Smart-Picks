@@ -1,0 +1,35 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerTimeline.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerTimeline.kt
+@@ -113,7 +113,7 @@
+ ) {
+     val durationMs = snapshot.durationMs.coerceAtLeast(0L)
+     val rangeEnd = durationMs.coerceAtLeast(1L).toFloat()
+-    val bufferedFraction = (snapshot.bufferedPositionMs.toFloat() / rangeEnd).coerceIn(0f, 1f)
++    val bufferedFraction = playerBufferedFraction(snapshot.bufferedPositionMs, durationMs)
+     val accent = MaterialTheme.colorScheme.primary
+     val accentBrush = MaterialTheme.themePalette.accentBrush()
+     val description = stringResource(Res.string.player_seek_position)
+@@ -231,3 +231,6 @@
+         modifier = modifier.padding(horizontal = PlayerTimelineContentInset),
+     )
+ }
++
++internal fun playerBufferedFraction(bufferedMs: Long, durationMs: Long): Float =
++    if (durationMs > 0L) (bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/BufferedRangeTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.app.features.player
++
++import org.junit.Test
++import org.junit.Assert.assertEquals
++
++class BufferedRangeTest {
++    @Test fun unknownAndOutOfRangePositions() {
++        assertEquals(0f, playerBufferedFraction(3000, 0), 0f)
++        assertEquals(0f, playerBufferedFraction(3000, -1), 0f)
++        assertEquals(0f, playerBufferedFraction(-1, 6000), 0f)
++        assertEquals(0.5f, playerBufferedFraction(3000, 6000), 0f)
++        assertEquals(1f, playerBufferedFraction(7000, 6000), 0f)
++    }
++}
