@@ -119,6 +119,7 @@ jobs:
           git apply "../release/iptv/$TARGET-source-refresh.patch"
           git apply "../release/iptv/$TARGET-guide-cache.patch"
           git apply "../release/iptv/$TARGET-parallel.patch"
+          git apply "../release/iptv/$TARGET-defer.patch"
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-settings-layout.patch; fi
           bash ../release/iptv/apply-upstream-delta.sh "$TARGET"
           module=app

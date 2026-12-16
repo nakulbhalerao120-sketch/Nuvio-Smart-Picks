@@ -139,7 +139,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Faster startup** — Pending source and device review.
 - **Instant home** — Pending source and device review.
-- **Lighter Live TV** — Enhanced e4cf7b5 LiveTvRepository uses lazy channel restoration, parallel source jobs and six-hour guide caching. Android and TV retain disk caches and explicit interval preferences, defaulting to six hours. LiveCacheAgeTest covers expiry and clock skew. TV propagates playlist cancellation. Adjacent stale add-on playlists now fetch in pairs with a shared four-permit catalog gate and ordered persistence. M3U, Xtream and Stalker remain sequential. Deferred startup loading and device memory checks remain open.
+- **Lighter Live TV** — Enhanced e4cf7b5 LiveTvRepository uses lazy channel restoration, parallel source jobs and six-hour guide caching. Android and TV retain disk caches and explicit interval preferences, defaulting to six hours. LiveCacheAgeTest covers expiry and clock skew. TV propagates playlist cancellation. Adjacent stale add-on playlists now fetch in pairs with a shared four-permit catalog gate and ordered persistence. M3U, Xtream and Stalker remain sequential. Both apps now skip speculative channel loading on startup. Live screens, reminders and saved recording schedules can still request channels. Device memory checks remain open.
 - **Smoother artwork colours** — Pending source and device review.
 - **Faster details** — Pending source and device review.
 - **Smoother scrolling** — Pending source and device review.
