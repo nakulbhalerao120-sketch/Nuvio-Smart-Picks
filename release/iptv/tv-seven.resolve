@@ -489,10 +489,16 @@
      data object Stream : Screen("stream/{videoId}/{contentType}/{title}?poster={poster}&backdrop={backdrop}&logo={logo}&season={season}&episode={episode}&episodeName={episodeName}&genres={genres}&year={year}&contentId={contentId}&contentName={contentName}&runtime={runtime}&manualSelection={manualSelection}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&startFromBeginning={startFromBeginning}&contentLanguage={contentLanguage}&profileId={profileId}&downloadMode={downloadMode}&resumeSameSource={resumeSameSource}") {
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
-@@ -1,11 +1,8 @@
+@@ -1,11 +1,14 @@
  package com.nuvio.tv.ui.screens.home
  
 -<<<<<<< ours
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
++import androidx.tv.material3.Button
++import androidx.tv.material3.ButtonDefaults
++import com.nuvio.tv.ui.components.NuvioDialog
  import com.nuvio.resume.*
  
 -=======
@@ -501,7 +507,7 @@
  import com.nuvio.tv.ui.theme.NuvioTheme
  
  import androidx.activity.compose.ReportDrawnWhen
-@@ -28,11 +25,8 @@
+@@ -28,11 +31,8 @@
  import androidx.lifecycle.LifecycleEventObserver
  import androidx.lifecycle.compose.LocalLifecycleOwner
  import androidx.compose.runtime.LaunchedEffect
@@ -513,7 +519,7 @@
  import androidx.compose.runtime.getValue
  import androidx.compose.runtime.mutableStateOf
  import androidx.compose.runtime.remember
-@@ -211,16 +205,8 @@
+@@ -211,16 +211,8 @@
      val latestContinueWatchingClickAction = androidx.compose.runtime.rememberUpdatedState(uiState.continueWatchingClickAction)
      val onContinueWatchingClickStable = remember(onContinueWatchingClick, onContinueWatchingDetails) {
          { item: ContinueWatchingItem ->
@@ -530,7 +536,7 @@
              } else {
                  onContinueWatchingClick(item)
              }
-@@ -422,57 +408,11 @@
+@@ -422,57 +414,11 @@
                                  )
                          }
                      ) {
@@ -588,15 +594,16 @@
                          when (uiState.homeLayout) {
                              HomeLayout.CLASSIC -> ClassicHomeRoute(
                                  viewModel = viewModel,
-@@ -519,7 +459,6 @@
+@@ -519,7 +465,7 @@
                                  isCatalogItemWatched = isCatalogItemWatched,
                                  onCatalogItemLongPress = onCatalogItemLongPress
                              )
 ->>>>>>> theirs
++                        }
                          }
                      }
                  }
-@@ -564,7 +503,6 @@
+@@ -564,7 +510,6 @@
          val item = selectedPoster.item
          val statusKey = homeItemStatusKey(item.id, item.apiType)
          val isSeries = isSeriesLikeType(item.apiType)
@@ -604,7 +611,7 @@
          val isMovie = item.apiType.trim().equals("movie", ignoreCase = true)
          val playlist = selectedPoster.playlist
          val download: (() -> Unit)? = when {
-@@ -580,9 +518,6 @@
+@@ -580,9 +525,6 @@
              else -> null
          }
          HomePosterOptionsDialog(
@@ -614,7 +621,7 @@
              title = item.name,
              isInLibrary = uiState.posterLibraryMembership[statusKey] == true,
              isLibraryPending = statusKey in uiState.posterLibraryPending,
-@@ -920,7 +855,6 @@
+@@ -920,7 +862,6 @@
          }
      )
  }
@@ -622,7 +629,7 @@
  
  @OptIn(ExperimentalTvMaterial3Api::class)
  @Composable
-@@ -928,7 +862,7 @@
+@@ -928,7 +869,7 @@
      title: String,
      isInLibrary: Boolean,
      isLibraryPending: Boolean,
@@ -631,7 +638,7 @@
      isWatched: Boolean,
      isWatchedPending: Boolean,
      onDismiss: () -> Unit,
-@@ -1001,18 +935,12 @@
+@@ -1001,18 +942,12 @@
              )
          ) {
              Text(
@@ -654,7 +661,7 @@
          Button(
              onClick = onToggleWatched,
              enabled = !isWatchedPending,
-@@ -1033,5 +961,3 @@
+@@ -1033,5 +968,3 @@
      }
  }
  
@@ -669,9 +676,9 @@
 -<<<<<<< ours
              // Live TV fork: a highlighted Live TV or Sports card's own hero (see LiveHomeHero).
              val liveRowHeroState = com.nuvio.tv.livetv.home.LiveHomeHero.hero.collectAsStateWithLifecycle()
-             val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, heroItem, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
+-            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, heroItem, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
 -=======
--            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
+             val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
 ->>>>>>> theirs
                  derivedStateOf {
                      val liveKey = activeRowKey.value?.takeIf { com.nuvio.tv.livetv.home.isLiveHomeRowKey(it) }
@@ -780,18 +787,16 @@
  
          val rowListState = rowListStates.getOrPut(row.key) {
              // Resolved when the row is built, so a refresh that already moved the card is seen.
-@@ -1231,7 +1219,9 @@
+@@ -1231,7 +1219,7 @@
          } else {
              item.metaPreview?.landscapePoster ?: effectiveBackdropUrl ?: item.heroPreview.poster
          }
 -    } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
-+    } else if (payload?.textCardTint != null) {
-+                com.nuvio.tv.ui.components.TextFolderCardFace(title = item.title, tint = payload.textCardTint, locked = payload.textCardLocked)
 +            } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
          // Emoji cover folders: never fall back to backdrop for the card poster
          item.imageUrl
      } else {
-@@ -1438,72 +1428,12 @@
+@@ -1438,72 +1426,12 @@
                                  drawContent()
                                  drawRect(brush = MODERN_LANDSCAPE_LOGO_GRADIENT, size = size)
                              }
@@ -864,7 +869,7 @@
              if (isPlaceholderItem) {
                  val effectivePlaceholderShimmerOffsetState =
                      placeholderShimmerOffsetState ?: rememberPlaceholderShimmerOffsetState(
-@@ -1529,10 +1459,11 @@
+@@ -1529,10 +1457,11 @@
                      onError = {
                          if (!item.metaPreview?.landscapePoster.isNullOrBlank() || !item.metaPreview?.rawPosterUrl.isNullOrBlank()) {
                              customPosterLoadFailed = true
@@ -877,7 +882,7 @@
              } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
                  Box(
                      modifier = mediaLayerModifier,
-@@ -1551,7 +1482,7 @@
+@@ -1551,7 +1480,7 @@
              if (!focusGifUrl.isNullOrBlank()) {
                  val gifModel = remember(context, focusGifUrl, requestWidthPx, requestHeightPx) {
                      ImageRequest.Builder(context)
@@ -928,16 +933,17 @@
                  androidx.compose.foundation.layout.Column {
                  if (liveTvHere && (liveTvRowAbove == true || !hasContinueWatching)) {
                      com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = liveTvRowAbove == true, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
-@@ -536,7 +530,7 @@
+@@ -536,7 +530,8 @@
                      onCatalogItemLongPress = onCatalogItemLongPress,
                      onItemFocus = onItemFocus,
                      onPreloadAdjacentItem = onPreloadAdjacentItem,
 -                    enrichedPreviews = enrichedPreviews,
 +                    enrichedCardArtStore = enrichedCardArtStore,
++                    targetFocusStore = targetFocusStore,
                      onCatalogSelectionFocused = stableOnCatalogSelectionFocused,
                      onNavigateToDetail = onNavigateToDetail,
                      onNavigateToFolderDetail = onNavigateToFolderDetail,
-@@ -554,75 +548,6 @@
+@@ -554,75 +549,6 @@
                  if (liveTvHere && liveTvRowAbove == false && hasContinueWatching) {
                      com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = false, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
                  }

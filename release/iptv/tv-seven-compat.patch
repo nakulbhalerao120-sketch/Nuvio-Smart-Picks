@@ -1,0 +1,50 @@
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/ondemand/OnDemandHomeScreen.kt b/app/src/main/java/com/nuvio/tv/livetv/ondemand/OnDemandHomeScreen.kt
+index 5c68312..499782f 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/ondemand/OnDemandHomeScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/OnDemandHomeScreen.kt
+@@ -471,6 +471,7 @@ fun OnDemandHomeScreen(
+                     trailerPreviewAudioUrls = trailerAudioUrls,
+                     onNavigateToDetail = onNavigateToDetail,
+                     onContinueWatchingClick = {},
++                    onContinueWatchingDetails = {},
+                     onContinueWatchingStartFromBeginning = {},
+                     onContinueWatchingPlayManually = {},
+                     showContinueWatchingManualPlayOption = false,
+@@ -507,6 +508,7 @@ fun OnDemandHomeScreen(
+                     gridFocusState = if (inFolder) folderGridFocusState else gridFocusState,
+                     onNavigateToDetail = onNavigateToDetail,
+                     onContinueWatchingClick = {},
++                    onContinueWatchingDetails = {},
+                     onContinueWatchingStartFromBeginning = {},
+                     onContinueWatchingPlayManually = {},
+                     showContinueWatchingManualPlayOption = false,
+@@ -543,6 +545,7 @@ fun OnDemandHomeScreen(
+                     trailerPreviewAudioUrls = trailerAudioUrls,
+                     onNavigateToDetail = onNavigateToDetail,
+                     onContinueWatchingClick = {},
++                    onContinueWatchingDetails = {},
+                     onContinueWatchingStartFromBeginning = {},
+                     onContinueWatchingPlayManually = {},
+                     showContinueWatchingManualPlayOption = false,
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/sync/PlaybackSettingsBackup.kt b/app/src/main/java/com/nuvio/tv/livetv/sync/PlaybackSettingsBackup.kt
+index 253e215..d013696 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/sync/PlaybackSettingsBackup.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sync/PlaybackSettingsBackup.kt
+@@ -36,7 +36,7 @@ class PlaybackSettingsBackup @Inject constructor(
+     fun exportInto(data: JSONObject, includeDefaults: Boolean = false) {
+         initializeSubtitleSettings()
+         if (includeDefaults || autoPreferences.contains("automatic_subtitle_sync_enabled")) data.put(ENABLED, entry("b", AutoSyncPreferences.enabled.value))
+-        if (includeDefaults || autoPreferences.contains("automatic_subtitle_sync_aggressive_mode")) data.put(AGGRESSIVE, entry("b", AutoSyncPreferences.aggressiveMode.value))
++        if (includeDefaults || autoPreferences.contains("automatic_subtitle_sync_aggressive_mode")) data.put(AGGRESSIVE, entry("b", autoPreferences.getBoolean("automatic_subtitle_sync_aggressive_mode", false)))
+         if (includeDefaults || autoPreferences.contains("automatic_subtitle_sync_tolerance_ms")) data.put(TOLERANCE, entry("i", AutoSyncPreferences.syncToleranceMs.value))
+         if (includeDefaults || audioPreferences.contains("audio_sync_fallback_enabled")) data.put(AUDIO_ENABLED, entry("b", AudioSyncSettings.fallbackEnabled.value))
+         if (includeDefaults || audioPreferences.contains("audio_sync_sampling_mode")) data.put(AUDIO_SAMPLING, entry("str", AudioSyncSettings.samplingMode.value.name))
+@@ -49,7 +49,7 @@ class PlaybackSettingsBackup @Inject constructor(
+         if (restored.isEmpty()) return
+         initializeSubtitleSettings()
+         restored[ENABLED]?.let { AutoSyncPreferences.setEnabled(context, it as Boolean) }
+-        restored[AGGRESSIVE]?.let { AutoSyncPreferences.setAggressiveMode(context, it as Boolean) }
++        restored[AGGRESSIVE]?.let { autoPreferences.edit().putBoolean("automatic_subtitle_sync_aggressive_mode", it as Boolean).apply() }
+         restored[TOLERANCE]?.let { AutoSyncPreferences.setSyncToleranceMs(context, it as Int) }
+         restored[AUDIO_ENABLED]?.let { AudioSyncSettings.setFallbackEnabled(it as Boolean) }
+         restored[AUDIO_SAMPLING]?.let { AudioSyncSettings.setSamplingMode(it as AudioSamplingMode) }
