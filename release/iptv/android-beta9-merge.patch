@@ -4980,7 +4980,7 @@ index c773106..e7d2d79 100644
  
      if (isSeries && (!playerControlsLocked || stillWatchingCountdown != null)) {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
-index f236451..2440eac 100644
+index f236451..120d3f7 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 @@ -1,5 +1,8 @@
@@ -5013,7 +5013,7 @@ index f236451..2440eac 100644
              key(playbackKey, liveGeneration) {
                  val active = remember { mutableStateOf(true) }
                  DisposableEffect(Unit) {
-@@ -421,136 +436,133 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
+@@ -421,152 +436,148 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
          enter = fadeIn(),
          exit = fadeOut(),
      ) {
@@ -5130,6 +5130,34 @@ index f236451..2440eac 100644
 -                },
 -                onSwitchEngineClick = if (playerController?.playbackEngine != null && !playingSavedPlaylistDocument) {
 -                    { showSwitchEngineConfirm = true }
+-                } else {
+-                    null
+-                },
+-                onStreamInfoClick = { openStreamInfo() },
+-                parentalWarnings = parentalWarnings,
+-                showParentalGuide = showParentalGuide,
+-                onParentalGuideAnimationComplete = { showParentalGuide = false },
+-                onScrubChange = { positionMs ->
+-                    isScrubbingTimeline = true
+-                    scrubbingPositionMs = positionMs
+-                },
+-                onScrubFinished = { positionMs ->
+-                    val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
+-                    if (targetMs == null) {
+-                        isScrubbingTimeline = false
+-                        scrubbingPositionMs = null
+-                    } else {
+-                        finishTimelineScrub(targetMs)
+-                        playerController?.seekTo(targetMs)
+-                        scheduleProgressSyncAfterSeek()
+-                        publishPartyPlayback(positionMs = targetMs)
+-                    }
+-                },
+-                horizontalSafePadding = horizontalSafePadding,
+-                modifier = modifier,
+-                foldLayout = folded,
+-                gestureController = gestureController,
+-                onWake = {
 +        PlayerControlsShell(
 +            title = title,
 +            streamTitle = activeStreamTitle,
@@ -5184,7 +5212,11 @@ index f236451..2440eac 100644
 +            onVideoSettingsClick = if (isIos) {
 +                {
 +                    showVideoSettingsModal = true
-+                    controlsVisible = true
+                     controlsVisible = true
+-                    controlsActivityTick += 1
+-                },
+-            )
+-        }
 +                }
 +            } else {
 +                null
@@ -5256,26 +5288,25 @@ index f236451..2440eac 100644
 +                if (targetMs == null) {
 +                    isScrubbingTimeline = false
 +                    scrubbingPositionMs = null
-                 } else {
--                    null
--                },
--                onStreamInfoClick = { openStreamInfo() },
--                parentalWarnings = parentalWarnings,
--                showParentalGuide = showParentalGuide,
--                onParentalGuideAnimationComplete = { showParentalGuide = false },
--                onScrubChange = { positionMs ->
--                    isScrubbingTimeline = true
--                    scrubbingPositionMs = positionMs
--                },
--                onScrubFinished = { positionMs ->
--                    val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
--                    if (targetMs == null) {
--                        isScrubbingTimeline = false
--                        scrubbingPositionMs = null
--                    } else {
-                         finishTimelineScrub(targetMs)
-                         playerController?.seekTo(targetMs)
-                         scheduleProgressSyncAfterSeek()
++                } else {
++                    finishTimelineScrub(targetMs)
++                    playerController?.seekTo(targetMs)
++                    scheduleProgressSyncAfterSeek()
++                    publishPartyPlayback(positionMs = targetMs)
++                }
++            },
++            horizontalSafePadding = horizontalSafePadding,
++            modifier = modifier,
++            foldLayout = folded,
++            gestureController = gestureController,
++            onWake = {
++                controlsVisible = true
++                controlsActivityTick += 1
++            },
++        )
+     }
+     AnimatedVisibility(
+         visible = folded && playerControlsLocked && !isInPip,
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
 index 8f7c373..5b4d7ab 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
