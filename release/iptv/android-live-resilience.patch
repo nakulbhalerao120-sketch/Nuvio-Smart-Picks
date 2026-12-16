@@ -1,0 +1,134 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveLinkPolicy.kt
+@@ -0,0 +1,8 @@
++package com.nuvio.app.features.livetv.data
++
++internal object LiveLinkPolicy {
++    // Reuse the probe result for a quick handoff. Re-resolve older links and
++    // never wrap a failed list without first contacting the provider.
++    fun reusable(ageMs: Long, attempt: Int, size: Int): Boolean =
++        attempt in 0 until size && ageMs in 0L until (if (attempt == 0) 45_000L else 15_000L)
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/data/LiveLinkPolicyTest.kt
+@@ -0,0 +1,16 @@
++package com.nuvio.app.features.livetv.data
++
++import org.junit.Test
++import org.junit.Assert.*
++
++class LiveLinkPolicyTest {
++    @Test fun fastHandoffAndBoundedRetry() {
++        assertTrue(LiveLinkPolicy.reusable(1000, 0, 1))
++        assertTrue(LiveLinkPolicy.reusable(2000, 1, 2))
++        assertFalse(LiveLinkPolicy.reusable(15000, 1, 2))
++        assertFalse(LiveLinkPolicy.reusable(45000, 0, 1))
++        assertFalse(LiveLinkPolicy.reusable(0, 1, 1))
++        assertFalse(LiveLinkPolicy.reusable(-1, 0, 1))
++        assertFalse(LiveLinkPolicy.reusable(0, 0, 0))
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/AddonChannels.kt
+@@ -75,7 +75,6 @@
+     private const val PARALLEL = 4
+     private val catalogGate = Semaphore(PARALLEL)
+     /** How long a channel's links are reused (switching back, retrying) before asking again. */
+-    private const val LINKS_TTL_MS = 3 * 60_000L
+ 
+     private val TYPES = setOf("tv", "channel", "channels", "live")
+     private val NOT_CHANNELS = listOf("highlight", "replay", "recap", "catchup", "catch-up", "vod", "movie", "series")
+@@ -705,12 +704,12 @@
+     /**
+      * The link to open for an add-on channel: its first one, or on a later try ([attempt]) the
+      * next one, so a dead link doesn't stop the channel. Asked again once every link was tried or
+-     * the answer is a few minutes old. Throws [AddonLinkException] with a message to show.
++     * the short handoff window expires. Throws [AddonLinkException] with a message to show.
+      */
+     suspend fun pick(channel: LiveChannel, attempt: Int = 0): Link {
+         val r = decode(channel.url) ?: throw AddonLinkException("This channel's add-on details are damaged. Update the playlist.")
+         val now = LiveTvClock.nowMs()
+-        val cached = cacheLock.withLock { cache[channel.url] }?.takeIf { now - it.at < LINKS_TTL_MS && attempt < it.links.size }
++        val cached = cacheLock.withLock { cache[channel.url] }?.takeIf { LiveLinkPolicy.reusable(now - it.at, attempt, it.links.size) }
+         val links = cached?.links ?: fetchLinks(r, channel.sourceName.ifBlank { "this add-on" }).also { found ->
+             cacheLock.withLock {
+                 if (cache.size > 300) cache.clear()
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
+@@ -534,10 +534,17 @@
+         if (com.nuvio.app.features.livetv.data.AddonChannels.isRef(channel.url)) {
+             val known = com.nuvio.app.features.livetv.data.AddonChannels.knownLinks(channel)
+             val next = synchronized(lock) { (addonTries[channel.key] ?: 0) + 1 }
+-            if (next < known) {
++            // Permit one fresh resolution after exhausting the original list,
++            // including single-link channels. Keep this bounded per tune.
++            val refresh = next >= known && synchronized(lock) { portalRetried.add("addon:${channel.key}") }
++            if (next < known || refresh) {
++                if (refresh) com.nuvio.app.features.livetv.data.AddonChannels.forget(channel)
+                 synchronized(lock) { addonTries[channel.key] = next }
+-                com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Channel ${channel.name} failed; trying the add-on's link ${next + 1} of $known")
+-                val req = runCatching { requestFor(channel) }.getOrNull()
++                com.nuvio.app.features.livetv.model.LiveTvLoadReport.add(
++                    if (refresh) "Refreshing expired or unavailable live link" else "Trying alternate live link")
++                val req = try { requestFor(channel) }
++                catch (cancelled: CancellationException) { throw cancelled }
++                catch (_: Exception) { null }
+                 if (req != null) {
+                     synchronized(lock) { playing[req.url] = channel }
+                     return LiveFallback(channel, req)
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+@@ -457,6 +457,10 @@
+             ).buildUpon()
+                 .setMediaId(sourceUrl)
+                 .apply {
++                    if (continuousLive && sourceUrl.startsWith("http", true)) {
++                        setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
++                            .setTargetOffsetMs(20_000L).build())
++                    }
+                     val subtitleConfigs = startupSubtitleConfigurations(externalSubtitles)
+                     if (subtitleConfigs.isNotEmpty()) {
+                         setSubtitleConfigurations(subtitleConfigs)
+@@ -721,6 +725,7 @@
+                 null
+             },
+             onExplicitByteBudget = adaptiveBuffer?.let { it::observeByteBudget },
++            continuousLive = continuousLive,
+         )
+ 
+         // Audio focus is handled by PlayerAudioFocus, so a denied request (e.g. during a call)
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/NuvioExoPlayerPerformanceHelper.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/NuvioExoPlayerPerformanceHelper.kt
+@@ -85,6 +85,7 @@
+ 
+     fun buildLoadControl(
+         context: Context,
++        continuousLive: Boolean = false,
+         bufferSettings: PlaybackBufferSettings = PlaybackBufferSettings(),
+         localFileSource: Boolean = false,
+         enforceVodBudget: Boolean = false,
+@@ -116,8 +117,8 @@
+                 .setBufferDurationsMs(
+                     DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                     50_000,
+-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
++                    if (continuousLive) 3_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
++                    if (continuousLive) 6_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                 )
+                 .build()
+         }
+@@ -125,10 +126,10 @@
+         val targetBufferMb = getSafeNativeMemoryLimitMb(context).coerceAtLeast(MIN_BUFFER_MB)
+         return nativeLoadControl(
+             targetBufferMb = targetBufferMb,
+-            minBufferMs = MIN_BUFFER_MS,
+-            maxBufferMs = MAX_BUFFER_MS,
++            minBufferMs = if (continuousLive) 25_000 else MIN_BUFFER_MS,
++            maxBufferMs = if (continuousLive) 60_000 else MAX_BUFFER_MS,
+             bufferForPlaybackMs = BUFFER_FOR_PLAYBACK_MS,
+-            bufferForPlaybackAfterRebufferMs = BUFFER_FOR_PLAYBACK_MS,
++            bufferForPlaybackAfterRebufferMs = if (continuousLive) 6_000 else BUFFER_FOR_PLAYBACK_MS,
+             backBufferMs = PlaybackBufferSettings.DEFAULT_BACK_BUFFER_MS,
+             adaptiveBufferLimit = adaptiveBufferLimit,
+             onExplicitByteBudget = onExplicitByteBudget,

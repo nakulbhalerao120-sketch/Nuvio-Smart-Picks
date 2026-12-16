@@ -158,3 +158,6 @@ Run 49243743526 failed applying the entire 02378b6..e4cf7b5 range over official 
 
 ### Official Android beta 9
 Applied 8f68717f after the custom patches. The reviewed merge preserves remote input, Live TV calendar and recording handoff, custom watching thresholds, server and on-demand sources, and swipe controls. Beta 9 supplies brightness settings directly. Enhanced remains at e4cf7b5.
+
+### Pending TV beta 7
+Run 49805004807 failed three-way application of 0beceefa over TV beta 6. Reconcile the TV customizations before removing the single release exclusion in advance-upstreams.py. Later TV releases remain eligible.
