@@ -1,0 +1,45 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/startup/LiveTvStartup.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/startup/LiveTvStartup.kt
+@@ -23,10 +23,7 @@
+     fun profileMatchMirror(): com.nuvio.tv.livetv.profile.ProfileMatchMirror
+ }
+ 
+-/**
+- * Gets Live TV ready in the background shortly after the app starts (when it's in use), so
+- * the guide is already there when you open it instead of loading only then.
+- */
++/** Start profile and recording sync without warming the entire channel list. */
+ object LiveTvPreload {
+     @Volatile private var started = false
+ 
+@@ -46,17 +43,7 @@
+                 context.applicationContext, prefs.recordingWatched, prefs::editRecordingWatched
+             )
+         }
+-        // Home (the first screen) is drawn first; the saved channel list and guide load a little
+-        // after it, not during its loading: on a slow box that read took the processor and memory
+-        // Home needed, and Home stuttered. Opening Live TV, Sports or a Home Live TV row loads them
+-        // straight away (those screens ask for them themselves), so nothing waits on this. When
+-        // the app opens on another page, Home is never drawn and this gives up after 30 s.
+-        AppSettled.awaitDrawn(maxWaitMs = 30_000)
+-        kotlinx.coroutines.delay(10_000)
+-        val settings = prefs.settings.first()
+-        val playlists = prefs.playlists.first()
+-        if (!settings.showInSidebar || playlists.none { it.liveEnabled }) return
+-        entry.liveTvRepository().ensureLoaded(updateCheckDelayMs = 20_000)
++        // Screens, reminders and scheduled recordings request channels on demand.
+     }
+ }
+ 
+--- a/app/src/main/java/com/nuvio/tv/livetv/record/LiveTvRecordingScheduler.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/record/LiveTvRecordingScheduler.kt
+@@ -332,6 +332,9 @@
+         }
+         scope.launch {
+             load()
++            if (_schedules.value.isNotEmpty() || _series.value.isNotEmpty() || _repeats.value.isNotEmpty()) {
++                repository.ensureLoaded(updateCheckDelayMs = 8_000L)
++            }
+             armAll()
+             expandRepeats()
+             watchNetwork()
