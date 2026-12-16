@@ -1,0 +1,106 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/DetailBackup.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.app.features.details
++
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CompletableDeferred
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.async
++import kotlinx.coroutines.withTimeoutOrNull
++
++/** Only the caller chooses the winner. A backup failure cannot cancel the preferred request. */
++internal class DetailBackup<T>(scope: CoroutineScope, fetch: suspend () -> T) {
++    private val needed = CompletableDeferred<Unit>()
++    private val job = scope.async {
++        withTimeoutOrNull(350L) { needed.await() }
++        try {
++            Result.success(fetch())
++        } catch (e: CancellationException) {
++            throw e
++        } catch (e: Exception) {
++            Result.failure<T>(e)
++        }
++    }
++
++    suspend fun take(): T {
++        needed.complete(Unit)
++        return job.await().getOrThrow()
++    }
++
++    fun cancel() = job.cancel()
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsRepository.kt
+@@ -151,8 +151,20 @@
+             }
+ 
+             val result = withContext(Dispatchers.Default) {
+-                resolveMetaFromManifests(type, manifests) { manifest ->
+-                    tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false)
++                val backup = manifests.getOrNull(1)?.let { second ->
++                    DetailBackup(this) {
++                        fetchAddonResponseText(buildAddonResourceUrl(
++                            manifestUrl = second.transportUrl, resource = "meta", type = type, id = metaLookupId,
++                        ))
++                    }
++                }
++                try {
++                    resolveMetaFromManifests(type, manifests.indices.toList()) { index ->
++                        tryFetchMeta(manifests[index], type, metaLookupId, includeMdbList = false,
++                            backup = if (index == 1) backup else null)
++                    }
++                } finally {
++                    backup?.cancel()
+                 }
+             }
+             if (result != null) {
+@@ -273,6 +285,7 @@
+         type: String,
+         id: String,
+         includeMdbList: Boolean,
++        backup: DetailBackup<String>? = null,
+     ): MetaDetails? {
+         val url = buildAddonResourceUrl(
+             manifestUrl = manifest.transportUrl,
+@@ -284,7 +297,7 @@
+         return try {
+             TmdbSettingsRepository.ensureLoaded()
+             log.d { "Fetching meta from: $url" }
+-            val payload = fetchAddonResponseText(url)
++            val payload = backup?.take() ?: fetchAddonResponseText(url)
+             log.d { "Raw payload length=${payload.length}, first 500 chars: ${payload.take(500)}" }
+             val result = MetaDetailsParser.parse(payload)
+             val tmdbEnriched = withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/details/DetailBackupTest.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.app.features.details
++
++import kotlinx.coroutines.runBlocking
++import kotlinx.coroutines.yield
++import kotlin.test.Test
++import kotlin.test.*
++
++class DetailBackupTest {
++    @Test fun quickSuccessSkipsBackup() = runBlocking {
++        var count = 0
++        val backup = DetailBackup(this) { ++count }
++        yield()
++        backup.cancel()
++        yield()
++        assertEquals(0, count)
++    }
++
++    @Test fun onlyFetchOnce() = runBlocking {
++        var count = 0
++        val backup = DetailBackup(this) { ++count }
++        assertEquals(1, backup.take())
++        assertEquals(1, backup.take())
++    }
++
++    @Test fun failureIsIsolated() = runBlocking {
++        val backup = DetailBackup<String>(this) { error("unavailable") }
++        assertTrue(runCatching { backup.take() }.isFailure)
++    }
++}

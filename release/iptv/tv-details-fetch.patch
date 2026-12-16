@@ -1,0 +1,107 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/data/repository/DetailBackup.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.tv.data.repository
++
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CompletableDeferred
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.async
++import kotlinx.coroutines.withTimeoutOrNull
++
++/** Only the caller chooses the winner. A backup failure cannot cancel the preferred request. */
++internal class DetailBackup<T>(scope: CoroutineScope, fetch: suspend () -> T) {
++    private val needed = CompletableDeferred<Unit>()
++    private val job = scope.async {
++        withTimeoutOrNull(350L) { needed.await() }
++        try {
++            Result.success(fetch())
++        } catch (e: CancellationException) {
++            throw e
++        } catch (e: Exception) {
++            Result.failure<T>(e)
++        }
++    }
++
++    suspend fun take(): T {
++        needed.complete(Unit)
++        return job.await().getOrThrow()
++    }
++
++    fun cancel() = job.cancel()
++}
+--- a/app/src/main/java/com/nuvio/tv/data/repository/MetaRepositoryImpl.kt
++++ b/app/src/main/java/com/nuvio/tv/data/repository/MetaRepositoryImpl.kt
+@@ -357,6 +357,13 @@
+ 
+         val deferred = inFlightAddonMeta.getOrPut(cacheKey) {
+             repositoryScope.async {
++                // Never speculate past a catalog source that can satisfy the request itself.
++                val backup = prioritizedCandidates.elementAtOrNull(1)
++                    ?.takeIf { sourceAddonBaseUrl == null &&
++                        normalizedAddonKey(it.first.baseUrl) != normalizedAddonKey(prioritizedCandidates.first().first.baseUrl) }
++                    ?.let { (addon, candidateType) ->
++                        DetailBackup(this) { api.getMeta(buildMetaUrl(addon.baseUrl, candidateType, id)) }
++                    }
+                 try {
+                     // Kept here rather than in the enclosing flow's lists: this
+                     // Deferred is shared, so only its creator would see those, and
+@@ -373,7 +380,8 @@
+                     var metaWithoutEpisodes: CachedMeta? = null
+                     val addonsWithoutEpisodes = mutableSetOf<String>()
+ 
+-                    for ((addon, candidateType) in prioritizedCandidates) {
++                    for ((index, candidate) in prioritizedCandidates.withIndex()) {
++                        val (addon, candidateType) = candidate
+                         if (normalizedAddonKey(addon.baseUrl) in addonsWithoutEpisodes) continue
+                         // If this candidate is the same addon that provided the catalog
+                         // data for this item, the item already carries its meta —
+@@ -391,7 +399,7 @@
+                         loopAddonNames += addon.displayName
+                         attempted++
+                         try {
+-                            val response = api.getMeta(url)
++                            val response = if (index == 1 && backup != null) backup.take() else api.getMeta(url)
+                             if (response.isSuccessful) {
+                                 val metaDto = response.body()?.meta
+                                 if (metaDto != null) {
+@@ -452,6 +460,7 @@
+                             allMissing
+                     )
+                 } finally {
++                    backup?.cancel()
+                     inFlightAddonMeta.remove(cacheKey)
+                 }
+             }
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/data/repository/DetailBackupTest.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.tv.data.repository
++
++import kotlinx.coroutines.runBlocking
++import kotlinx.coroutines.yield
++import org.junit.Test
++import org.junit.Assert.*
++
++class DetailBackupTest {
++    @Test fun quickSuccessSkipsBackup() = runBlocking {
++        var count = 0
++        val backup = DetailBackup(this) { ++count }
++        yield()
++        backup.cancel()
++        yield()
++        assertEquals(0, count)
++    }
++
++    @Test fun onlyFetchOnce() = runBlocking {
++        var count = 0
++        val backup = DetailBackup(this) { ++count }
++        assertEquals(1, backup.take())
++        assertEquals(1, backup.take())
++    }
++
++    @Test fun failureIsIsolated() = runBlocking {
++        val backup = DetailBackup<String>(this) { error("unavailable") }
++        assertTrue(runCatching { backup.take() }.isFailure)
++    }
++}
