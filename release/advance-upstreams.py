@@ -19,7 +19,6 @@ def newest(repo, current):
             major, minor, patch, beta = match.groups()
             return (int(major), int(minor), int(patch), beta is None, int(beta or 0))
     candidates = [r["tag_name"] for r in releases if not r["draft"] and
-                  (repo, r["tag_name"]) != ("NuvioMedia/NuvioTV", "1.2.0-beta.7") and
                   version(r["tag_name"]) and version(r["tag_name"]) > version(current) and
                   any(a["name"].endswith(".apk") for a in r["assets"])]
     return min(candidates, key=version) if candidates else None
