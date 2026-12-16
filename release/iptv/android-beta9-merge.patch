@@ -4980,7 +4980,7 @@ index c773106..e7d2d79 100644
  
      if (isSeries && (!playerControlsLocked || stillWatchingCountdown != null)) {
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
-index f236451..9f9b47e 100644
+index f236451..2440eac 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 @@ -1,5 +1,8 @@
@@ -5013,7 +5013,7 @@ index f236451..9f9b47e 100644
              key(playbackKey, liveGeneration) {
                  val active = remember { mutableStateOf(true) }
                  DisposableEffect(Unit) {
-@@ -421,44 +436,132 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
+@@ -421,136 +436,133 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
          enter = fadeIn(),
          exit = fadeOut(),
      ) {
@@ -5055,6 +5055,81 @@ index f236451..9f9b47e 100644
 -                },
 -                onPartyClick = if (PartyRepository.available.collectAsStateWithLifecycle().value) {
 -                    { openPartyPanel() }
+-                } else {
+-                    null
+-                },
+-                partyActive = partyActive,
+-                onTogglePlayback = { togglePlayback() },
+-                onSeekBack = { seekBy(-10_000L) },
+-                onSeekForward = { seekBy(10_000L) },
+-                onResizeModeClick = { cycleResizeMode() },
+-                onSpeedClick = { cyclePlaybackSpeed() },
+-                onSubtitleClick = {
+-                    refreshTracks()
+-                    showSubtitleModal = true
+-                },
+-                onAudioClick = {
+-                    refreshTracks()
+-                    showAudioModal = true
+-                },
+-                onVideoSettingsClick = if (isIos) {
+-                    {
+-                        showVideoSettingsModal = true
+-                        controlsVisible = true
+-                    }
+-                } else {
+-                    null
+-                },
+-                onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
+-                onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
+-                chapters = chapters,
+-                onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
+-                onOpenInExternalPlayer = args.onOpenInExternalPlayer
+-                    // External players cannot be handed ClearKey keys (or a portal's single-use links).
+-                    ?.takeUnless { activeStalkerMediaPolicy != null || ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
+-                    ?.let { openExternal ->
+-                    {
+-                        val loadedSubtitles = addonSubtitles
+-                            .takeIf { it.isNotEmpty() }
+-                            ?.map { sub ->
+-                                SubtitleInput(
+-                                    url = sub.url,
+-                                    name = buildString {
+-                                        if (!sub.addonName.isNullOrBlank()) append("[${sub.addonName}] ")
+-                                        append(sub.display)
+-                                    },
+-                                    lang = sub.language,
+-                                )
+-                            }
+-                        PlayerStreamsRepository.pauseSearchForPlayback()
+-                        openExternal(
+-                            ExternalPlayerPlaybackRequest(
+-                                sourceUrl = activeSourceUrl,
+-                                title = title,
+-                                streamTitle = activeStreamTitle,
+-                                sourceHeaders = activeSourceHeaders,
+-                                resumePositionMs = playbackSnapshot.positionMs,
+-                                durationMs = playbackSnapshot.durationMs.takeIf { it > 0L },
+-                                playbackSession = playbackSession,
+-                                subtitles = loadedSubtitles,
+-                                season = activeSeasonNumber,
+-                                episode = activeEpisodeNumber,
+-                                episodeTitle = activeEpisodeTitle,
+-                            ),
+-                        )
+-                    }
+-                },
+-                onSubmitIntroClick = if (
+-                    isSeries &&
+-                    playerSettingsUiState.introSubmitEnabled &&
+-                    playerSettingsUiState.introDbApiKey.isNotBlank()
+-                ) {
+-                    { showSubmitIntroModal = true }
+-                } else {
+-                    null
+-                },
+-                onSwitchEngineClick = if (playerController?.playbackEngine != null && !playingSavedPlaylistDocument) {
+-                    { showSwitchEngineConfirm = true }
 +        PlayerControlsShell(
 +            title = title,
 +            streamTitle = activeStreamTitle,
@@ -5120,7 +5195,7 @@ index f236451..9f9b47e 100644
 +            onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
 +            onOpenInExternalPlayer = args.onOpenInExternalPlayer
 +                // External players cannot be handed ClearKey keys.
-+                ?.takeUnless { ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
++                ?.takeUnless { activeStalkerMediaPolicy != null || ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
 +                ?.let { openExternal ->
 +                {
 +                    val loadedSubtitles = addonSubtitles
@@ -5163,7 +5238,7 @@ index f236451..9f9b47e 100644
 +            } else {
 +                null
 +            },
-+            onSwitchEngineClick = if (playerController?.playbackEngine != null) {
++            onSwitchEngineClick = if (playerController?.playbackEngine != null && !playingSavedPlaylistDocument) {
 +                { showSwitchEngineConfirm = true }
 +            } else {
 +                null
@@ -5182,8 +5257,25 @@ index f236451..9f9b47e 100644
 +                    isScrubbingTimeline = false
 +                    scrubbingPositionMs = null
                  } else {
-                     null
-                 },
+-                    null
+-                },
+-                onStreamInfoClick = { openStreamInfo() },
+-                parentalWarnings = parentalWarnings,
+-                showParentalGuide = showParentalGuide,
+-                onParentalGuideAnimationComplete = { showParentalGuide = false },
+-                onScrubChange = { positionMs ->
+-                    isScrubbingTimeline = true
+-                    scrubbingPositionMs = positionMs
+-                },
+-                onScrubFinished = { positionMs ->
+-                    val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
+-                    if (targetMs == null) {
+-                        isScrubbingTimeline = false
+-                        scrubbingPositionMs = null
+-                    } else {
+                         finishTimelineScrub(targetMs)
+                         playerController?.seekTo(targetMs)
+                         scheduleProgressSyncAfterSeek()
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
 index 8f7c373..5b4d7ab 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
@@ -5419,7 +5511,7 @@ index c01b9bd..6df62a3 100644
          val preferredGroupIds = serverSources.filter { it.preferred }.mapTo(mutableSetOf()) { it.addonId }
          val installedAddons = if (isNativeServerRequest) emptyList() else AddonRepository.uiState.value.addons.enabledAddons()
 diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt
-index b140f86..cdac960 100644
+index b140f86..6a8309d 100644
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt
 @@ -74,6 +74,7 @@ object TraktAuthRepository : TrackingAuthProvider {
@@ -5430,7 +5522,15 @@ index b140f86..cdac960 100644
          ),
      )
  
-@@ -604,6 +605,8 @@ object TraktAuthRepository : TrackingAuthProvider {
+@@ -109,7 +110,6 @@ object TraktAuthRepository : TrackingAuthProvider {
+     }
+ 
+     override fun clearLocalState() {
+-        TraktWatchedShowSnapshotRepository.clear()
+         stopPendingAuthorization()
+         hasLoaded = false
+         currentProfileId = 1
+@@ -604,6 +604,8 @@ object TraktAuthRepository : TrackingAuthProvider {
              devicePollIntervalSeconds = null,
          )
          persist(profileId)
@@ -5439,7 +5539,7 @@ index b140f86..cdac960 100644
          refreshUserSettings(profileId)
          publish(
              isLoading = false,
-@@ -646,6 +649,8 @@ object TraktAuthRepository : TrackingAuthProvider {
+@@ -646,6 +648,8 @@ object TraktAuthRepository : TrackingAuthProvider {
  
          authState = TraktAuthState()
          persist(profileId)
