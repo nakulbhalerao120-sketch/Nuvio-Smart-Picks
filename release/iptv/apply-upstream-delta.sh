@@ -7,7 +7,13 @@ case "$1" in
   *) exit 2 ;;
 esac
 # Official beta 9 includes the brightness feature. See enhanced-tv-inventory.md.
-if [[ "$1" == android ]]; then bash ../release/iptv/apply-mobile-beta9.sh; fi
+if [[ "$1" == android ]]; then
+  bash ../release/iptv/apply-mobile-beta9.sh
+  # Enhanced beta 9 merged official cmp-rewrite again. Apply reviewed ports
+  # against our existing official merge. Track unported features separately.
+  git apply ../release/iptv/android-enhanced-nine.patch
+  base=0fd2c2881f4bcd0fbe666003ec098cbf54ed5a68
+fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
 if [[ "$1" == tv ]]; then
   seven=0beceefaaf0e091240f6d3b08933cc11cb406654

@@ -1,0 +1,53 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
+@@ -1099,7 +1099,14 @@
+         homeCatalogLoading = homeUiState.isLoading,
+     )
+     val showNoSources = !hasActiveAddons && !hasServerLibraries && !hasRenderableCollectionRows
+-    val initialContentReady = hasRenderableHomeRows || (showNoSources && !isInitialHomeContentLoading)
++    var heroSettled by remember { mutableStateOf(false) }
++    LaunchedEffect(Unit) {
++        delay(1_500L)
++        heroSettled = true
++    }
++    val initialContentReady = (hasRenderableHomeRows &&
++        (!showHeroSlot || homeUiState.heroItems.isEmpty() || heroSettled)) ||
++        (showNoSources && !isInitialHomeContentLoading)
+     var initialContentReported by remember { mutableStateOf(false) }
+ 
+     LaunchedEffect(initialContentReady, onInitialContentRendered) {
+@@ -1172,6 +1179,7 @@
+                             )
+ 
+                             homeUiState.heroItems.isNotEmpty() -> HomeHeroSection(
++                                onArtworkSettled = { heroSettled = true },
+                                 items = homeHeroState.items,
+                                 modifier = Modifier,
+                                 viewportHeight = maxHeight,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
+@@ -96,6 +96,7 @@
+ 
+ @Composable
+ fun HomeHeroSection(
++    onArtworkSettled: () -> Unit = {},
+     items: List<MetaPreview>,
+     modifier: Modifier = Modifier,
+     viewportHeight: Dp? = null,
+@@ -226,8 +227,14 @@
+                                         scaleY = if (insetHero) 1f else HERO_BACKGROUND_SCALE
+                                     },
+                                 alignment = focus.focusedAlignment(if (layout.isTablet) Alignment.TopCenter else Alignment.Center),
+-                                onSuccess = { focus.onImageLoaded(it.result.image) },
+-                                onError = { focus.onImageFailed() },
++                                onSuccess = {
++                                    focus.onImageLoaded(it.result.image)
++                                    if (layer.itemIndex == pagerState.currentPage % items.size) onArtworkSettled()
++                                },
++                                onError = {
++                                    focus.onImageFailed()
++                                    if (layer.itemIndex == pagerState.currentPage % items.size) onArtworkSettled()
++                                },
+                                 contentScale = ContentScale.Crop,
+                             )
+                         }
