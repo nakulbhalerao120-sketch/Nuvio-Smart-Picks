@@ -1,0 +1,403 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.kt
+@@ -18,8 +18,10 @@
+     fun loadNavBarStyle(): String?
+     fun saveNavBarStyle(styleKey: String)
+     fun loadNavBarGlowEnabled(): Boolean?
++    fun loadNavBarAtTop(): Boolean?
+     fun loadShowCatalogAccentEnabled(): Boolean?
+     fun saveNavBarGlowEnabled(enabled: Boolean)
++    fun saveNavBarAtTop(enabled: Boolean)
+     fun saveShowCatalogAccentEnabled(enabled: Boolean)
+     fun exportToSyncPayload(): JsonObject
+     fun replaceFromSyncPayload(payload: JsonObject)
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.android.kt
+@@ -22,12 +22,14 @@
+     private const val selectedAppLanguageKey = "selected_app_language"
+     private const val NAV_BAR_STYLE_KEY = "nav_bar_style"
+     private const val navBarGlowEnabledKey = "nav_bar_glow_enabled"
++    private const val navBarAtTopKey = "nav_bar_at_top"
+     private const val showCatalogAccentEnabledKey = "show_catalog_accent_enabled"
+     private val profileScopedSyncKeys = listOf(
+         selectedThemeKey,
+         customThemeColorsKey,
+         amoledEnabledKey,
+         navBarGlowEnabledKey,
++        navBarAtTopKey,
+         showCatalogAccentEnabledKey,
+         liquidGlassNativeTabBarEnabledKey,
+         NAV_BAR_STYLE_KEY,
+@@ -85,6 +87,20 @@
+             ?.putBoolean(ProfileScopedKey.of(navBarGlowEnabledKey), enabled)
+             ?.apply()
+     }
++
++    actual fun loadNavBarAtTop(): Boolean? =
++        preferences?.let { prefs ->
++            val key = ProfileScopedKey.of(navBarAtTopKey)
++            if (prefs.contains(key)) prefs.getBoolean(key, false) else null
++        }
++
++    actual fun saveNavBarAtTop(enabled: Boolean) {
++        preferences
++            ?.edit()
++            ?.putBoolean(ProfileScopedKey.of(navBarAtTopKey), enabled)
++            ?.apply()
++    }
++
+     actual fun loadShowCatalogAccentEnabled(): Boolean? =
+         preferences?.let { prefs ->
+             val key = ProfileScopedKey.of(showCatalogAccentEnabledKey)
+@@ -150,6 +166,7 @@
+         loadSelectedTheme()?.let { put(selectedThemeKey, encodeSyncString(it)) }
+         loadCustomThemeColors()?.let { put(customThemeColorsKey, encodeSyncString(it)) }
+         loadNavBarGlowEnabled()?.let { put(navBarGlowEnabledKey, encodeSyncBoolean(it)) }
++        loadNavBarAtTop()?.let { put(navBarAtTopKey, encodeSyncBoolean(it)) }
+         loadShowCatalogAccentEnabled()?.let { put(showCatalogAccentEnabledKey, encodeSyncBoolean(it)) }
+         loadAmoledEnabled()?.let { put(amoledEnabledKey, encodeSyncBoolean(it)) }
+         loadLiquidGlassNativeTabBarEnabled()?.let { put(liquidGlassNativeTabBarEnabledKey, encodeSyncBoolean(it)) }
+@@ -164,6 +181,7 @@
+         payload.decodeSyncString(selectedThemeKey)?.let(::saveSelectedTheme)
+         payload.decodeSyncString(customThemeColorsKey)?.let(::saveCustomThemeColors)
+         payload.decodeSyncBoolean(navBarGlowEnabledKey)?.let(::saveNavBarGlowEnabled)
++        payload.decodeSyncBoolean(navBarAtTopKey)?.let(::saveNavBarAtTop)
+         payload.decodeSyncBoolean(showCatalogAccentEnabledKey)?.let(::saveShowCatalogAccentEnabled)
+         payload.decodeSyncBoolean(amoledEnabledKey)?.let(::saveAmoledEnabled)
+         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsStorage.ios.kt
+@@ -18,12 +18,14 @@
+     private const val selectedAppLanguageKey = "selected_app_language"
+     private const val navBarStyleKey = "nav_bar_style"
+     private const val navBarGlowEnabledKey = "nav_bar_glow_enabled"
++    private const val navBarAtTopKey = "nav_bar_at_top"
+     private const val showCatalogAccentEnabledKey = "show_catalog_accent_enabled"
+     private val profileScopedSyncKeys = listOf(
+         selectedThemeKey,
+         customThemeColorsKey,
+         amoledEnabledKey,
+         navBarGlowEnabledKey,
++        navBarAtTopKey,
+         showCatalogAccentEnabledKey,
+         liquidGlassNativeTabBarEnabledKey,
+         navBarStyleKey,
+@@ -70,6 +72,21 @@
+     actual fun saveNavBarGlowEnabled(enabled: Boolean) {
+         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(navBarGlowEnabledKey))
+     }
++
++    actual fun loadNavBarAtTop(): Boolean? {
++        val defaults = NSUserDefaults.standardUserDefaults
++        val key = ProfileScopedKey.of(navBarAtTopKey)
++        return if (defaults.objectForKey(key) != null) {
++            defaults.boolForKey(key)
++        } else {
++            null
++        }
++    }
++
++    actual fun saveNavBarAtTop(enabled: Boolean) {
++        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(navBarAtTopKey))
++    }
++
+     actual fun loadShowCatalogAccentEnabled(): Boolean? {
+         val defaults = NSUserDefaults.standardUserDefaults
+         val key = ProfileScopedKey.of(showCatalogAccentEnabledKey)
+@@ -141,6 +158,7 @@
+         loadSelectedTheme()?.let { put(selectedThemeKey, encodeSyncString(it)) }
+         loadCustomThemeColors()?.let { put(customThemeColorsKey, encodeSyncString(it)) }
+         loadNavBarGlowEnabled()?.let { put(navBarGlowEnabledKey, encodeSyncBoolean(it)) }
++        loadNavBarAtTop()?.let { put(navBarAtTopKey, encodeSyncBoolean(it)) }
+         loadShowCatalogAccentEnabled()?.let { put(showCatalogAccentEnabledKey, encodeSyncBoolean(it)) }
+         loadAmoledEnabled()?.let { put(amoledEnabledKey, encodeSyncBoolean(it)) }
+         loadLiquidGlassNativeTabBarEnabled()?.let { put(liquidGlassNativeTabBarEnabledKey, encodeSyncBoolean(it)) }
+@@ -155,6 +173,7 @@
+         payload.decodeSyncString(selectedThemeKey)?.let(::saveSelectedTheme)
+         payload.decodeSyncString(customThemeColorsKey)?.let(::saveCustomThemeColors)
+         payload.decodeSyncBoolean(navBarGlowEnabledKey)?.let(::saveNavBarGlowEnabled)
++        payload.decodeSyncBoolean(navBarAtTopKey)?.let(::saveNavBarAtTop)
+         payload.decodeSyncBoolean(showCatalogAccentEnabledKey)?.let(::saveShowCatalogAccentEnabled)
+         payload.decodeSyncBoolean(amoledEnabledKey)?.let(::saveAmoledEnabled)
+         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ThemeSettingsRepository.kt
+@@ -42,8 +42,10 @@
+     val navBarStyle: StateFlow<NavBarStyle> = _navBarStyle.asStateFlow()
+ 
+     private val _navBarGlowEnabled = MutableStateFlow(true)
++    private val _navBarAtTop = MutableStateFlow(false)
+     private val _showCatalogAccentEnabled = MutableStateFlow(false)
+     val navBarGlowEnabled: StateFlow<Boolean> = _navBarGlowEnabled.asStateFlow()
++    val navBarAtTop: StateFlow<Boolean> = _navBarAtTop.asStateFlow()
+     val showCatalogAccentEnabled: StateFlow<Boolean> = _showCatalogAccentEnabled.asStateFlow()
+ 
+     private var hasLoaded = false
+@@ -71,6 +73,7 @@
+         NativeTabBridge.publishLiquidGlassEnabled(false)
+         _selectedAppLanguage.value = AppLanguage.DEVICE
+         _navBarGlowEnabled.value = true
++        _navBarAtTop.value = false
+         _showCatalogAccentEnabled.value = false
+         _navBarStyle.value = NavBarStyle.ADAPTIVE
+     }
+@@ -93,6 +96,7 @@
+         ThemeSettingsStorage.applySelectedAppLanguage(appLanguage.code)
+         _selectedAppLanguage.value = appLanguage
+         _navBarGlowEnabled.value = ThemeSettingsStorage.loadNavBarGlowEnabled() ?: true
++        _navBarAtTop.value = ThemeSettingsStorage.loadNavBarAtTop() ?: false
+         _showCatalogAccentEnabled.value = ThemeSettingsStorage.loadShowCatalogAccentEnabled() ?: false
+         _navBarStyle.value = NavBarStyle.fromKey(ThemeSettingsStorage.loadNavBarStyle())
+     }
+@@ -154,6 +158,14 @@
+         _navBarGlowEnabled.value = enabled
+         ThemeSettingsStorage.saveNavBarGlowEnabled(enabled)
+     }
++
++    fun setNavBarAtTop(enabled: Boolean) {
++        ensureLoaded()
++        if (_navBarAtTop.value == enabled) return
++        _navBarAtTop.value = enabled
++        ThemeSettingsStorage.saveNavBarAtTop(enabled)
++    }
++
+     fun setShowCatalogAccentEnabled(enabled: Boolean) {
+         ensureLoaded()
+         if (_showCatalogAccentEnabled.value == enabled) return
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainTabsDestination.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainTabsDestination.kt
+@@ -85,6 +85,8 @@
+         val navBarScrollState = rememberNuvioNavBarScrollState()
+         val navBarHazeState = rememberHazeState()
+         val navBarStyleSetting by remember { ThemeSettingsRepository.navBarStyle }.collectAsStateWithLifecycle()
++        val preferTop by ThemeSettingsRepository.navBarAtTop.collectAsStateWithLifecycle()
++        val atTop = preferTop && !isTabletLayout && !useNativeBottomTabs && navBarStyleSetting != NavBarStyle.CLASSIC
+         val navBarGlowEnabled by ThemeSettingsRepository.navBarGlowEnabled.collectAsStateWithLifecycle()
+         val liveTvSettings by remember { LiveTvPreferences.settings }.collectAsStateWithLifecycle()
+         val showLiveTvTab = liveTvSettings.showInSidebar
+@@ -138,7 +140,7 @@
+                         onProfileSelected = onProfileSelected,
+                         onAddProfileRequested = onAddProfileRequested,
+                         hazeState = navBarHazeState,
+-                        popupBelowAnchor = isTabletLayout,
++                        popupBelowAnchor = isTabletLayout || atTop,
+                     )
+                 },
+             ),
+@@ -204,7 +206,7 @@
+         ) { innerPadding ->
+             Box(modifier = Modifier.fillMaxSize()) {
+                 CompositionLocalProvider(
+-                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
++                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (!atTop && !isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                     LocalNuvioNavBarScrollState provides navBarScrollState,
+                 ) {
+                     AppTabHost(
+@@ -216,14 +218,15 @@
+                             .fillMaxSize()
+                             .then(if (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC) Modifier.hazeSource(state = navBarHazeState) else Modifier)
+                             .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
+-                            .padding(innerPadding),
++                            .padding(innerPadding)
++                            .padding(top = if (atTop) 76.dp else 0.dp),
+                     )
+                 }
+ 
+                 if (isTabletLayout && !useNativeBottomTabs) {
+-                    val tabletNavBarScrollState = remember { NuvioNavBarScrollState().apply { collapse() } }
++                    val tabletNavBarScrollState = remember { NuvioNavBarScrollState().apply { expand() } }
+                     FloatingNavigationBar(
+-                        modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 416.dp),
++                        modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 800.dp),
+                         scrollState = tabletNavBarScrollState,
+                         hazeState = navBarHazeState,
+                         contentPadding = PaddingValues(
+@@ -243,7 +246,10 @@
+                         else -> {}
+                     }
+                     FloatingNavigationBar(
+-                        modifier = Modifier.align(Alignment.BottomCenter),
++                        modifier = Modifier.align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter),
++                        contentPadding = if (atTop) PaddingValues(
++                            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp
++                        ) else com.nuvio.app.core.ui.floatingNavigationBarPadding(),
+                         scrollState = navBarScrollState,
+                         hazeState = navBarHazeState,
+                         items = floatingNavigationItems,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LayoutSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LayoutSettingsPage.kt
+@@ -121,6 +121,17 @@
+                             onCheckedChange = ThemeSettingsRepository::setLiquidGlassNativeTabBar,
+                         )
+                     }
++                    if (navBarStyleAvailable && !isTablet && selectedNavBarStyle != NavBarStyle.CLASSIC) {
++                        val atTop by ThemeSettingsRepository.navBarAtTop.collectAsStateWithLifecycle()
++                        SettingsSwitchRow(
++                            title = "Navigation bar at top",
++                            description = "Move the floating bar above the page.",
++                            checked = atTop,
++                            isTablet = isTablet,
++                            onCheckedChange = ThemeSettingsRepository::setNavBarAtTop,
++                        )
++                        SettingsGroupDivider(isTablet = isTablet)
++                    }
+                     if (navBarStyleAvailable) {
+                         if (liquidGlassNativeTabBarSupported) SettingsGroupDivider(isTablet = isTablet)
+                         SettingsNavigationRow(
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/core/ui/FloatingNavigationBar.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/core/ui/FloatingNavigationBar.android.kt
+@@ -118,7 +118,7 @@
+         Box(
+             modifier = Modifier
+                 .padding(horizontal = fittedPadding)
+-                .widthIn(max = 400.dp)
++                .widthIn(max = if (compactSize) 760.dp else 400.dp)
+                 .fillMaxWidth()
+                 .height(trackHeight)
+                 .onSizeChanged {
+@@ -178,7 +178,7 @@
+                         ) {
+                             JellyTabRow(
+                                 items, labelHeight, labelFraction, motion, active = false,
+-                                iconSize = iconSize, compactSize = compactSize, modifier = Modifier.matchParentSize(),
++                                iconSize = iconSize, compactSize = compactSize, modifier = Modifier.matchParentSize(), inlineLabels = compactSize,
+                             )
+                         }
+                         if (selectedIndex >= 0) {
+@@ -196,11 +196,11 @@
+                             ) {
+                                 JellyTabRow(
+                                     items, labelHeight, labelFraction, motion, active = true,
+-                                    iconSize = iconSize, compactSize = compactSize, modifier = Modifier.matchParentSize(),
++                                    iconSize = iconSize, compactSize = compactSize, modifier = Modifier.matchParentSize(), inlineLabels = compactSize,
+                                 )
+                             }
+                         }
+-                        JellyTabTargets(items, labelHeight, labelFraction, motion, compactSize, Modifier.matchParentSize())
++                        JellyTabTargets(items, labelHeight, labelFraction, motion, compactSize, Modifier.matchParentSize(), inlineLabels = compactSize)
+                     }
+                 }
+             }
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/core/ui/jelly/JellyTabs.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/core/ui/jelly/JellyTabs.kt
+@@ -22,6 +22,7 @@
+ import androidx.compose.ui.draw.clipToBounds
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.layout.layout
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.semantics.Role
+@@ -47,8 +48,11 @@
+ import com.nuvio.app.core.ui.visualNavIndex
+ import org.jetbrains.compose.resources.painterResource
+ import kotlin.math.abs
+-
++import kotlin.math.roundToInt
++
++@Composable
+ private fun jellyTabLabelStyle(compactSize: Boolean, active: Boolean) = TextStyle(
++    fontFamily = MaterialTheme.typography.labelSmall.fontFamily,
+     fontSize = if (compactSize) 12.sp else 13.sp,
+     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+     textAlign = TextAlign.Center,
+@@ -79,10 +83,13 @@
+     iconSize: Dp,
+     compactSize: Boolean,
+     modifier: Modifier,
++    inlineLabels: Boolean = false,
++    inactiveColorOverride: Color? = null,
+ ) {
+     val tokens = MaterialTheme.nuvio
+     val palette = MaterialTheme.themePalette
+-    val color = if (active) tokens.colors.accent else tokens.colors.textMuted
++    // The override applies to both inactive icon glyphs and their labels; selected styling stays themed.
++    val color = if (active) tokens.colors.accent else inactiveColorOverride ?: tokens.colors.textMuted
+     val labelStyle = jellyTabLabelStyle(compactSize, active)
+     val iconModifier = Modifier.size(iconSize)
+         .then(if (active) Modifier.gradientMask(palette.accentBrush()) else Modifier)
+@@ -100,6 +107,18 @@
+                 },
+                 contentAlignment = Alignment.Center,
+             ) {
++                if (inlineLabels) {
++                    Row(verticalAlignment = Alignment.CenterVertically) {
++                        Box(Modifier.size(iconSize)) {
++                            when {
++                                item.icon != null -> Icon(item.icon, null, iconModifier, tint = iconTint)
++                                item.drawable != null -> Icon(painterResource(item.drawable), null, iconModifier, tint = iconTint)
++                            }
++                        }
++                        InlineJellyLabel(item.label, labelFraction, color, active)
++                    }
++                    return@Box
++                }
+                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                     Box(Modifier.size(iconSize).graphicsLayer { translationY = 2.dp.toPx() * labelFraction }) {
+                         when {
+@@ -133,6 +152,7 @@
+     motion: JellyMotion,
+     compactSize: Boolean,
+     modifier: Modifier,
++    inlineLabels: Boolean = false,
+ ) {
+     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+     Row(modifier.padding(horizontal = 4.dp).selectableGroup()) {
+@@ -159,7 +179,25 @@
+                     },
+                 contentAlignment = Alignment.Center,
+             ) {
+-                if (item.content != null) {
++                if (item.content != null && inlineLabels) {
++                    Row(
++                        modifier = Modifier.graphicsLayer {
++                            val frame = motion.frame
++                            val coverage = (1f - abs(frame.position - visualIndex)).coerceIn(0f, 1f)
++                            val scale = 1f + (frame.contentScale - 1f) * coverage
++                            scaleX = scale
++                            scaleY = scale
++                        },
++                        verticalAlignment = Alignment.CenterVertically,
++                    ) {
++                        Box(if (compactSize) Modifier.size(24.dp) else Modifier.size(28.dp), contentAlignment = Alignment.Center) {
++                            item.content(onClick)
++                        }
++                        Box(Modifier.alpha(0f)) {
++                            InlineJellyLabel(item.label, labelFraction, Color.Transparent, active = false)
++                        }
++                    }
++                } else if (item.content != null) {
+                     Column(
+                         modifier = Modifier.graphicsLayer {
+                             val frame = motion.frame
+@@ -184,3 +222,30 @@
+         }
+     }
+ }
++
++@Composable
++private fun InlineJellyLabel(label: String, labelFraction: Float, color: Color, active: Boolean) {
++    Text(
++        text = label,
++        color = color,
++        style = TextStyle(
++            fontFamily = MaterialTheme.typography.labelSmall.fontFamily,
++            fontSize = 14.sp,
++            lineHeight = 16.sp,
++            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
++        ),
++        maxLines = 1,
++        softWrap = false,
++        overflow = TextOverflow.Ellipsis,
++        modifier = Modifier
++            .clipToBounds()
++            .alpha(labelFraction)
++            .layout { measurable, constraints ->
++                val gap = (6.dp.toPx() * labelFraction).roundToInt()
++                val maxText = (constraints.maxWidth - gap).coerceAtLeast(0)
++                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = maxText))
++                val width = gap + (placeable.width * labelFraction).roundToInt()
++                layout(width, placeable.height) { placeable.place(gap, 0) }
++            },
++    )
++}
