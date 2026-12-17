@@ -1,0 +1,131 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/BackdropFocus.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/BackdropFocus.kt
+@@ -29,3 +29,3 @@
+  */
+-internal class BackdropFocusProfile(val columns: FloatArray) {
++internal class BackdropFocusProfile(val columns: FloatArray, val tint: Int? = null) {
+ 
+@@ -195,3 +195,3 @@
+     if (total > 0f) for (x in 0 until w) smoothed[x] /= total
+-    return BackdropFocusProfile(smoothed)
++    return BackdropFocusProfile(smoothed, artworkTint(sample.pixels))
+ }
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/HeroTint.kt
+@@ -0,0 +1,66 @@
++package com.nuvio.app.core.ui
++
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.tween
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++
++internal object HeroTint {
++    private val state = mutableStateOf(false)
++    private var persist: (Boolean) -> Unit = {}
++    var enabled: Boolean
++        get() = state.value
++        set(value) {
++            state.value = value
++            persist(value)
++        }
++
++    fun initialize(initial: Boolean, write: (Boolean) -> Unit) {
++        state.value = initial
++        persist = write
++    }
++}
++
++// Reuse the framing sample. Ignore letterboxing and downweight neutral pixels.
++internal fun artworkTint(pixels: IntArray): Int? {
++    var red = 0L
++    var green = 0L
++    var blue = 0L
++    var weight = 0L
++    for (pixel in pixels) {
++        if ((pixel ushr 24) < 128) continue
++        val r = pixel ushr 16 and 255
++        val g = pixel ushr 8 and 255
++        val b = pixel and 255
++        val peak = maxOf(r, g, b)
++        if (peak < 32) continue
++        val w = (peak - minOf(r, g, b)).toLong()
++        red += r * w
++        green += g * w
++        blue += b * w
++        weight += w
++    }
++    if (weight == 0L) return null
++    return 0xff000000.toInt() or ((red / weight).toInt() shl 16) or
++        ((green / weight).toInt() shl 8) or (blue / weight).toInt()
++}
++
++@Composable
++internal fun Modifier.heroTint(profile: BackdropFocusProfile?): Modifier {
++    if (!HeroTint.enabled) return this
++    val animated = animateColorAsState(profile?.tint?.let { Color(it) } ?: Color.Transparent,
++        animationSpec = tween(350), label = "Hero colour")
++    return drawWithCache {
++        val color = animated.value
++        val gradient = Brush.verticalGradient(listOf(Color.Transparent,
++            color.copy(alpha = color.alpha * 0.18f), color.copy(alpha = color.alpha * 0.52f)))
++        onDrawWithContent {
++            drawContent()
++            drawRect(gradient)
++        }
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -236,2 +236,5 @@
+         val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
++        com.nuvio.app.core.ui.HeroTint.initialize(heroPrefs.getBoolean("tint", false)) { enabled ->
++            heroPrefs.edit().putBoolean("tint", enabled).apply()
++        }
+         com.nuvio.app.features.home.components.HomeArtworkStyle.initialize(heroPrefs.getBoolean("card", false)) { enabled ->
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/HomescreenSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/HomescreenSettingsPage.kt
+@@ -98,2 +98,10 @@
+                 SettingsSwitchRow(
++                    title = "Dynamic background color",
++                    description = "Blend the featured artwork colors into the Home banner.",
++                    checked = com.nuvio.app.core.ui.HeroTint.enabled,
++                    isTablet = isTablet,
++                    onCheckedChange = { com.nuvio.app.core.ui.HeroTint.enabled = it },
++                )
++                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
+                     title = "Card style hero",
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
+@@ -1,2 +1,4 @@
+ package com.nuvio.app.features.home.components
++
++import com.nuvio.app.core.ui.heroTint
+ 
+@@ -226,3 +228,3 @@
+                                         scaleY = if (insetHero) 1f else HERO_BACKGROUND_SCALE
+-                                    },
++                                    }.heroTint(focus.profile),
+                                 alignment = focus.focusedAlignment(if (layout.isTablet) Alignment.TopCenter else Alignment.Center),
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/ArtworkTintTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.app.core.ui
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class ArtworkTintTest {
++    @Test fun ignoresTransparentAndNeutralPixels() {
++        val neutral = intArrayOf(0x00ff00, -1, 0xff000000.toInt())
++        assertNull(artworkTint(neutral))
++        val blue = 0xff2040cc.toInt()
++        assertEquals(blue, artworkTint(neutral + blue))
++    }
++}

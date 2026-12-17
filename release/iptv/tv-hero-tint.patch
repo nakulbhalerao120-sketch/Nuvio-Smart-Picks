@@ -1,0 +1,141 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/BackdropFocus.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/BackdropFocus.kt
+@@ -31,3 +31,3 @@
+  */
+-internal class BackdropFocusProfile(val columns: FloatArray) {
++internal class BackdropFocusProfile(val columns: FloatArray, val tint: Int? = null) {
+ 
+@@ -213,3 +213,3 @@
+     if (total > 0f) for (x in 0 until w) smoothed[x] /= total
+-    return BackdropFocusProfile(smoothed)
++    return BackdropFocusProfile(smoothed, artworkTint(sample.pixels))
+ }
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HeroTint.kt
+@@ -0,0 +1,66 @@
++package com.nuvio.tv.ui.screens.home
++
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.tween
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++
++internal object HeroTint {
++    private val state = mutableStateOf(false)
++    private var persist: (Boolean) -> Unit = {}
++    var enabled: Boolean
++        get() = state.value
++        set(value) {
++            state.value = value
++            persist(value)
++        }
++
++    fun initialize(initial: Boolean, write: (Boolean) -> Unit) {
++        state.value = initial
++        persist = write
++    }
++}
++
++// Reuse the framing sample. Ignore letterboxing and downweight neutral pixels.
++internal fun artworkTint(pixels: IntArray): Int? {
++    var red = 0L
++    var green = 0L
++    var blue = 0L
++    var weight = 0L
++    for (pixel in pixels) {
++        if ((pixel ushr 24) < 128) continue
++        val r = pixel ushr 16 and 255
++        val g = pixel ushr 8 and 255
++        val b = pixel and 255
++        val peak = maxOf(r, g, b)
++        if (peak < 32) continue
++        val w = (peak - minOf(r, g, b)).toLong()
++        red += r * w
++        green += g * w
++        blue += b * w
++        weight += w
++    }
++    if (weight == 0L) return null
++    return 0xff000000.toInt() or ((red / weight).toInt() shl 16) or
++        ((green / weight).toInt() shl 8) or (blue / weight).toInt()
++}
++
++@Composable
++internal fun Modifier.heroTint(profile: BackdropFocusProfile?): Modifier {
++    if (!HeroTint.enabled) return this
++    val animated = animateColorAsState(profile?.tint?.let { Color(it) } ?: Color.Transparent,
++        animationSpec = tween(350), label = "Hero colour")
++    return drawWithCache {
++        val color = animated.value
++        val gradient = Brush.verticalGradient(listOf(Color.Transparent,
++            color.copy(alpha = color.alpha * 0.18f), color.copy(alpha = color.alpha * 0.52f)))
++        onDrawWithContent {
++            drawContent()
++            drawRect(gradient)
++        }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
++++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+@@ -147,2 +147,5 @@
+         val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
++        com.nuvio.tv.ui.screens.home.HeroTint.initialize(heroPrefs.getBoolean("tint", false)) { enabled ->
++            heroPrefs.edit().putBoolean("tint", enabled).apply()
++        }
+         com.nuvio.tv.ui.screens.home.HomeArtworkStyle.initialize(heroPrefs.getBoolean("card", false)) { enabled ->
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
+@@ -77,2 +77,9 @@
+     SettingsToggleRow(
++        title = "Dynamic background color",
++        subtitle = "Blend the featured artwork colors into the Home banner.",
++        checked = com.nuvio.tv.ui.screens.home.HeroTint.enabled,
++        onToggle = { com.nuvio.tv.ui.screens.home.HeroTint.enabled = !com.nuvio.tv.ui.screens.home.HeroTint.enabled }
++    )
++
++    SettingsToggleRow(
+         title = "Card style hero",
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
+@@ -458,3 +458,3 @@
+                             alpha = (1f - backdropBlend.value) * (1f - transitionProgressState.value)
+-                        },
++                        }.heroTint(framing.profile),
+                     contentScale = ContentScale.Crop,
+@@ -478,3 +478,3 @@
+                             alpha = backdropBlend.value * (1f - transitionProgressState.value)
+-                        },
++                        }.heroTint(framing.profile),
+                     contentScale = ContentScale.Crop,
+--- a/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
+@@ -2,2 +2,3 @@
+ 
++import com.nuvio.tv.ui.screens.home.heroTint
+ import androidx.compose.ui.semantics.Role
+@@ -594,3 +595,3 @@
+             contentDescription = null,
+-            modifier = Modifier.fillMaxSize(),
++            modifier = Modifier.fillMaxSize().heroTint(framing.profile),
+             contentScale = ContentScale.Crop,
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/ArtworkTintTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.tv.ui.screens.home
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class ArtworkTintTest {
++    @Test fun ignoresTransparentAndNeutralPixels() {
++        val neutral = intArrayOf(0x00ff00, -1, 0xff000000.toInt())
++        assertNull(artworkTint(neutral))
++        val blue = 0xff2040cc.toInt()
++        assertEquals(blue, artworkTint(neutral + blue))
++    }
++}
