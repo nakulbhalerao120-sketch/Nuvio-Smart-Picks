@@ -1,0 +1,64 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/OriginalArtwork.kt
+@@ -0,0 +1,8 @@
++package com.nuvio.app.features.tmdb
++
++internal fun originalArtwork(images: List<TmdbImage>?, language: String?): String? {
++    val code = language?.trim()?.takeIf { it.isNotEmpty() } ?: return null
++    return images?.firstOrNull {
++        !it.filePath.isNullOrBlank() && it.iso6391.equals(code, ignoreCase = true)
++    }?.filePath
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbImages.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbImages.kt
+@@ -34,2 +34,3 @@
+     val backdrops: List<TmdbImage> = emptyList(),
++    val posters: List<TmdbImage> = emptyList(),
+ )
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
+@@ -940,3 +940,3 @@
+         val normalizedLanguage = normalizeTmdbLanguage(language)
+-        val cacheKey = "$tmdbId:$mediaType:$normalizedLanguage"
++        val cacheKey = "$tmdbId:$mediaType:$normalizedLanguage:${settings.useOriginalTitle}"
+         synchronized(enrichmentCacheLock) { enrichmentCache[cacheKey] }?.let { return@withContext it }
+@@ -967,5 +967,7 @@
+             val images = async {
++                val original = if (settings.useOriginalTitle) details.await()?.originalLanguage else null
++                val languages = listOfNotNull(original, includeImageLanguage).joinToString(",")
+                 fetch<TmdbImagesResponse>(
+                     endpoint = "$mediaType/$numericId/images",
+-                    query = mapOf("include_image_language" to includeImageLanguage),
++                    query = mapOf("include_image_language" to languages),
+                 )
+@@ -1019,2 +1021,3 @@
+         val images = response.third
++        val originalArt = details.originalLanguage.takeIf { settings.useOriginalTitle }
+         val englishFallbackNames = fetchEnglishFallbackNames(
+@@ -1059,5 +1062,5 @@
+             genres = genres,
+-            backdrop = buildImageUrl(details.backdropPath, "w1280"),
+-            logo = buildImageUrl(images?.logos.orEmpty().selectBestLocalizedImagePath(normalizedLanguage), "w500"),
+-            poster = buildImageUrl(details.posterPath, "w500"),
++            backdrop = buildImageUrl(originalArtwork(images?.backdrops, originalArt) ?: details.backdropPath, "w1280"),
++            logo = buildImageUrl(originalArtwork(images?.logos, originalArt) ?: images?.logos.orEmpty().selectBestLocalizedImagePath(normalizedLanguage), "w500"),
++            poster = buildImageUrl(originalArtwork(images?.posters, originalArt) ?: details.posterPath, "w500"),
+             people = people,
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/OriginalArtworkTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app.features.tmdb
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class OriginalArtworkTest {
++    @Test fun selectsOnlyMatchingUsableImages() {
++        val items = listOf(TmdbImage("/english", "en"), TmdbImage("", "hi"), TmdbImage("/hindi", "hi"))
++        assertEquals("/hindi", originalArtwork(items, "HI"))
++        assertNull(originalArtwork(items, "mr"))
++        assertNull(originalArtwork(items, null))
++        assertNull(originalArtwork(null, "hi"))
++    }
++}

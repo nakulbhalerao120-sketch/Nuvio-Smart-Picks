@@ -1,0 +1,87 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/core/tmdb/OriginalArtwork.kt
+@@ -0,0 +1,10 @@
++package com.nuvio.tv.core.tmdb
++
++import com.nuvio.tv.data.remote.api.TmdbImage
++
++internal fun originalArtwork(images: List<TmdbImage>?, language: String?): String? {
++    val code = language?.trim()?.takeIf { it.isNotEmpty() } ?: return null
++    return images?.firstOrNull {
++        !it.filePath.isNullOrBlank() && it.iso6391.equals(code, ignoreCase = true)
++    }?.filePath
++}
+--- a/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
+@@ -574,3 +574,4 @@
+     @Json(name = "logos") val logos: List<TmdbImage>? = null,
+-    @Json(name = "backdrops") val backdrops: List<TmdbImage>? = null
++    @Json(name = "backdrops") val backdrops: List<TmdbImage>? = null,
++    @Json(name = "posters") val posters: List<TmdbImage>? = null
+ )
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+@@ -982,2 +982,3 @@
+             contentType = type,
++            preferOriginalArt = settings.useOriginalTitle,
+             language = settings.language
+@@ -1745,2 +1746,3 @@
+                     contentType = tmdbContentType,
++                    preferOriginalArt = settings.useOriginalTitle,
+                     language = settings.language
+--- a/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbMetadataService.kt
++++ b/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbMetadataService.kt
+@@ -77,3 +77,4 @@
+         contentType: ContentType,
+-        language: String = "en"
++        language: String = "en",
++        preferOriginalArt: Boolean = false
+     ): TmdbEnrichment? =
+@@ -81,3 +82,3 @@
+             val normalizedLanguage = normalizeTmdbLanguage(language)
+-            val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage"
++            val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage:$preferOriginalArt"
+             enrichmentCache[cacheKey]?.let { return@withContext it }
+@@ -121,5 +122,7 @@
+                     val imagesDeferred = async {
++                        val original = if (preferOriginalArt) detailsDeferred.await()?.originalLanguage else null
++                        val languages = listOfNotNull(original, includeImageLanguage).joinToString(",")
+                         when (tmdbType) {
+-                            "tv" -> tmdbApi.getTvImages(numericId, TMDB_API_KEY, includeImageLanguage)
+-                            else -> tmdbApi.getMovieImages(numericId, TMDB_API_KEY, includeImageLanguage)
++                            "tv" -> tmdbApi.getTvImages(numericId, TMDB_API_KEY, languages)
++                            else -> tmdbApi.getMovieImages(numericId, TMDB_API_KEY, languages)
+                         }.body()
+@@ -302,4 +305,5 @@
+                     }
+-                val poster = buildImageUrl(details?.posterPath, size = "w500")
+-                val backdrop = buildImageUrl(details?.backdropPath, size = "w1280")
++                val originalArt = language.takeIf { preferOriginalArt }
++                val poster = buildImageUrl(originalArtwork(images?.posters, originalArt) ?: details?.posterPath, size = "w500")
++                val backdrop = buildImageUrl(originalArtwork(images?.backdrops, originalArt) ?: details?.backdropPath, size = "w1280")
+ 
+@@ -308,3 +312,3 @@
+ 
+-                val logoPath = images?.logos?.let {
++                val logoPath = originalArtwork(images?.logos, originalArt) ?: images?.logos?.let {
+                     selectBestLocalizedImagePath(it, normalizedLanguage)
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/core/tmdb/OriginalArtworkTest.kt
+@@ -0,0 +1,17 @@
++package com.nuvio.tv.core.tmdb
++
++import com.nuvio.tv.data.remote.api.TmdbImage
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class OriginalArtworkTest {
++    @Test fun selectsOnlyMatchingUsableImages() {
++        val items = listOf(TmdbImage("/english", "en"), TmdbImage("", "hi"), TmdbImage("/hindi", "hi"))
++        assertEquals("/hindi", originalArtwork(items, "HI"))
++        assertNull(originalArtwork(items, "mr"))
++        assertNull(originalArtwork(items, null))
++        assertNull(originalArtwork(null, "hi"))
++    }
++}
