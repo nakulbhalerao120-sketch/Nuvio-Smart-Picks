@@ -1,0 +1,227 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettings.kt
+@@ -6,6 +6,7 @@
+     val language: String = "en",
+     val useTrailers: Boolean = true,
+     val useArtwork: Boolean = true,
++    val useOriginalTitle: Boolean = false,
+     val useBasicInfo: Boolean = true,
+     val useDetails: Boolean = true,
+     val useCredits: Boolean = true,
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/PreferredTmdbTitle.kt
+@@ -0,0 +1,4 @@
++package com.nuvio.app.features.tmdb
++
++internal fun preferredTmdbTitle(preferOriginal: Boolean, original: String?, localized: String?): String? =
++    if (preferOriginal) original?.trim()?.takeIf { it.isNotEmpty() } ?: localized else localized
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.kt
+@@ -12,7 +12,9 @@
+     fun loadUseTrailers(): Boolean?
+     fun saveUseTrailers(enabled: Boolean)
+     fun loadUseArtwork(): Boolean?
++    fun loadUseOriginalTitle(): Boolean?
+     fun saveUseArtwork(enabled: Boolean)
++    fun saveUseOriginalTitle(enabled: Boolean)
+     fun loadUseBasicInfo(): Boolean?
+     fun saveUseBasicInfo(enabled: Boolean)
+     fun loadUseDetails(): Boolean?
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.android.kt
+@@ -18,6 +18,8 @@
+     private const val languageKey = "tmdb_language"
+     private const val useTrailersKey = "tmdb_use_trailers"
+     private const val useArtworkKey = "tmdb_use_artwork"
++
++    private const val useOriginalTitleKey = "tmdb_use_original_title"
+     private const val useBasicInfoKey = "tmdb_use_basic_info"
+     private const val useDetailsKey = "tmdb_use_details"
+     private const val useCreditsKey = "tmdb_use_credits"
+@@ -32,6 +34,8 @@
+         languageKey,
+         useTrailersKey,
+         useArtworkKey,
++
++        useOriginalTitleKey,
+         useBasicInfoKey,
+         useDetailsKey,
+         useCreditsKey,
+@@ -83,8 +87,13 @@
+ 
+     actual fun loadUseArtwork(): Boolean? = loadBoolean(useArtworkKey)
+ 
++    actual fun loadUseOriginalTitle(): Boolean? = loadBoolean(useOriginalTitleKey)
++
+     actual fun saveUseArtwork(enabled: Boolean) {
+         saveBoolean(useArtworkKey, enabled)
++    }
++    actual fun saveUseOriginalTitle(enabled: Boolean) {
++        saveBoolean(useOriginalTitleKey, enabled)
+     }
+ 
+     actual fun loadUseBasicInfo(): Boolean? = loadBoolean(useBasicInfoKey)
+@@ -163,6 +172,8 @@
+         loadLanguage()?.let { put(languageKey, encodeSyncString(it)) }
+         loadUseTrailers()?.let { put(useTrailersKey, encodeSyncBoolean(it)) }
+         loadUseArtwork()?.let { put(useArtworkKey, encodeSyncBoolean(it)) }
++
++        loadUseOriginalTitle()?.let { put(useOriginalTitleKey, encodeSyncBoolean(it)) }
+         loadUseBasicInfo()?.let { put(useBasicInfoKey, encodeSyncBoolean(it)) }
+         loadUseDetails()?.let { put(useDetailsKey, encodeSyncBoolean(it)) }
+         loadUseCredits()?.let { put(useCreditsKey, encodeSyncBoolean(it)) }
+@@ -183,6 +194,8 @@
+         payload.decodeSyncString(languageKey)?.let(::saveLanguage)
+         payload.decodeSyncBoolean(useTrailersKey)?.let(::saveUseTrailers)
+         payload.decodeSyncBoolean(useArtworkKey)?.let(::saveUseArtwork)
++
++        payload.decodeSyncBoolean(useOriginalTitleKey)?.let(::saveUseOriginalTitle)
+         payload.decodeSyncBoolean(useBasicInfoKey)?.let(::saveUseBasicInfo)
+         payload.decodeSyncBoolean(useDetailsKey)?.let(::saveUseDetails)
+         payload.decodeSyncBoolean(useCreditsKey)?.let(::saveUseCredits)
+--- a/composeApp/src/iosMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.ios.kt
++++ b/composeApp/src/iosMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.ios.kt
+@@ -16,6 +16,8 @@
+     private const val languageKey = "tmdb_language"
+     private const val useTrailersKey = "tmdb_use_trailers"
+     private const val useArtworkKey = "tmdb_use_artwork"
++
++    private const val useOriginalTitleKey = "tmdb_use_original_title"
+     private const val useBasicInfoKey = "tmdb_use_basic_info"
+     private const val useDetailsKey = "tmdb_use_details"
+     private const val useCreditsKey = "tmdb_use_credits"
+@@ -30,6 +32,8 @@
+         languageKey,
+         useTrailersKey,
+         useArtworkKey,
++
++        useOriginalTitleKey,
+         useBasicInfoKey,
+         useDetailsKey,
+         useCreditsKey,
+@@ -69,8 +73,13 @@
+ 
+     actual fun loadUseArtwork(): Boolean? = loadBoolean(useArtworkKey)
+ 
++    actual fun loadUseOriginalTitle(): Boolean? = loadBoolean(useOriginalTitleKey)
++
+     actual fun saveUseArtwork(enabled: Boolean) {
+         saveBoolean(useArtworkKey, enabled)
++    }
++    actual fun saveUseOriginalTitle(enabled: Boolean) {
++        saveBoolean(useOriginalTitleKey, enabled)
+     }
+ 
+     actual fun loadUseBasicInfo(): Boolean? = loadBoolean(useBasicInfoKey)
+@@ -146,6 +155,8 @@
+         loadLanguage()?.let { put(languageKey, encodeSyncString(it)) }
+         loadUseTrailers()?.let { put(useTrailersKey, encodeSyncBoolean(it)) }
+         loadUseArtwork()?.let { put(useArtworkKey, encodeSyncBoolean(it)) }
++
++        loadUseOriginalTitle()?.let { put(useOriginalTitleKey, encodeSyncBoolean(it)) }
+         loadUseBasicInfo()?.let { put(useBasicInfoKey, encodeSyncBoolean(it)) }
+         loadUseDetails()?.let { put(useDetailsKey, encodeSyncBoolean(it)) }
+         loadUseCredits()?.let { put(useCreditsKey, encodeSyncBoolean(it)) }
+@@ -166,6 +177,8 @@
+         payload.decodeSyncString(languageKey)?.let(::saveLanguage)
+         payload.decodeSyncBoolean(useTrailersKey)?.let(::saveUseTrailers)
+         payload.decodeSyncBoolean(useArtworkKey)?.let(::saveUseArtwork)
++
++        payload.decodeSyncBoolean(useOriginalTitleKey)?.let(::saveUseOriginalTitle)
+         payload.decodeSyncBoolean(useBasicInfoKey)?.let(::saveUseBasicInfo)
+         payload.decodeSyncBoolean(useDetailsKey)?.let(::saveUseDetails)
+         payload.decodeSyncBoolean(useCreditsKey)?.let(::saveUseCredits)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepository.kt
+@@ -18,6 +18,8 @@
+     private var language = "en"
+     private var useTrailers = true
+     private var useArtwork = true
++
++    private var useOriginalTitle = false
+     private var useBasicInfo = true
+     private var useDetails = true
+     private var useCredits = true
+@@ -83,6 +85,12 @@
+         next = value,
+         update = { useArtwork = it },
+         persist = TmdbSettingsStorage::saveUseArtwork,
++    )
++    fun setUseOriginalTitle(value: Boolean) = setBoolean(
++        current = useOriginalTitle,
++        next = value,
++        update = { useOriginalTitle = it },
++        persist = TmdbSettingsStorage::saveUseOriginalTitle,
+     )
+ 
+     fun setUseBasicInfo(value: Boolean) = setBoolean(
+@@ -171,6 +179,8 @@
+         language = if (storedLanguage == null) "en" else normalizeLanguage(storedLanguage)
+         useTrailers = TmdbSettingsStorage.loadUseTrailers() ?: true
+         useArtwork = TmdbSettingsStorage.loadUseArtwork() ?: true
++
++        useOriginalTitle = TmdbSettingsStorage.loadUseOriginalTitle() ?: false
+         useBasicInfo = TmdbSettingsStorage.loadUseBasicInfo() ?: true
+         useDetails = TmdbSettingsStorage.loadUseDetails() ?: true
+         useCredits = TmdbSettingsStorage.loadUseCredits() ?: true
+@@ -193,6 +203,8 @@
+             language = language,
+             useTrailers = useTrailers,
+             useArtwork = useArtwork,
++
++            useOriginalTitle = useOriginalTitle,
+             useBasicInfo = useBasicInfo,
+             useDetails = useDetails,
+             useCredits = useCredits,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TmdbSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TmdbSettingsPage.kt
+@@ -127,6 +127,14 @@
+                     enabled = enrichmentControlsEnabled,
+                     onCheckedChange = TmdbSettingsRepository::setUseArtwork,
+                 )
++                TmdbToggleRow(
++                    isTablet = isTablet,
++                    title = "Original-language titles",
++                    description = "Prefer original titles in TMDB basic info when available.",
++                    checked = settings.useOriginalTitle,
++                    enabled = enrichmentControlsEnabled,
++                    onCheckedChange = TmdbSettingsRepository::setUseOriginalTitle,
++                )
+                 SettingsGroupDivider(isTablet = isTablet)
+                 TmdbToggleRow(
+                     isTablet = isTablet,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
+@@ -776,7 +776,7 @@
+         MetaDetails(
+             id = id,
+             type = type,
+-            name = enrichment.localizedTitle ?: "TMDB $tmdbId",
++            name = preferredTmdbTitle(TmdbSettingsRepository.uiState.value.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: "TMDB $tmdbId",
+             poster = enrichment.poster,
+             background = enrichment.backdrop,
+             logo = enrichment.logo,
+@@ -824,7 +824,7 @@
+ 
+         if (enrichment != null && settings.useBasicInfo) {
+             updated = updated.copy(
+-                name = enrichment.localizedTitle ?: updated.name,
++                name = preferredTmdbTitle(settings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: updated.name,
+                 description = enrichment.description ?: updated.description,
+                 imdbRating = updated.imdbRating?.takeIf { it.isNotBlank() }
+                     ?: enrichment.rating?.formatRating(),
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/PreferredTmdbTitleTest.kt
+@@ -0,0 +1,12 @@
++package com.nuvio.app.features.tmdb
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class PreferredTmdbTitleTest {
++    @Test fun originalIsOptInAndFallsBack() {
++        assertEquals("Local", preferredTmdbTitle(false, "Original", "Local"))
++        assertEquals("Local", preferredTmdbTitle(true, " ", "Local"))
++        assertEquals("Original", preferredTmdbTitle(true, " Original ", "Local"))
++    }
++}

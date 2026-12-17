@@ -77,7 +77,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **More Like This → View All** — Pending source and device review.
 - **Episode navigator** — Enhanced e4cf7b5 search and sorting adapted as a season dialog. Android uses Find or sort episodes above multi-episode lists. Fire TV uses long-press on a season tab. Exact numeric filtering replaces jumping in the underlying list. No sticky header. Physical remote and keyboard review outstanding.
 - **Progress on episode cards** — Android DetailSeriesContent renders NuvioProgressBar in both layouts. Fire TV EpisodesSection checks isInProgress before drawing progress. Device review pending.
-- **Original-language titles** — Pending source and device review.
+- **Original-language titles** — Partial. Opt-in TMDB title preference in Android and TV details with localized fallback. Original artwork, remaining surfaces and device checks pending.
 - **Budget and revenue** — TMDB details and enrichment on Android and TV carry positive dollar figures into DetailAdditionalInfoSection and MetaDetailsScreen. Test coverage includes unknown amounts and figures above 32-bit limits. Device review pending.
 - **Icon action row** — Pending source and device review.
 - **Download button** — Downloads screen switch defaults on and persists per device. Android pins Download beside Play and keeps it in the menu while Shuffle owns the pinned slot. Fire TV gates movie and episode actions in MetaDetailsScreen. Check remote focus and small-screen layouts on hardware.
