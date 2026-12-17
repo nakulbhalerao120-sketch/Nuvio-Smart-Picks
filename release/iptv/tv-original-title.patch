@@ -1,0 +1,175 @@
+--- a/app/src/main/java/com/nuvio/tv/domain/model/TmdbSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/domain/model/TmdbSettings.kt
+@@ -8,6 +8,7 @@
+     val language: String = "en",
+     // Group: Artwork (logo, backdrop)
+     val useArtwork: Boolean = true,
++    val useOriginalTitle: Boolean = false,
+     // Group: Basic Info (description, genres, rating)
+     val useBasicInfo: Boolean = true,
+     // Group: Details (runtime, status, country, language)
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/domain/model/PreferredTmdbTitle.kt
+@@ -0,0 +1,4 @@
++package com.nuvio.tv.domain.model
++
++internal fun preferredTmdbTitle(preferOriginal: Boolean, original: String?, localized: String?): String? =
++    if (preferOriginal) original?.trim()?.takeIf { it.isNotEmpty() } ?: localized else localized
+--- a/app/src/main/java/com/nuvio/tv/data/local/TmdbSettingsDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/TmdbSettingsDataStore.kt
+@@ -37,6 +37,8 @@
+     private val enrichContinueWatchingKey = booleanPreferencesKey("tmdb_enrich_continue_watching")
+     private val languageKey = stringPreferencesKey("tmdb_language")
+     private val useArtworkKey = booleanPreferencesKey("tmdb_use_artwork")
++
++    private val useOriginalTitleKey = booleanPreferencesKey("tmdb_use_original_title")
+     private val useBasicInfoKey = booleanPreferencesKey("tmdb_use_basic_info")
+     private val useDetailsKey = booleanPreferencesKey("tmdb_use_details")
+     private val useCreditsKey = booleanPreferencesKey("tmdb_use_credits")
+@@ -56,6 +58,8 @@
+                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
+                 language = prefs[languageKey] ?: "en",
+                 useArtwork = prefs[useArtworkKey] ?: true,
++
++                useOriginalTitle = prefs[useOriginalTitleKey] ?: false,
+                 useBasicInfo = prefs[useBasicInfoKey] ?: true,
+                 useDetails = prefs[useDetailsKey] ?: true,
+                 useCredits = prefs[useCreditsKey] ?: true,
+@@ -88,6 +92,9 @@
+ 
+     suspend fun setUseArtwork(enabled: Boolean) {
+         store().edit { it[useArtworkKey] = enabled }
++    }
++    suspend fun setUseOriginalTitle(enabled: Boolean) {
++        store().edit { it[useOriginalTitleKey] = enabled }
+     }
+ 
+     suspend fun setUseBasicInfo(enabled: Boolean) {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/TmdbSettingsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/TmdbSettingsViewModel.kt
+@@ -53,6 +53,7 @@
+                 }
+             }
+             is TmdbSettingsEvent.ToggleArtwork -> update { dataStore.setUseArtwork(event.enabled) }
++            is TmdbSettingsEvent.ToggleOriginalTitle -> update { dataStore.setUseOriginalTitle(event.enabled) }
+             is TmdbSettingsEvent.ToggleBasicInfo -> update { dataStore.setUseBasicInfo(event.enabled) }
+             is TmdbSettingsEvent.ToggleDetails -> update { dataStore.setUseDetails(event.enabled) }
+             is TmdbSettingsEvent.ToggleCredits -> update { dataStore.setUseCredits(event.enabled) }
+@@ -77,6 +78,7 @@
+     val enrichContinueWatching: Boolean = true,
+     val language: String = "en",
+     val useArtwork: Boolean = true,
++    val useOriginalTitle: Boolean = false,
+     val useBasicInfo: Boolean = true,
+     val useDetails: Boolean = true,
+     val useCredits: Boolean = true,
+@@ -94,6 +96,7 @@
+         enrichContinueWatching = settings.enrichContinueWatching,
+         language = settings.language,
+         useArtwork = settings.useArtwork,
++        useOriginalTitle = settings.useOriginalTitle,
+         useBasicInfo = settings.useBasicInfo,
+         useDetails = settings.useDetails,
+         useCredits = settings.useCredits,
+@@ -113,6 +116,7 @@
+     data class ToggleEnrichContinueWatching(val enabled: Boolean) : TmdbSettingsEvent()
+     data class SetLanguage(val language: String) : TmdbSettingsEvent()
+     data class ToggleArtwork(val enabled: Boolean) : TmdbSettingsEvent()
++    data class ToggleOriginalTitle(val enabled: Boolean) : TmdbSettingsEvent()
+     data class ToggleBasicInfo(val enabled: Boolean) : TmdbSettingsEvent()
+     data class ToggleDetails(val enabled: Boolean) : TmdbSettingsEvent()
+     data class ToggleCredits(val enabled: Boolean) : TmdbSettingsEvent()
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/TmdbSettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/TmdbSettingsScreen.kt
+@@ -169,6 +169,15 @@
+                         onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleArtwork(!uiState.useArtwork)) }
+                     )
+                 }
++                item(key = "tmdb_original_title") {
++                    SettingsToggleRow(
++                        title = "Original-language titles",
++                        subtitle = "Prefer original titles in TMDB basic info when available.",
++                        checked = uiState.useOriginalTitle,
++                        enabled = uiState.enabled,
++                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleOriginalTitle(!uiState.useOriginalTitle)) }
++                    )
++                }
+ 
+                 item(key = "tmdb_basic_info") {
+                     SettingsToggleRow(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+@@ -986,7 +986,7 @@
+             id = itemId,
+             type = type,
+             rawType = itemType,
+-            name = enrichment.localizedTitle ?: enrichment.originalTitle
++            name = com.nuvio.tv.domain.model.preferredTmdbTitle(settings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: enrichment.originalTitle
+                 ?: context.getString(R.string.detail_tmdb_fallback_title, tmdbId),
+             poster = enrichment.poster,
+             posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
+@@ -1770,7 +1770,7 @@
+ 
+         if (enrichment != null && settings.useBasicInfo) {
+             updated = updated.copy(
+-                name = enrichment.localizedTitle ?: updated.name,
++                name = com.nuvio.tv.domain.model.preferredTmdbTitle(settings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: updated.name,
+                 description = enrichment.description ?: updated.description
+             )
+             if (enrichment.genres.isNotEmpty()) {
+--- a/app/src/main/java/com/nuvio/tv/core/tmdb/MetaPreviewEnricher.kt
++++ b/app/src/main/java/com/nuvio/tv/core/tmdb/MetaPreviewEnricher.kt
+@@ -106,7 +106,7 @@
+ 
+         if (settings.useBasicInfo) {
+             enriched = enriched.copy(
+-                name = enrichment.localizedTitle ?: enriched.name,
++                name = com.nuvio.tv.domain.model.preferredTmdbTitle(settings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: enriched.name,
+                 description = enrichment.description ?: enriched.description,
+                 genres = if (enrichment.genres.isNotEmpty()) enrichment.genres else enriched.genres,
+                 imdbRating = enriched.imdbRating
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/collection/FolderDetailViewModel.kt
+@@ -1636,7 +1636,7 @@
+                                 if (tmdbSettings.useBasicInfo) {
+                                     val isModern = _uiState.value.homeLayout == HomeLayout.MODERN
+                                     result = result.copy(
+-                                        name = if (isModern) enrichment.localizedTitle ?: result.name else result.name,
++                                        name = if (isModern) com.nuvio.tv.domain.model.preferredTmdbTitle(tmdbSettings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: result.name else result.name,
+                                         description = enrichment.description ?: result.description,
+                                         genres = if (enrichment.genres.isNotEmpty()) enrichment.genres else result.genres
+                                     )
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelPresentationPipeline.kt
+@@ -1006,7 +1006,7 @@
+             // Live TV fork: a single recording keeps its episode's description.
+             val ownDescription = merged.description?.takeIf { com.nuvio.tv.livetv.home.SavedHomeIds.keepsOwnDescription(itemId) }
+             merged = merged.copy(
+-                name = if (isModernLayout) enrichment.localizedTitle ?: merged.name else merged.name,
++                name = if (isModernLayout) com.nuvio.tv.domain.model.preferredTmdbTitle(currentTmdbSettings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: merged.name else merged.name,
+                 description = ownDescription ?: enrichment.description ?: merged.description,
+                 genres = if (enrichment.genres.isNotEmpty()) enrichment.genres else merged.genres
+             )
+@@ -1240,6 +1240,7 @@
+         append(':')
+         append(settings.language)
+         append(':')
++        append(settings.useOriginalTitle)
+         append(settings.useArtwork)
+         append(':')
+         append(settings.useBasicInfo)
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/domain/model/PreferredTmdbTitleTest.kt
+@@ -0,0 +1,12 @@
++package com.nuvio.tv.domain.model
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class PreferredTmdbTitleTest {
++    @Test fun originalIsOptInAndFallsBack() {
++        assertEquals("Local", preferredTmdbTitle(false, "Original", "Local"))
++        assertEquals("Local", preferredTmdbTitle(true, " ", "Local"))
++        assertEquals("Original", preferredTmdbTitle(true, " Original ", "Local"))
++    }
++}
