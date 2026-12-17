@@ -1,0 +1,84 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
+@@ -136,6 +136,7 @@
+     viewModel: LibraryViewModel = hiltViewModel(),
+     serversViewModel: LibraryServersViewModel = hiltViewModel(),
+     showBuiltInHeader: Boolean = true,
++    onOpenCalendar: () -> Unit,
+     onOpenDownloads: () -> Unit,
+     onNavigateToDetail: (String, String, String?) -> Unit,
+     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
+@@ -402,6 +403,13 @@
+                             )
+                         }
+                     }
++                    Button(
++                        onClick = onOpenCalendar,
++                        colors = ButtonDefaults.colors(
++                            containerColor = NuvioTheme.colors.BackgroundCard,
++                            contentColor = NuvioTheme.colors.TextPrimary
++                        )
++                    ) { Text("Calendar") }
+                     Button(
+                         onClick = onOpenDownloads,
+                         colors = ButtonDefaults.colors(
+--- a/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
+@@ -1682,6 +1682,7 @@
+ 
+         rootComposable(Screen.Library.route) {
+             LibraryScreen(
++                onOpenCalendar = { navController.navigate(Screen.Calendar.route) { launchSingleTop = true } },
+                 onOpenDownloads = { navController.navigate(Screen.PlaylistDownloads.route) },
+                 showBuiltInHeader = !hideBuiltInHeaders,
+                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+--- a/app/src/main/java/com/nuvio/tv/livetv/calendar/CalendarScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/calendar/CalendarScreen.kt
+@@ -97,7 +97,10 @@
+ import java.time.temporal.ChronoUnit
+ 
+ private enum class CalTab { UPCOMING, RECENT, AIRING, FOLLOWING, HIDDEN }
+-private enum class CalKind { ALL, SHOWS, MOVIES, SPORTS, ON_TV }
++private enum class CalKind { ALL, SHOWS, MOVIES, SPORTS, ON_TV, LIBRARY }
++
++internal fun isSavedEpisode(kind: CalendarKind, reasons: Set<CalendarReason>) =
++    kind == CalendarKind.EPISODE && CalendarReason.LIBRARY in reasons
+ 
+ private val CARD_W = 208.dp
+ /** Holding Up/Down in the List view moves one row this often (ms). */
+@@ -239,7 +242,9 @@
+     val today = LocalDate.now()
+     val all = state.entries
+     val zone = ZoneId.systemDefault()
+-    val filtered = if (kind == CalKind.ON_TV) {
++    val filtered = if (kind == CalKind.LIBRARY) {
++        remember(all) { all.filter { isSavedEpisode(it.kind, it.reasons) } }
++    } else if (kind == CalKind.ON_TV) {
+         // Live status also reads scheduler and recorder state; keep it fresh on every redraw.
+         all.filter { it.guide != null || viewModel.status(it).let { st -> st.waitRecord || st.waitRemind || st.series || st.recordedId != null } }
+     } else {
+@@ -472,6 +477,7 @@
+                         CalTab.UPCOMING, CalTab.RECENT -> {
+                             val switchShown = tab == CalTab.RECENT && !grid
+                             Pill("All", kind == CalKind.ALL, quiet = true) { kind = CalKind.ALL; heroKey = null }
++                            Pill("Library", kind == CalKind.LIBRARY, quiet = true) { kind = CalKind.LIBRARY; heroKey = null }
+                             Pill("Shows", kind == CalKind.SHOWS, quiet = true) { kind = CalKind.SHOWS; heroKey = null }
+                             Pill("Movies", kind == CalKind.MOVIES, quiet = true) { kind = CalKind.MOVIES; heroKey = null }
+                             if (kind == CalKind.SPORTS || all.any { it.kind == CalendarKind.GAME }) Pill("Sports", kind == CalKind.SPORTS, quiet = true) { kind = CalKind.SPORTS; heroKey = null }
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/livetv/calendar/LibraryCalendarTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.tv.livetv.calendar
++
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class LibraryCalendarTest {
++    @Test fun onlySavedEpisodes() {
++        val saved = setOf(CalendarReason.BELL, CalendarReason.LIBRARY)
++        assertTrue(isSavedEpisode(CalendarKind.EPISODE, saved))
++        assertFalse(isSavedEpisode(CalendarKind.MOVIE, saved))
++        assertFalse(isSavedEpisode(CalendarKind.EPISODE, setOf(CalendarReason.WATCHING)))
++    }
++}

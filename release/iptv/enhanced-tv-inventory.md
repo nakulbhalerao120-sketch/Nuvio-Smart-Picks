@@ -99,7 +99,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Library
 
-- **Library Calendar** — Pending source and device review.
+- **Library Calendar** — Android LibraryScreen already routes to CalendarRepository with library items. TV Library opens Calendar with a Library filter for saved series episodes. Check remote focus and release date coverage on devices.
 - **WeTrakr Library** — No dedicated WeTrakr Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
 - **AniList Library** — Both native trees have anime identifiers through SIMKL. Direct library browsing still requires the AniList account integration.
 - **PublicMetaDB Library** — No dedicated PublicMetaDB Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
