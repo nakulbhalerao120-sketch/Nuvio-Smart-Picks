@@ -1,0 +1,183 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+@@ -1406,6 +1406,15 @@
+         commentsLoadMoreJob?.cancel()
+     }
+ 
++    internal suspend fun relatedPage(meta: Meta, page: Int): List<com.nuvio.tv.domain.model.MetaPreview> {
++        val settings = tmdbSettingsDataStore.settings.first()
++        val type = resolveTmdbContentType(meta)
++        val id = tmdbService.ensureTmdbId(meta.id, type.toApiString(), fallbackImdbId = meta.imdbId)
++            ?: tmdbService.ensureTmdbId(itemId, itemType, fallbackImdbId = meta.imdbId)
++            ?: return emptyList()
++        return tmdbMetadataService.fetchMoreLikeThis(id, type, settings.language, 20, page)
++    }
++
+     private fun loadMoreLikeThisAsync(meta: Meta) {
+         moreLikeThisJob?.cancel()
+         moreLikeThisJob = viewModelScope.launch {
+--- a/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbMetadataService.kt
++++ b/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbMetadataService.kt
+@@ -642,11 +642,12 @@
+         tmdbId: String,
+         contentType: ContentType,
+         language: String = "en",
+-        maxItems: Int = 12
++        maxItems: Int = 12,
++        page: Int = 1
+     ): List<MetaPreview> = withContext(ioDispatcher) {
+         val normalizedLanguage = normalizeTmdbLanguage(language)
+         val itemLimit = maxItems.coerceAtLeast(1)
+-        val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage:more_like:$itemLimit"
++        val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage:more_like:$itemLimit:$page"
+         moreLikeThisCache[cacheKey]?.let { return@withContext it }
+ 
+         val numericId = tmdbId.toIntOrNull() ?: return@withContext emptyList()
+@@ -664,13 +665,13 @@
+ 
+         try {
+             val recommendations = when (tmdbType) {
+-                "tv" -> tmdbApi.getTvRecommendations(numericId, TMDB_API_KEY, normalizedLanguage).body()
+-                else -> tmdbApi.getMovieRecommendations(numericId, TMDB_API_KEY, normalizedLanguage).body()
++                "tv" -> tmdbApi.getTvRecommendations(numericId, TMDB_API_KEY, normalizedLanguage, page).body()
++                else -> tmdbApi.getMovieRecommendations(numericId, TMDB_API_KEY, normalizedLanguage, page).body()
+             }
+ 
+             val rawResults = recommendations?.results.orEmpty().ifEmpty {
+-                if (tmdbType == "tv") tmdbApi.getSimilarShows(numericId, TMDB_API_KEY, normalizedLanguage).body()?.results.orEmpty()
+-                else tmdbApi.getSimilarMovies(numericId, TMDB_API_KEY, normalizedLanguage).body()?.results.orEmpty()
++                if (tmdbType == "tv") tmdbApi.getSimilarShows(numericId, TMDB_API_KEY, normalizedLanguage, page).body()?.results.orEmpty()
++                else tmdbApi.getSimilarMovies(numericId, TMDB_API_KEY, normalizedLanguage, page).body()?.results.orEmpty()
+             }
+                 .filter { it.id > 0 }
+             val languageCode = normalizedLanguage.substringBefore("-")
+@@ -745,7 +746,7 @@
+                 }.awaitAll().filterNotNull()
+             }
+ 
+-            if (items.isNotEmpty()) moreLikeThisCache[cacheKey] = items
++            if (page == 1 && items.isNotEmpty()) moreLikeThisCache[cacheKey] = items
+             items
+         } catch (e: Exception) {
+             Log.w(TAG, "Failed to fetch recommendations for $tmdbId: ${e.message}")
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -975,6 +975,7 @@
+                     detailImdbRatingsVisibility = uiState.detailImdbRatingsVisibility,
+                     isMovieWatched = uiState.isMovieWatched,
+                     isMovieWatchedPending = uiState.isMovieWatchedPending,
++                    loadRelatedPage = { page -> viewModel.relatedPage(meta, page) },
+                     moreLikeThis = uiState.moreLikeThis,
+                     moreLikeThisSource = uiState.moreLikeThisSource,
+                     posterCardCornerRadiusDp = posterCardCornerRadiusDp,
+@@ -1330,6 +1331,7 @@
+     isMovieWatched: Boolean,
+     isMovieWatchedPending: Boolean,
+     moreLikeThis: List<MetaPreview>,
++    loadRelatedPage: suspend (Int) -> List<MetaPreview>,
+     moreLikeThisSource: MoreLikeThisSource?,
+     posterCardCornerRadiusDp: Int = 12,
+     collection: List<MetaPreview>,
+@@ -3002,6 +3004,8 @@
+                 item(key = "related") {
+                     Column {
+                         Text(strTabMoreLikeThis, style = MaterialTheme.typography.titleLarge)
++                        RelatedGridButton(meta.id, moreLikeThis, moreLikeThisSource == MoreLikeThisSource.TMDB,
++                            load = loadRelatedPage, select = { onNavigateToDetail(it.id, it.apiType, null) })
+                         MoreLikeThisSection(
+                             items = moreLikeThis,
+                             listState = moreLikeThisListState,
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt
+@@ -0,0 +1,78 @@
++package com.nuvio.tv.ui.screens.detail
++
++import com.nuvio.tv.domain.model.MetaPreview
++import androidx.compose.foundation.*
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.grid.*
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.window.Dialog
++import androidx.compose.ui.window.DialogProperties
++import coil3.compose.AsyncImage
++import kotlinx.coroutines.CancellationException
++
++internal fun <T> mergeRelated(current: List<T>, incoming: List<T>, key: (T) -> String) =
++    (current + incoming).distinctBy(key)
++
++@Composable
++private fun RelatedButton(text: String, click: () -> Unit) {
++    var focused by remember { mutableStateOf(false) }
++    BasicText(text, Modifier.onFocusChanged { focused = it.isFocused }
++        .background(if (focused) Color(0xFF1166CC) else Color(0xFF202530))
++        .clickable(onClick = click).padding(12.dp), style = TextStyle(color = Color.White, fontSize = 15.sp))
++}
++
++@Composable
++internal fun RelatedGridButton(id: String, initial: List<MetaPreview>, paged: Boolean,
++    load: suspend (Int) -> List<MetaPreview>, select: (MetaPreview) -> Unit) {
++    var open by remember(id, paged) { mutableStateOf(false) }
++    RelatedButton("View all") { open = true }
++    if (!open) return
++    Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
++        var entries by remember { mutableStateOf(initial) }
++        var page by remember { mutableStateOf(1) }
++        var ended by remember { mutableStateOf(!paged) }
++        var failed by remember { mutableStateOf(false) }
++        Column(Modifier.fillMaxSize().background(Color(0xFF101116)).safeDrawingPadding().padding(16.dp)) {
++            RelatedButton("Close · More Like This") { open = false }
++            LazyVerticalGrid(columns = GridCells.Adaptive(118.dp), modifier = Modifier.weight(1f),
++                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
++                items(entries.size) { index ->
++                    val entry = entries[index]
++                    var focused by remember { mutableStateOf(false) }
++                    Column(Modifier.onFocusChanged { focused = it.isFocused }
++                        .border(2.dp, if (focused) Color.Cyan else Color.Transparent)
++                        .clickable { open = false; select(entry) }.padding(4.dp)) {
++                        AsyncImage(model = entry.poster, contentDescription = null,
++                            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentScale = ContentScale.Crop)
++                        BasicText(entry.name, style = TextStyle(color = Color.White), maxLines = 2)
++                    }
++                }
++                if (!ended) item(span = { GridItemSpan(maxLineSpan) }) {
++                    if (failed) RelatedButton("Retry") { failed = false }
++                    else {
++                        BasicText("Loading…", style = TextStyle(color = Color.White))
++                        LaunchedEffect(page) {
++                            try {
++                                val batch = load(page)
++                                val merged = mergeRelated(entries, batch) { it.id + "|" + it.apiType }
++                                ended = batch.isEmpty() || (page > 1 && merged.size == entries.size) || page >= 500
++                                entries = merged
++                                page++
++                            } catch (cancelled: CancellationException) {
++                                throw cancelled
++                            } catch (_: Exception) { failed = true }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/detail/RelatedGridTest.kt
+@@ -0,0 +1,10 @@
++package com.nuvio.tv.ui.screens.detail
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class RelatedGridTest {
++    @Test fun preservesRailOrderAcrossOverlappingPages() {
++        assertEquals(listOf(2, 1, 3), mergeRelated(listOf(2, 1), listOf(1, 3, 3)) { it.toString() })
++    }
++}

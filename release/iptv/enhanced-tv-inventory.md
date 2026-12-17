@@ -74,7 +74,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Details & discovery
 
-- **More Like This → View All** — Pending source and device review.
+- **More Like This → View All** — Grid on both platforms with TMDB paging and duplicate removal. Trakt and SIMKL show supplied entries only. Device checks pending.
 - **Episode navigator** — Enhanced e4cf7b5 search and sorting adapted as a season dialog. Android uses Find or sort episodes above multi-episode lists. Fire TV uses long-press on a season tab. Exact numeric filtering replaces jumping in the underlying list. No sticky header. Physical remote and keyboard review outstanding.
 - **Progress on episode cards** — Android DetailSeriesContent renders NuvioProgressBar in both layouts. Fire TV EpisodesSection checks isInProgress before drawing progress. Device review pending.
 - **Original-language titles** — Partial. Opt-in TMDB title preference in Android and TV details with localized fallback. TMDB details also prefer matching original posters, backdrops and logos independently. Other surfaces and device checks pending.
