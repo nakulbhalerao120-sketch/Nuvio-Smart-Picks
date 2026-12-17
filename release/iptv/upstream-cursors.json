@@ -1,13 +1,13 @@
 {
   "enhanced": {
     "repo": "luqmanfadlli/NuvioMobile-Enhanced",
-    "tag": "1.1.0-beta.8",
-    "sha": "e4cf7b58cfb98c086405de9a11ce8f03e85f5e5e"
+    "tag": "1.1.0-beta.9",
+    "sha": "0fd2c2881f4bcd0fbe666003ec098cbf54ed5a68"
   },
   "tv": {
     "repo": "NuvioMedia/NuvioTV",
     "tag": "1.2.0-beta.7",
     "sha": "0beceefaaf0e091240f6d3b08933cc11cb406654"
   },
-  "tvCode": 1175
+  "tvCode": 1176
 }
