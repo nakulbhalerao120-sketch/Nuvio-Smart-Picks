@@ -24,7 +24,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Tap-to-seek on the timeline** — Android PlayerTimeline uses the same Material Slider change and finish callbacks as Enhanced beta 7. TV PlayerScreen supports remote seeking. Verify taps and remote response on devices.
 - **Volume Boost** — Android AudioTrackModal and TV PlayerScreen expose audio amplification on supported engines. Enhanced swipe above 100% on mobile remains to verify.
-- **Stream Quality Chooser** — Pending source and device review.
+- **Stream Quality Chooser** — Media3 adaptive video resolution selection in the track overlay on both devices. Auto clears video overrides only. MPV and device checks pending.
 - **Info Button** — Both players render StreamInfoOverlay. Control placement in each layout and hardware checks pending.
 - **Picture in Picture button** — Android shared control header calls PlayerPictureInPictureManager on capable devices. No manual PiP entry in native TV. Fire TV capability testing pending.
 - **Gesture readouts** — Android PlayerScreenRuntimeGestureActions populates seek target, signed delta and volume/brightness level. PlayerGestureOverlay renders both layouts. Fire TV uses remote input. Verify readings on hardware.
@@ -61,7 +61,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Xtream** — Native implementation identified in XtreamClient.kt on Android and the get_live_streams path in LiveTvRepository.kt on TV. End-to-end parity with Enhanced remains unverified.
 - **Stalker Portal** — Native implementation identified in StalkerClient.kt and StalkerGateway.kt on both platforms. End-to-end parity with Enhanced remains unverified.
 - **TV guide (EPG)** — Native implementation identified in XmltvParser.kt on both platforms. End-to-end parity with Enhanced remains unverified.
-- **Quality chooser** — Pending source and device review.
+- **Quality chooser** — Same Media3 menu for multiresolution live channels using the player track overlay. Dedicated IPTV players and remote focus need device checks.
 - **DRM channels** — Partial. Both M3uParser implementations and M3uParserDrmTest cover Kodi playlist properties. Fire TV LiveTvMediaSourceBuilder handles Widevine and ClearKey. Android MultiviewMediaSource handles Widevine and the player has ClearKeyDrmSessionManager. Main Android license propagation and libmpv parity remain unverified. Test with licensed fixtures. Device verification pending.
 - **Category search** — Released for Android (195) and Fire TV (1115). Both passed CI. Physical device verification is pending.
 - **Show Live TV in navigation** — Android LiveTvSettingsPage and MainTabsDestination use showInSidebar. Fire TV SideMenuSettingsContent toggles the same setting. Android currently allows navigation with no configured source. Check first-run setup access before adding the upstream source gate. Device verification pending.

@@ -1,0 +1,125 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/AudioSelectionOverlay.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/AudioSelectionOverlay.kt
+@@ -71,6 +71,7 @@
+ 
+ @Composable
+ internal fun AudioSelectionOverlay(
++    qualityMenu: @Composable () -> Unit = {},
+     visible: Boolean,
+     tracks: List<TrackInfo>,
+     selectedIndex: Int,
+@@ -195,6 +196,7 @@
+                 modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
+             ) {
+                 Column(modifier = Modifier.width(444.dp)) {
++                    qualityMenu()
+                     AudioTracksContent(
+                         tracks = tracks,
+                         selectedIndex = selectedIndex,
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -2231,6 +2231,7 @@
+ 
+         // Audio track dialog
+         AudioSelectionOverlay(
++            qualityMenu = { viewModel.exoPlayer?.let { AdaptiveQualityMenu(it) } },
+             visible = uiState.showAudioOverlay,
+             tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks },
+             selectedIndex = uiState.serverAudioTracks.firstOrNull { it.isSelected }?.index ?: uiState.selectedAudioTrackIndex,
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/AdaptiveQualityMenu.kt
+@@ -0,0 +1,80 @@
++package com.nuvio.tv.ui.screens.player
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.window.Dialog
++import androidx.media3.common.C
++import androidx.media3.common.Player
++import androidx.media3.common.Tracks
++import androidx.media3.common.TrackSelectionOverride
++import androidx.media3.common.TrackSelectionParameters
++
++internal fun qualityHeights(values: List<Int>) =
++    values.filter { it > 0 }.distinct().sortedDescending().takeIf { it.size > 1 }.orEmpty()
++
++@Composable
++private fun QualityOption(label: String, action: () -> Unit) {
++    var focused by remember { mutableStateOf(false) }
++    BasicText(label, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
++        .background(if (focused) Color(0xFF176BC4) else Color(0xFF202530))
++        .clickable(onClick = action).padding(12.dp),
++        style = TextStyle(color = Color.White, fontSize = 15.sp))
++}
++
++@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
++@Composable
++internal fun AdaptiveQualityMenu(player: Player) {
++    var tracks by remember(player) { mutableStateOf(player.currentTracks) }
++    var parameters by remember(player) { mutableStateOf(player.trackSelectionParameters) }
++    DisposableEffect(player) {
++        val listener = object : Player.Listener {
++            override fun onTracksChanged(value: Tracks) { tracks = value }
++            override fun onTrackSelectionParametersChanged(value: TrackSelectionParameters) {
++                parameters = value
++            }
++        }
++        player.addListener(listener)
++        onDispose { player.removeListener(listener) }
++    }
++    val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
++    val group = groups.firstOrNull { it.isSelected } ?: groups.firstOrNull() ?: return
++    val supported = (0 until group.length).filter { group.isTrackSupported(it) }
++    val heights = qualityHeights(supported.map { group.getTrackFormat(it).height })
++    if (heights.isEmpty() || !player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)) return
++    val current = supported.firstOrNull { group.isTrackSelected(it) }?.let { group.getTrackFormat(it).height }
++    val auto = parameters.overrides[group.mediaTrackGroup] == null
++    var open by remember(player, group.mediaTrackGroup) { mutableStateOf(false) }
++    val status = if (auto) "Auto" else "Manual"
++    QualityOption("Video quality · " + status + (current?.takeIf { it > 0 }?.let { " · ${it}p" } ?: "")) { open = true }
++    if (open) Dialog(onDismissRequest = { open = false }) {
++        Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
++            QualityOption("Auto") {
++                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
++                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
++                open = false
++            }
++            heights.forEach { height ->
++                QualityOption("${height}p") {
++                    val index = supported.filter { group.getTrackFormat(it).height == height }
++                        .maxByOrNull { group.getTrackFormat(it).bitrate }
++                    if (index != null && player.currentTracks.groups.any { it.mediaTrackGroup == group.mediaTrackGroup }) {
++                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
++                            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
++                    }
++                    open = false
++                }
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/QualityHeightsTest.kt
+@@ -0,0 +1,11 @@
++package com.nuvio.tv.ui.screens.player
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class QualityHeightsTest {
++    @Test fun ignoresUnknownAndSingleResolutions() {
++        assertEquals(emptyList<Int>(), qualityHeights(listOf(-1, 720, 720)))
++        assertEquals(listOf(1080, 720), qualityHeights(listOf(720, 0, 1080, 720)))
++    }
++}
