@@ -335,23 +335,15 @@
                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
                      Box(Modifier.size(iconSize).graphicsLayer { translationY = 2.dp.toPx() * labelFraction }) {
                          when {
-@@ -133,12 +152,15 @@
+@@ -133,6 +152,7 @@
      motion: JellyMotion,
      compactSize: Boolean,
      modifier: Modifier,
 +    inlineLabels: Boolean = false,
-+    defaultIconColorOverride: Color? = null,
  ) {
      val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
      Row(modifier.padding(horizontal = 4.dp).selectableGroup()) {
-         items.forEachIndexed { index, item ->
-             val visualIndex = visualNavIndex(index, items.size, isRtl)
-             val onClick = {
-+                JellySelectionSource.lastDragCommit = null
-                 motion.select(visualIndex)
-                 item.onClick()
-             }
-@@ -159,7 +181,25 @@
+@@ -159,7 +179,25 @@
                      },
                  contentAlignment = Alignment.Center,
              ) {
@@ -368,7 +360,7 @@
 +                        verticalAlignment = Alignment.CenterVertically,
 +                    ) {
 +                        Box(if (compactSize) Modifier.size(24.dp) else Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-+                            item.content(onClick, defaultIconColorOverride)
++                            item.content(onClick)
 +                        }
 +                        Box(Modifier.alpha(0f)) {
 +                            InlineJellyLabel(item.label, labelFraction, Color.Transparent, active = false)
@@ -378,16 +370,7 @@
                      Column(
                          modifier = Modifier.graphicsLayer {
                              val frame = motion.frame
-@@ -175,7 +215,7 @@
-                                 .then(if (compactSize) Modifier.size(24.dp) else Modifier)
-                                 .graphicsLayer { translationY = 2.dp.toPx() * labelFraction },
-                         ) {
--                            item.content(onClick)
-+                            item.content(onClick, defaultIconColorOverride)
-                         }
-                         Spacer(Modifier.height(labelHeight * labelFraction))
-                     }
-@@ -184,3 +224,30 @@
+@@ -184,3 +222,30 @@
          }
      }
  }
