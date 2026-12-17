@@ -884,13 +884,13 @@
 +SOFTWARE.
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-@@ -236,2 +236,6 @@
-         val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
+@@ -235,2 +235,6 @@
+         }
 +        val animePrefs = applicationContext.getSharedPreferences("anime_video", 0)
 +        com.nuvio.app.features.player.AnimeOptions.initialize(animePrefs.getBoolean("upscale", false), animePrefs.getInt("sharpness", 0)) { on, level ->
 +            animePrefs.edit().putBoolean("upscale", on).putInt("sharpness", level).apply()
 +        }
-         com.nuvio.app.features.home.components.HomeArtworkStyle.initialize(heroPrefs.getBoolean("card", false)) { enabled ->
+         val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt
 @@ -102,2 +102,3 @@
