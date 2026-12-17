@@ -1,0 +1,51 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt
+@@ -87,6 +87,8 @@
+             val currentActiveColor = if (activeSlot == 0) slotColors.first else slotColors.second
+             if (artwork == null) {
+                 if (currentActiveColor == Color.Transparent) return@collectLatest
++                // Cancel this fade if the next focused card arrives during navigation.
++                delay(180L)
+                 // Fade to transparent: put transparent on the incoming slot
+                 val nextSlot = 1 - activeSlot
+                 slotColors = if (nextSlot == 0) {
+@@ -107,6 +109,7 @@
+                     delay(CLASSIC_FOCUS_GRADIENT_CACHE_RETRY_MS)
+                     resolved = resolveArtworkColor(context, artwork, fallbackColor)
+                 }
++                if (!resolved.cacheable && currentActiveColor != Color.Transparent) delay(250L)
+                 if (resolved.cacheable) colorCache[artwork] = resolved.color
+                 resolved.color
+             }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -63,6 +63,7 @@
+ import androidx.compose.runtime.withFrameNanos
+ import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.ui.Modifier
++import com.nuvio.tv.ui.screens.home.heroTint
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.focus.FocusDirection
+ import androidx.compose.ui.focus.FocusRequester
+@@ -3409,12 +3410,19 @@
+                 alignment = Alignment.TopEnd
+             )
+         }
++        val tintEnabled = com.nuvio.tv.ui.screens.home.HeroTint.enabled
++        val framing = com.nuvio.tv.ui.screens.home.rememberBackdropFocusState(
++            if (tintEnabled) backdropRequest.data as? String else null
++        )
+         AsyncImage(
+             model = backdropRequest,
+             contentDescription = null,
+-            modifier = Modifier.fillMaxSize(),
++            modifier = Modifier.fillMaxSize().heroTint(framing.profile),
+             alpha = backdropAlphaState.value,
+-            onSuccess = { showHeroBackdropUnderlay = false },
++            onSuccess = {
++                showHeroBackdropUnderlay = false
++                if (tintEnabled) framing.onImageLoaded(it.result.image)
++            },
+             contentScale = ContentScale.Crop,
+             alignment = Alignment.TopEnd
+         )

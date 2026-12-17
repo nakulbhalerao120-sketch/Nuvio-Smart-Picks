@@ -1,0 +1,101 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/ArtworkColorHistory.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app.features.details
++
++// Accessed on the composition thread. Retain only small color values, never bitmaps.
++internal class ArtworkColorHistory<T : Any>(private val capacity: Int = 96) {
++    private val values = linkedMapOf<String, T>()
++    operator fun get(key: String?): T? = key?.let { values[it] }
++    fun put(key: String?, value: T) {
++        if (key.isNullOrBlank()) return
++        values.remove(key)
++        values[key] = value
++        if (values.size > capacity) values.remove(values.keys.first())
++    }
++}
++
++internal val detailColors = ArtworkColorHistory<androidx.compose.ui.graphics.Color>()
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt
+@@ -1164,6 +1164,12 @@
+                     val dominantColorEnabled = backgroundMode == MetaScreenBackgroundMode.DominantColor &&
+                         deferredMetaWorkAllowed &&
+                         !backdropUrl.isNullOrBlank()
++                    val initialTint = remember(backdropUrl, colorScheme.background) {
++                        detailColors[backdropUrl] ?: backdropUrl?.let {
++                            com.nuvio.app.core.ui.BackdropFocusCache.get(it)?.tint
++                        }?.let { Color(it) } ?: colorScheme.background
++                    }
++                    var resolvedTint by remember(backdropUrl) { mutableStateOf<Color?>(null) }
+                     var dominantBackdropPainter by remember(meta.id, backdropUrl) {
+                         mutableStateOf<Painter?>(null)
+                     }
+@@ -1178,27 +1184,30 @@
+                         defaultColor = colorScheme.background,
+                         defaultOnColor = colorScheme.onBackground,
+                     )
+-                    LaunchedEffect(dominantColorEnabled, dominantBackdropImageBitmap, dominantBackdropPainter) {
+-                        val imageBitmap = dominantBackdropImageBitmap
++                    LaunchedEffect(dominantColorEnabled, backdropUrl, dominantBackdropImageBitmap, dominantBackdropPainter) {
++                        if (!dominantColorEnabled) return@LaunchedEffect
++                        val image = dominantBackdropImageBitmap
+                         val painter = dominantBackdropPainter
+-                        if (dominantColorEnabled) {
++                        val extracted = try {
+                             when {
+-                                imageBitmap != null -> runCatching {
+-                                    dominantImageBitmapColorState.updateFrom(imageBitmap)
++                                image != null -> {
++                                    dominantImageBitmapColorState.updateFrom(image)
++                                    dominantImageBitmapColorState.color
+                                 }
+-                                painter != null -> runCatching {
++                                painter != null -> {
+                                     dominantPainterColorState.updateFrom(painter)
++                                    dominantPainterColorState.color
+                                 }
++                                else -> return@LaunchedEffect
+                             }
+-                        }
+-                    }
+-                    val extractedDominantColor = if (dominantBackdropImageBitmap != null) {
+-                        dominantImageBitmapColorState.color
+-                    } else {
+-                        dominantPainterColorState.color
+-                    }
+-                    val dominantBackdropTargetColor = if (dominantColorEnabled) {
+-                        dominantBackdropBlendColor(extractedDominantColor, colorScheme.background)
++                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
++                            throw cancelled
++                        } catch (_: Exception) { return@LaunchedEffect }
++                        resolvedTint = extracted
++                        detailColors.put(backdropUrl, extracted)
++                    }
++                    val dominantBackdropTargetColor = if (backgroundMode == MetaScreenBackgroundMode.DominantColor) {
++                        dominantBackdropBlendColor(resolvedTint ?: initialTint, colorScheme.background)
+                     } else {
+                         colorScheme.background
+                     }
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/details/ArtworkColorHistoryTest.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.app.features.details
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class ArtworkColorHistoryTest {
++    @Test fun keepsRecentColorsAndIgnoresMissingKeys() {
++        val history = ArtworkColorHistory<String>(2)
++        history.put("a", "red")
++        history.put("b", "blue")
++        history.put("a", "orange")
++        history.put("c", "green")
++        history.put("", "ignored")
++        assertNull(history["b"])
++        assertEquals("orange", history["a"])
++        assertEquals("green", history["c"])
++    }
++}
