@@ -164,3 +164,6 @@ PR #70 merged. Main run 49888197254 published both signed APKs including TV beta
 
 ### Enhanced beta 9 compatibility checkpoint
 Main run 49951589732 failed replaying the Enhanced merge of d800aa16 over the official Android beta 9 customization. Use 0fd2c288 as a diff boundary only. Ported the bounded Android hero readiness change with success and failure callbacks. This does not establish feature parity. Review e4cf7b5..010a009f6 for filmstrip previews, memory and concurrency controls, loading indicator, splash, font and translations, plus merge fixes through 0fd2c288. Native TV equivalents and device checks outstanding.
+
+### Official TV beta 8
+Reproduced the version conflict in run 49967769212. Apply the pinned upstream version hunk separately to preserve FAST_TS_REWIND and apply all other beta 8 files by three-way merge. Future TV deltas start from e5263238. This repair leaves Enhanced feature coverage unchanged.

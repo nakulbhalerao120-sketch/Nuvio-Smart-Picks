@@ -30,7 +30,20 @@ if [[ "$1" == tv ]]; then
   git diff --quiet --diff-filter=U
   git apply ../release/iptv/tv-seven-compat.patch
   git apply ../release/iptv/tv-seven-tests.patch
-  base=$seven
+  eight=e52632387e4f3895beaa46cecb34d7741fa301d8
+  if [[ "$target" != "$seven" ]]; then
+    git fetch --depth=1 "https://github.com/$repo.git" "$eight"
+    git add -A
+    # This pinned Gradle delta changes only versionCode and versionName.
+    # Our rewind flag immediately follows those lines, changing trailing context.
+    git diff -U0 "$seven" "$eight" -- app/build.gradle.kts | git apply --index --unidiff-zero
+    grep -q 'versionName = "1.2.0-beta.8"' app/build.gradle.kts
+    grep -q 'FAST_TS_REWIND' app/build.gradle.kts
+    git diff --binary "$seven" "$eight" -- . ':(exclude).github' ':(exclude)iosApp' ':(exclude)app/build.gradle.kts' | git apply --3way
+    base=$eight
+  else
+    base=$seven
+  fi
 fi
 [[ "$target" != "$base" ]] || exit 0
 git fetch --depth=1 "https://github.com/$repo.git" "$base" "$target"
