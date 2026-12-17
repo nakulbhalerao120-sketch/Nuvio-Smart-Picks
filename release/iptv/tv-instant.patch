@@ -1,0 +1,76 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/InstantRows.kt
+@@ -0,0 +1,32 @@
++package com.nuvio.tv.ui.screens.home
++
++import com.google.gson.Gson
++import com.nuvio.tv.domain.model.CatalogRow
++import java.io.File
++import java.security.MessageDigest
++
++internal object InstantRows {
++    private val gson by lazy { Gson() }
++    fun file(root: File, profile: String, url: String, key: String): File {
++        val digest = MessageDigest.getInstance("SHA-256")
++            .digest(listOf(profile, url, key).joinToString("\u0000").toByteArray())
++        return File(root, "home-v1/" + digest.joinToString("") { "%02x".format(it) })
++    }
++    fun load(file: File): CatalogRow? = runCatching {
++        if (file.length() !in 1L..1048576L || System.currentTimeMillis() - file.lastModified() !in 0L..86400000L) return null
++        gson.fromJson(file.readText(), CatalogRow::class.java)
++            .takeIf { it.items.isNotEmpty() && it.items.all { item -> item.id.isNotBlank() } }
++    }.getOrNull()
++
++    fun save(file: File, row: CatalogRow) {
++        runCatching {
++            if (row.items.isEmpty()) { file.delete(); return }
++            file.parentFile?.mkdirs()
++            val temp = File.createTempFile("row", ".tmp", file.parentFile)
++            try {
++                temp.writeText(gson.toJson(row.copy(items = row.items.take(20), hasMore = false)))
++                if (temp.length() <= 1048576L) temp.renameTo(file)
++            } finally { temp.delete() }
++        }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelCatalogPipeline.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelCatalogPipeline.kt
+@@ -554,2 +554,14 @@
+         try {
++            val diskRow = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++                InstantRows.file(appContext.cacheDir, startedProfileId.toString(), addon.baseUrl, key)
++            }
++            if (!isRefresh && !isHeroOnly && readCatalogRow(key) == null) {
++                val restored = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { InstantRows.load(diskRow) }
++                if (restored != null && restored.addonBaseUrl == addon.baseUrl &&
++                    generation == catalogLoadGeneration && startedProfileId == profileManager.activeProfileId.value &&
++                    readCatalogRow(key) == null) {
++                    replaceCatalogRow(key, restored)
++                    scheduleUpdateCatalogRows()
++                }
++            }
+             catalogLoadSemaphore.withPermit {
+@@ -577,2 +589,5 @@
+                         is NetworkResult.Success -> {
++                            if (!isHeroOnly && startedProfileId == profileManager.activeProfileId.value) {
++                                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { InstantRows.save(diskRow, result.data) }
++                            }
+                             val previousRow = if (isRefresh) readCatalogRow(key) else null
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/InstantHomeTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.tv.ui.screens.home
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class InstantHomeTest {
++    @Test fun isolatesProfiles() {
++        val root = java.io.File("cache")
++        val one = InstantRows.file(root, "one", "source", "row")
++        assertNotEquals(one, InstantRows.file(root, "two", "source", "row"))
++        assertNotEquals(one, InstantRows.file(root, "one", "other", "row"))
++        assertFalse(one.name.contains("source"))
++        assertNull(InstantRows.load(one))
++    }
++}
