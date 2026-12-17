@@ -76,7 +76,7 @@
                          NoAudioTracksText()
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/AdaptiveQualityMenu.kt
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,84 @@
 +package com.nuvio.app.features.player
 +
 +import androidx.compose.foundation.background
@@ -88,6 +88,8 @@
 +import androidx.compose.runtime.*
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.focus.FocusRequester
 +import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.text.TextStyle
 +import androidx.compose.ui.unit.dp
@@ -103,9 +105,11 @@
 +    values.filter { it > 0 }.distinct().sortedDescending().takeIf { it.size > 1 }.orEmpty()
 +
 +@Composable
-+private fun QualityOption(label: String, action: () -> Unit) {
++private fun QualityOption(label: String, selected: Boolean = false, action: () -> Unit) {
 +    var focused by remember { mutableStateOf(false) }
-+    BasicText(label, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
++    val focus = remember { FocusRequester() }
++    if (selected) LaunchedEffect(Unit) { focus.requestFocus() }
++    BasicText(if (selected) "✓  $label" else label, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
 +        .background(if (focused) Color(0xFF176BC4) else Color(0xFF202530))
 +        .clickable(onClick = action).padding(12.dp),
 +        style = TextStyle(color = Color.White, fontSize = 15.sp))
@@ -138,13 +142,13 @@
 +    QualityOption("Video quality · " + status + (current?.takeIf { it > 0 }?.let { " · ${it}p" } ?: "")) { open = true }
 +    if (open) Dialog(onDismissRequest = { open = false }) {
 +        Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
-+            QualityOption("Auto") {
++            QualityOption("Auto", auto || current == null || current !in heights) {
 +                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
 +                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
 +                open = false
 +            }
 +            heights.forEach { height ->
-+                QualityOption("${height}p") {
++                QualityOption("${height}p", !auto && current == height) {
 +                    val index = supported.filter { group.getTrackFormat(it).height == height }
 +                        .maxByOrNull { group.getTrackFormat(it).bitrate }
 +                    if (index != null && player.currentTracks.groups.any { it.mediaTrackGroup == group.mediaTrackGroup }) {

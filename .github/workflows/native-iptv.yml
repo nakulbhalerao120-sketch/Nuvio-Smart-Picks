@@ -133,6 +133,7 @@ jobs:
           git apply "../release/iptv/$TARGET-original-title.patch"
           git apply "../release/iptv/$TARGET-original-art.patch"
           git apply "../release/iptv/$TARGET-quality-menu.patch"
+          if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-live-quality.patch; fi
           if [[ "$TARGET" == tv ]] && ! git apply --reverse --check ../release/iptv/tv-rtl-seven.patch 2>/dev/null; then
             git apply ../release/iptv/tv-rtl-seven.patch
           fi
