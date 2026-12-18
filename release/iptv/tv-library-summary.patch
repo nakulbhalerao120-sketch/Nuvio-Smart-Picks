@@ -55,7 +55,6 @@
 +        val comparison = libraryHistory(titles, history.map { it.contentType to it.contentId })
 +        listOf(librarySummary(titles), comparison).filter { it.isNotEmpty() }.joinToString("\n")
 +    }.flowOn(Dispatchers.Default)
-
      val profiles = profileManager.profiles
      val activeProfileId = profileManager.activeProfileId
      val profileReady = profileManager.activeProfileReady
