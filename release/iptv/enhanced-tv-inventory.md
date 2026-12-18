@@ -53,7 +53,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.
 - **Download speed while loading** — Android and Fire TV Media3 loading status samples network transfers per source, excluding disk reads. P2P stats retained. Native mpv, Blu-ray and device verification outstanding.
 - **Mini player** — Android system PiP is distinct from Enhanced in-app browsing. Floating playback while navigating the catalog remains outstanding. No corresponding Fire TV mini player found.
-- **Private viewing** — Pending source and device review.
+- **Private viewing** — Enhanced 0fd2c288 playback guards adapted for Android and native TV. Device setting defaults off. Guard internal and external progress writes, tracker and add-on playback events. End-to-end account checks pending. External apps can maintain their own history.
 
 ### Live TV
 

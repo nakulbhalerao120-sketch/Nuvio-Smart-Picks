@@ -1,0 +1,104 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PrivateViewing.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.tv.ui.screens.player
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object PrivateViewing {
++    private val state = mutableStateOf(false)
++    private var persist: (Boolean) -> Unit = {}
++    val enabled: Boolean get() = state.value
++
++    fun initialize(value: Boolean, save: (Boolean) -> Unit) {
++        state.value = value
++        persist = save
++    }
++
++    fun update(value: Boolean) {
++        state.value = value
++        persist(value)
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -477,2 +477,6 @@
+         super.onCreate(savedInstanceState)
++        val privatePlayback = applicationContext.getSharedPreferences("private_playback", 0)
++        com.nuvio.tv.ui.screens.player.PrivateViewing.initialize(privatePlayback.getBoolean("enabled", false)) { enabled ->
++            privatePlayback.edit().putBoolean("enabled", enabled).apply()
++        }
+         // Live TV fork: a fresh open of the app (not a rebuild of the same screen), so "Start in
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt
+@@ -1109,2 +1109,3 @@
+ ) {
++    if (PrivateViewing.enabled) return
+     // Another title of the disc, an extra, is not the item's progress.
+@@ -1249,2 +1250,3 @@
+ ) {
++    if (PrivateViewing.enabled) return
+     if (isShortPlaceholderStream()) return
+@@ -1276,2 +1278,3 @@
+ internal fun PlayerRuntimeController.emitScrobbleStart() {
++    if (PrivateViewing.enabled) return
+     emitAddonPlayerEvent(AddonPlayerAction.START)
+@@ -1372,2 +1375,3 @@
+ internal fun PlayerRuntimeController.emitScrobbleStartAboveCompletionBar(progressPercent: Float) {
++    if (PrivateViewing.enabled) return
+     if (!shouldSendStartAboveCompletionBar(hasSentStartAboveCompletionBarForCurrentItem, progressPercent)) {
+@@ -1410,2 +1414,3 @@
+ internal fun PlayerRuntimeController.emitScrobbleStop(progressPercent: Float? = null) {
++    if (PrivateViewing.enabled) return
+     logScrobbleDiagnostic("stop_evaluated", "providedProgress=${progressPercent ?: "none"}")
+@@ -1474,2 +1479,3 @@
+ internal fun PlayerRuntimeController.emitScrobblePause(progressPercent: Float? = null) {
++    if (PrivateViewing.enabled) return
+     logScrobbleDiagnostic("pause_evaluated", "providedProgress=${progressPercent ?: "none"}")
+@@ -1568,2 +1574,3 @@
+ internal fun PlayerRuntimeController.emitSeekScrobbleRestart(progressPercent: Float) {
++    if (PrivateViewing.enabled) return
+     if (progressPercent < 1f || progressPercent >= TRACKING_COMPLETION_BAR_PERCENT) return
+--- a/app/src/main/java/com/nuvio/tv/core/player/ExternalPlaybackTracker.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/ExternalPlaybackTracker.kt
+@@ -1477,2 +1477,3 @@
+     ) {
++        if (com.nuvio.tv.ui.screens.player.PrivateViewing.enabled) return
+         // The synthetic sequence values are only for Cloud Library auto-next. Do not create
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
+@@ -36,2 +36,11 @@
+     val blockedBySourceFallback = settings.streamAutoPlayFallbackActive && !settings.autoSwitchInternalPlayerOnError
++    SettingsToggleRow(
++        title = "Private viewing",
++        subtitle = "Skip watch history, resume updates and playback tracking on this device",
++        checked = com.nuvio.tv.ui.screens.player.PrivateViewing.enabled,
++        onToggle = {
++            val privacy = com.nuvio.tv.ui.screens.player.PrivateViewing
++            privacy.update(!privacy.enabled)
++        }
++    )
+     SettingsToggleRow(
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/PrivateViewingTest.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.tv.ui.screens.player
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class PrivateViewingTest {
++    @Test fun survivesRestartAndCanBeDisabled() {
++        var saved = false
++        try {
++            PrivateViewing.initialize(false) { saved = it }
++            assertFalse(PrivateViewing.enabled)
++            PrivateViewing.update(true)
++            assertTrue(saved)
++            PrivateViewing.initialize(saved) { saved = it }
++            assertTrue(PrivateViewing.enabled)
++            PrivateViewing.update(false)
++            assertFalse(saved)
++        } finally { PrivateViewing.initialize(false) {} }
++    }
++}

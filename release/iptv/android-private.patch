@@ -1,0 +1,113 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PrivateViewing.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.app.features.player
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object PrivateViewing {
++    private val state = mutableStateOf(false)
++    private var persist: (Boolean) -> Unit = {}
++    val enabled: Boolean get() = state.value
++
++    fun initialize(value: Boolean, save: (Boolean) -> Unit) {
++        state.value = value
++        persist = save
++    }
++
++    fun update(value: Boolean) {
++        state.value = value
++        persist(value)
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -159,2 +159,6 @@
+         super.onCreate(savedInstanceState)
++        val privatePlayback = applicationContext.getSharedPreferences("private_playback", 0)
++        com.nuvio.app.features.player.PrivateViewing.initialize(privatePlayback.getBoolean("enabled", false)) { enabled ->
++            privatePlayback.edit().putBoolean("enabled", enabled).apply()
++        }
+         com.nuvio.app.features.streams.StreamNetworkRecovery.initialize(applicationContext)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
+@@ -309,2 +309,3 @@
+ internal fun PlayerScreenRuntime.emitTrackingScrobbleStart() {
++    if (PrivateViewing.enabled) return
+     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
+@@ -375,2 +376,3 @@
+ private fun PlayerScreenRuntime.emitTrackingScrobbleStartAboveCompletionBar(progressPercent: Float) {
++    if (PrivateViewing.enabled) return
+     if (!shouldSendStartAboveCompletionBar(hasSentStartAboveCompletionBarForCurrentItem, progressPercent)) {
+@@ -423,2 +425,3 @@
+ ) {
++    if (PrivateViewing.enabled) return
+     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
+@@ -602,2 +605,3 @@
+ internal fun PlayerScreenRuntime.emitTrackingSeekScrobbleStart() {
++    if (PrivateViewing.enabled) return
+     if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return
+@@ -648,2 +652,3 @@
+ internal fun PlayerScreenRuntime.emitAddonPlayerEvent(action: AddonPlayerAction) {
++    if (PrivateViewing.enabled) return
+     val durationMs = playbackSnapshot.durationMs
+@@ -681,2 +686,3 @@
+ ) {
++    if (PrivateViewing.enabled) return
+     noteRecordingRetentionProgress(final = true)
+@@ -714,2 +720,3 @@
+ internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {
++    if (PrivateViewing.enabled) return
+     val shouldRestartScrobbleAfterSeek = shouldPlay || playbackSnapshot.isPlaying
+@@ -771,2 +778,3 @@
+ internal fun PlayerScreenRuntime.persistPlaybackProgressTick() {
++    if (PrivateViewing.enabled) return
+     val now = WatchProgressClock.nowEpochMs()
+@@ -785,2 +793,3 @@
+ private fun PlayerScreenRuntime.noteRecordingRetentionProgress(final: Boolean = false) {
++    if (PrivateViewing.enabled) return
+     if (activeVideoId?.startsWith("recording:") != true) return
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ExternalPlaybackProgress.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ExternalPlaybackProgress.kt
+@@ -44,2 +44,3 @@
+ ) {
++    if (PrivateViewing.enabled) return
+     val session = result.playbackSession ?: fallbackSession ?: return
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackVideoSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackVideoSettings.kt
+@@ -43,2 +43,12 @@
+         if (!isIos) {
++            val privacy = com.nuvio.app.features.player.PrivateViewing
++            SettingsGroup(isTablet = isTablet) {
++                SettingsSwitchRow(
++                    title = "Private viewing",
++                    description = "Skip watch history, resume updates and playback tracking on this device",
++                    checked = privacy.enabled,
++                    isTablet = isTablet,
++                    onCheckedChange = { privacy.update(it) },
++                )
++            }
+             val decoderEnabled = !settings.externalPlayerEnabled
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/PrivateViewingTest.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.app.features.player
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class PrivateViewingTest {
++    @Test fun survivesRestartAndCanBeDisabled() {
++        var saved = false
++        try {
++            PrivateViewing.initialize(false) { saved = it }
++            assertFalse(PrivateViewing.enabled)
++            PrivateViewing.update(true)
++            assertTrue(saved)
++            PrivateViewing.initialize(saved) { saved = it }
++            assertTrue(PrivateViewing.enabled)
++            PrivateViewing.update(false)
++            assertFalse(saved)
++        } finally { PrivateViewing.initialize(false) {} }
++    }
++}
