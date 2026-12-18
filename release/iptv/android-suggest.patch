@@ -1,0 +1,152 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/MovieSuggestions.kt
+@@ -0,0 +1,23 @@
++package com.nuvio.app.features.player
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object MovieSuggestions {
++    private val state = mutableStateOf(true)
++    private var persist: (Boolean) -> Unit = {}
++    val enabled: Boolean get() = state.value
++
++    fun initialize(value: Boolean, save: (Boolean) -> Unit) {
++        state.value = value
++        persist = save
++    }
++
++    fun update(value: Boolean) {
++        state.value = value
++        persist(value)
++    }
++}
++
++internal fun movieSuggestionWindow(position: Long, duration: Long, dismissedAt: Long): Boolean =
++    duration > 240000L && duration - position in 1L..240000L &&
++        (dismissedAt < 0L || position - dismissedAt >= 60000L)
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -158,2 +158,6 @@
+         com.nuvio.app.features.watching.domain.WatchedThresholdStorage.initialize(applicationContext)
++        val moviePrefs = applicationContext.getSharedPreferences("movie_suggestions", 0)
++        com.nuvio.app.features.player.MovieSuggestions.initialize(moviePrefs.getBoolean("enabled", true)) { enabled ->
++            moviePrefs.edit().putBoolean("enabled", enabled).apply()
++        }
+         super.onCreate(savedInstanceState)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsRepository.kt
+@@ -447,3 +447,3 @@
+ 
+-    private suspend fun applyMoreLikeThisSource(
++    internal suspend fun applyMoreLikeThisSource(
+         meta: MetaDetails,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
+@@ -35,2 +35,10 @@
+             SettingsGroup(isTablet = isTablet) {
++                val suggestions = com.nuvio.app.features.player.MovieSuggestions
++                SettingsSwitchRow(
++                    title = "Movie recommendations",
++                    description = "Suggest unwatched movies during the last four minutes",
++                    checked = suggestions.enabled, isTablet = isTablet,
++                    onCheckedChange = { suggestions.update(it) },
++                )
++                SettingsGroupDivider(isTablet = isTablet)
+                 SettingsSwitchRow(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/PlayerDestination.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/PlayerDestination.kt
+@@ -46,2 +46,10 @@
+     }
++    val openSuggestion: (String, String) -> Unit = { id, title ->
++        if (navController.currentRoute === route && navController.popBackStack(route)) {
++            navController.navigate(com.nuvio.app.navigation.DetailRoute("movie", id, title))
++        }
++    }
++    androidx.compose.runtime.CompositionLocalProvider(
++        com.nuvio.app.features.player.LocalMovieSuggestion provides openSuggestion
++    ) {
+     PlayerScreen(
+@@ -148,2 +156,3 @@
+     )
++    }
+ }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -378,2 +378,7 @@
+     Box(modifier = panelModifier) {
++        if (!isLiveTv && !isEpisode && parentMetaType == "movie" && !isInPip &&
++            MovieSuggestions.enabled) {
++            MovieSuggestionCard(playerMeta?.takeIf { it.id == parentMetaId }, playbackSnapshot.positionMs,
++                playbackSnapshot.durationMs, !controlsVisible && !playerControlsLocked && !showPartyPanel, Modifier.align(androidx.compose.ui.Alignment.BottomEnd))
++        }
+         RenderLiveTvChannels() // Live TV channel panel
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/MovieSuggestionCard.kt
+@@ -0,0 +1,49 @@
++package com.nuvio.app.features.player
++
++import androidx.compose.foundation.layout.*
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import com.nuvio.app.features.details.MetaDetails
++import com.nuvio.app.features.watched.WatchedRepository
++import com.nuvio.app.features.watched.watchedItemKey
++
++internal val LocalMovieSuggestion = staticCompositionLocalOf<((String, String) -> Unit)?> { null }
++
++@Composable
++internal fun MovieSuggestionCard(meta: MetaDetails?, position: Long, duration: Long, visible: Boolean, modifier: Modifier) {
++    val open = LocalMovieSuggestion.current ?: return
++    if (meta == null || !movieSuggestionWindow(position, duration, -1L)) return
++    val watched by remember { WatchedRepository.ensureLoaded(); WatchedRepository.uiState }.collectAsState()
++    if (!watched.isLoaded) return
++    var related by remember(meta) { mutableStateOf(meta.moreLikeThis) }
++    LaunchedEffect(meta) {
++        if (related.isEmpty()) {
++            try {
++                related = com.nuvio.app.features.details.MetaDetailsRepository
++                    .applyMoreLikeThisSource(meta, meta.id, "movie").moreLikeThis
++            } catch (cancel: kotlinx.coroutines.CancellationException) {
++                throw cancel
++            } catch (_: Exception) { /* Recommendations are optional. */ }
++        }
++    }
++    val choices = remember(related, watched.watchedKeys) {
++        related.filter { it.type == "movie" && it.id != meta.id &&
++            watchedItemKey(it.type, it.id) !in watched.watchedKeys }.distinctBy { it.id }
++    }
++    if (choices.isEmpty()) return
++    val key = "movie-suggestion-" + meta.id
++    var skipped by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(0) }
++    var dismissed by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(-1L) }
++    if (!visible || !movieSuggestionWindow(position, duration, dismissed)) return
++    val item = choices[skipped % choices.size]
++    Card(modifier.padding(16.dp).widthIn(max = 300.dp)) {
++        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++            TextButton(onClick = { open(item.id, item.name) }, modifier = Modifier.weight(1f)) {
++                Text("More like this · " + item.name, maxLines = 2)
++            }
++            TextButton(onClick = { dismissed = position; skipped++ }) { Text("Later") }
++        }
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/SuggestionTimingTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app.features.player
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class SuggestionTimingTest {
++    @Test fun timing() {
++        assertFalse(movieSuggestionWindow(759999, 1000000, -1))
++        assertTrue(movieSuggestionWindow(760000, 1000000, -1))
++        assertFalse(movieSuggestionWindow(819999, 1000000, 760000))
++        assertTrue(movieSuggestionWindow(820000, 1000000, 760000))
++        assertFalse(movieSuggestionWindow(1000000, 1000000, -1))
++        assertFalse(movieSuggestionWindow(0, 0, -1))
++    }
++}
