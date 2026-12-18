@@ -16,8 +16,8 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Appearance
 
-- **App background** — Pending source and device review.
-- **Glass UI** — Pending source and device review.
+- **App background** — Image picker, HTTPS URL and reset on Android browsing surfaces and native TV Home. Hardware and screen coverage checks pending.
+- **Glass UI** — Android mobile only. Off by default with Dark, Balanced and Vivid surface opacity over a blurred wallpaper where supported. Fire TV excluded by user request, including future ports. Check device rendering and additional surfaces.
 - **More posters in landscape** — Discover, Library and collection folders target six on phones and seven on tablets, with a narrow-pane guard. TV adjusts default portrait card widths for adaptive grids while retaining custom sizes and wide artwork. Verify focus scaling on hardware.
 
 ### Player

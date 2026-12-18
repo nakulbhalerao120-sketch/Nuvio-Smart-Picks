@@ -1,0 +1,196 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/UserWallpaper.kt
+@@ -0,0 +1,39 @@
++package com.nuvio.app.core.ui
++
++import androidx.compose.runtime.*
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.draw.blur
++import coil3.compose.AsyncImage
++
++internal object UserWallpaper {
++    var source by mutableStateOf("")
++    var configure: () -> Unit = {}
++    var style by mutableStateOf(0)
++    val names = listOf("Off", "Dark", "Balanced", "Vivid")
++    var change: (Int) -> Unit = {}
++    fun tint(color: Color): Color {
++        if (source.isBlank() || style == 0) return color
++        return color.copy(alpha = when (style) { 1 -> 0.85f; 2 -> 0.68f; else -> 0.50f })
++    }
++}
++
++@Composable
++internal fun WallpaperLayer() {
++    val image = UserWallpaper.source
++    if (image.isBlank()) return
++    Box(Modifier.fillMaxSize()) {
++        AsyncImage(
++            model = image, contentDescription = null,
++            contentScale = ContentScale.Crop,
++            modifier = Modifier.fillMaxSize().then(
++                if (UserWallpaper.style == 0) Modifier else Modifier.blur(12.dp)
++            )
++        )
++        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/core/ui/WallpaperPicker.kt
+@@ -0,0 +1,73 @@
++package com.nuvio.app.core.ui
++
++import android.app.AlertDialog
++import android.content.Intent
++import android.widget.EditText
++import android.widget.Toast
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.runtime.*
++import androidx.compose.ui.platform.LocalContext
++
++internal fun validWallpaperUrl(value: String): Boolean = runCatching {
++    val uri = java.net.URI(value)
++    uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
++}.getOrDefault(false)
++
++@Composable
++internal fun InstallWallpaperPicker() {
++    val context = LocalContext.current
++    val prefs = remember(context) { context.getSharedPreferences("wallpaper", 0) }
++    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
++    fun select(value: String) {
++        val previous = UserWallpaper.source
++        prefs.edit().putString("source", value).apply()
++        UserWallpaper.source = value
++        if (previous != value && previous.startsWith("content:")) {
++            runCatching { context.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(previous), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
++        }
++    }
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
++        if (uri != null) {
++            runCatching {
++                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
++                select(uri.toString())
++            }.onFailure { message("Unable to keep access to this image. Try another file.") }
++        }
++    }
++    DisposableEffect(context) {
++        UserWallpaper.source = prefs.getString("source", "").orEmpty()
++        UserWallpaper.style = prefs.getInt("style", 0).coerceIn(0, 3)
++        UserWallpaper.change = { next ->
++            UserWallpaper.style = next
++            prefs.edit().putInt("style", next).apply()
++        }
++        UserWallpaper.configure = {
++            AlertDialog.Builder(context).setTitle("Background")
++                .setItems(arrayOf("Choose image", "HTTPS image URL", "Restore default")) { _, which ->
++                    when (which) {
++                        0 -> runCatching { picker.launch(arrayOf("image/*")) }
++                            .onFailure { message("No file picker available. Use an HTTPS image URL.") }
++                        1 -> {
++                            val field = EditText(context).apply {
++                                hint = "https://"
++                                setSingleLine(true)
++                                setText(UserWallpaper.source.takeIf { it.startsWith("https:") }.orEmpty())
++                            }
++                            AlertDialog.Builder(context).setTitle("Image URL").setView(field)
++                                .setNegativeButton("Cancel", null)
++                                .setPositiveButton("Apply") { _, _ ->
++                                    val value = field.text.toString().trim()
++                                    if (validWallpaperUrl(value)) select(value) else message("Enter a valid HTTPS image URL")
++                                }.show()
++                        }
++                        2 -> select("")
++                    }
++                }.show()
++        }
++        onDispose {
++            UserWallpaper.configure = {}
++            UserWallpaper.change = {}
++        }
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -266,2 +266,3 @@
+         setContent {
++            com.nuvio.app.core.ui.InstallWallpaperPicker()
+             com.nuvio.app.features.livetv.record.RecordingOptimizationAwake()
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AppearanceSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AppearanceSettingsPage.kt
+@@ -67,2 +67,13 @@
+             SettingsGroup(isTablet = isTablet) {
++                val wallpaper = com.nuvio.app.core.ui.UserWallpaper
++                SettingsNavigationRow(
++                    title = "Background",
++                    description = if (wallpaper.source.isBlank()) "Default" else "Custom image",
++                    isTablet = isTablet, onClick = { wallpaper.configure() },
++                )
++                SettingsNavigationRow(
++                    title = "Glass UI",
++                    description = wallpaper.names[wallpaper.style] + " · Requires a custom background",
++                    isTablet = isTablet, onClick = { wallpaper.change((wallpaper.style + 1) % 4) },
++                )
+                 AppearanceThemePicker(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
+@@ -1781,2 +1781,5 @@
+             ) {
++            if (currentRoute !is PlayerRoute && visiblePlayerEntries == 0) {
++                com.nuvio.app.core.ui.WallpaperLayer()
++            }
+             val verticalBarPadding = LocalVerticalBarPadding.current
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Components.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Components.kt
+@@ -95,3 +95,3 @@
+             .fillMaxSize()
+-            .background(tokens.colors.background),
++            .background(if (UserWallpaper.source.isEmpty()) tokens.colors.background else Color.Transparent),
+         contentPadding = PaddingValues(
+@@ -130,3 +130,3 @@
+         modifier = modifier.fillMaxWidth(),
+-        color = tokens.colors.surface,
++        color = com.nuvio.app.core.ui.UserWallpaper.tint(tokens.colors.surface),
+         shape = tokens.shapes.card,
+@@ -175,3 +175,3 @@
+                 .matchParentSize()
+-                .background(tokens.colors.background)
++                .background(UserWallpaper.tint(tokens.colors.background))
+                 .nuvioConsumePointerEvents(),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Dialog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Dialog.kt
+@@ -61,3 +61,3 @@
+             shape = tokens.shapes.dialog,
+-            color = tokens.colors.surfaceDialog,
++            color = UserWallpaper.tint(tokens.colors.surfaceDialog),
+             contentColor = tokens.colors.textPrimary,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt
+@@ -91,3 +91,3 @@
+         modifier = modifier.fillMaxWidth(),
+-        color = tokens.colors.surface,
++        color = com.nuvio.app.core.ui.UserWallpaper.tint(tokens.colors.surface),
+         shape = tokens.shapes.card,
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/WallpaperUrlTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.app.core.ui
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class WallpaperUrlTest {
++    @Test fun httpsOnly() {
++        assertTrue(validWallpaperUrl("https://example.org/a.jpg"))
++        assertFalse(validWallpaperUrl("file:///a.jpg"))
++        assertFalse(validWallpaperUrl("http://example.org/"))
++        assertFalse(validWallpaperUrl("https://user@example.org/"))
++        assertFalse(validWallpaperUrl("https://"))
++    }
++}

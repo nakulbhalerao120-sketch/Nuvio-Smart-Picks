@@ -1,0 +1,150 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/UserWallpaper.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.tv.ui.screens.home
++
++import androidx.compose.runtime.*
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.unit.dp
++import coil3.compose.AsyncImage
++
++internal object UserWallpaper {
++    var source by mutableStateOf("")
++    var configure: () -> Unit = {}
++}
++
++@Composable
++internal fun WallpaperLayer() {
++    val image = UserWallpaper.source
++    if (image.isBlank()) return
++    Box(Modifier.fillMaxSize()) {
++        AsyncImage(
++            model = image, contentDescription = null,
++            contentScale = ContentScale.Crop,
++            modifier = Modifier.fillMaxSize()
++        )
++        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
++    }
++}
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/WallpaperPicker.kt
+@@ -0,0 +1,67 @@
++package com.nuvio.tv.ui.screens.home
++
++import android.app.AlertDialog
++import android.content.Intent
++import android.widget.EditText
++import android.widget.Toast
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.runtime.*
++import androidx.compose.ui.platform.LocalContext
++
++internal fun validWallpaperUrl(value: String): Boolean = runCatching {
++    val uri = java.net.URI(value)
++    uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
++}.getOrDefault(false)
++
++@Composable
++internal fun InstallWallpaperPicker() {
++    val context = LocalContext.current
++    val prefs = remember(context) { context.getSharedPreferences("wallpaper", 0) }
++    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
++    fun select(value: String) {
++        val previous = UserWallpaper.source
++        prefs.edit().putString("source", value).apply()
++        UserWallpaper.source = value
++        if (previous != value && previous.startsWith("content:")) {
++            runCatching { context.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(previous), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
++        }
++    }
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
++        if (uri != null) {
++            runCatching {
++                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
++                select(uri.toString())
++            }.onFailure { message("Unable to keep access to this image. Try another file.") }
++        }
++    }
++    DisposableEffect(context) {
++        UserWallpaper.source = prefs.getString("source", "").orEmpty()
++        UserWallpaper.configure = {
++            AlertDialog.Builder(context).setTitle("Background")
++                .setItems(arrayOf("Choose image", "HTTPS image URL", "Restore default")) { _, which ->
++                    when (which) {
++                        0 -> runCatching { picker.launch(arrayOf("image/*")) }
++                            .onFailure { message("No file picker available. Use an HTTPS image URL.") }
++                        1 -> {
++                            val field = EditText(context).apply {
++                                hint = "https://"
++                                setSingleLine(true)
++                                setText(UserWallpaper.source.takeIf { it.startsWith("https:") }.orEmpty())
++                            }
++                            AlertDialog.Builder(context).setTitle("Image URL").setView(field)
++                                .setNegativeButton("Cancel", null)
++                                .setPositiveButton("Apply") { _, _ ->
++                                    val value = field.text.toString().trim()
++                                    if (validWallpaperUrl(value)) select(value) else message("Enter a valid HTTPS image URL")
++                                }.show()
++                        }
++                        2 -> select("")
++                    }
++                }.show()
++        }
++        onDispose {
++            UserWallpaper.configure = {}
++        }
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -548,2 +548,3 @@
+         setContent {
++            com.nuvio.tv.ui.screens.home.InstallWallpaperPicker()
+             var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
+@@ -242,2 +242,9 @@
+                 }
++                val wallpaper = com.nuvio.tv.ui.screens.home.UserWallpaper
++                SettingsActionRow(
++                    title = "Home background",
++                    subtitle = "Choose an image or enter an HTTPS image URL",
++                    value = if (wallpaper.source.isBlank()) "Default" else "Custom",
++                    onClick = { wallpaper.configure() }
++                )
+                 SettingsToggleRow(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+@@ -318,2 +318,3 @@
+     ) {
++        WallpaperLayer()
+         when {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/GridHomeContent.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/GridHomeContent.kt
+@@ -382,3 +382,3 @@
+ 
+-    Box(modifier = Modifier.fillMaxSize().background(NuvioTheme.colors.Background)) {
++    Box(modifier = Modifier.fillMaxSize().background(if (UserWallpaper.source.isBlank()) NuvioTheme.colors.Background else androidx.compose.ui.graphics.Color.Transparent)) {
+         val contentFocusRequester = LocalContentFocusRequester.current
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/WallpaperUrlTest.kt
+@@ -0,0 +1,14 @@
++package com.nuvio.tv.ui.screens.home
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class WallpaperUrlTest {
++    @Test fun httpsOnly() {
++        assertTrue(validWallpaperUrl("https://example.org/a.jpg"))
++        assertFalse(validWallpaperUrl("file:///a.jpg"))
++        assertFalse(validWallpaperUrl("http://example.org/"))
++        assertFalse(validWallpaperUrl("https://user@example.org/"))
++        assertFalse(validWallpaperUrl("https://"))
++    }
++}
