@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,32 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -17,28 +17,59 @@
 +    val movieLabel = if (movies == 1) "movie" else "movies"
 +    return "Library · $movies $movieLabel · $series series" + if (other > 0) " · $other other" else ""
 +}
++
++internal fun libraryHistory(saved: List<Pair<String, String>>, watched: List<Pair<String, String>>): String {
++    fun keys(rows: List<Pair<String, String>>) = rows.mapNotNull { (type, id) ->
++        if (id.isBlank()) return@mapNotNull null
++        val kind = when (type.trim().lowercase()) {
++            "show", "tv", "series" -> "series"
++            "movie" -> "movie"
++            else -> return@mapNotNull null
++        }
++        kind to id.trim()
++    }.toSet()
++    val titles = keys(saved)
++    if (titles.isEmpty()) return ""
++    val seen = keys(watched)
++    return "Saved movies and series in watch history · ${titles.count { it in seen }} of ${titles.size}"
++}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,10 @@
+@@ -115,6 +115,19 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
 +            val library by com.nuvio.app.features.library.LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
 +            if (library.hasLoaded && library.token.profileId == profile.profileIndex) {
 +                Text(remember(library.items) { librarySummary(library.items.map { it.type to it.id }) })
++                val repo = com.nuvio.app.features.watched.WatchedRepository
++                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { repo.ensureLoaded() }
++                val history by repo.uiState.collectAsStateWithLifecycle()
++                if (history.isLoaded && repo.ownsHistory(profile.profileIndex, history)) {
++                    val comparison = remember(library.items, history.items) {
++                        libraryHistory(library.items.map { it.type to it.id }, history.items.map { it.type to it.id })
++                    }
++                    if (comparison.isNotEmpty()) Text(comparison)
++                }
 +            }
              SettingsSwitchRow(
                  title = stringResource(Res.string.watch_stats_tracking),
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,19 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun countsHistoryOncePerSavedTitle() {
++        val saved = listOf("movie" to "1", "tv" to "1", "series" to "1", "movie" to "")
++        val history = listOf("SHOW" to "1", "series" to "1", "movie" to "2")
++        assertEquals("Saved movies and series in watch history · 1 of 2", libraryHistory(saved, history))
++        assertEquals("", libraryHistory(emptyList(), history))
++    }
 +    @Test fun countsTitlesAcrossLists() {
 +        assertEquals("Library · 1 movie · 1 series · 1 other", librarySummary(listOf(
 +            "movie" to "a", "MOVIE" to "a", "series" to "a", "show" to "a", "anime" to "b"
@@ -46,3 +77,11 @@
 +        assertEquals("Library · 0 movies · 0 series", librarySummary(emptyList()))
 +    }
 +}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watched/WatchedRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watched/WatchedRepository.kt
+@@ -148,3 +148,5 @@
+     private var hasLoaded = false
+     private var currentProfileId: Int = 1
++    internal fun ownsHistory(profileId: Int, state: WatchedUiState): Boolean =
++        currentProfileId == profileId && state === _uiState.value
+     private var profileGeneration: Long = 0L
