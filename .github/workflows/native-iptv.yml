@@ -143,6 +143,7 @@ jobs:
           git apply "../release/iptv/$TARGET-suggest.patch"
           git apply "../release/iptv/$TARGET-buttons.patch"
           git apply "../release/iptv/$TARGET-wallpaper.patch"
+          if [[ "$TARGET" == android ]]; then git apply "../release/iptv/android-title-surfaces.patch"; fi
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-floating-options.patch; fi
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-channel-license.patch; fi
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-home-preview.patch; fi
