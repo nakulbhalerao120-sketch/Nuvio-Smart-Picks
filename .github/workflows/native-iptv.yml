@@ -138,6 +138,7 @@ jobs:
           git apply "../release/iptv/$TARGET-art-blend.patch"
           git apply "../release/iptv/$TARGET-anime-mpv.patch"
           git apply "../release/iptv/$TARGET-instant.patch"
+          git apply "../release/iptv/$TARGET-detail-icons.patch"
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-floating-options.patch; fi
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-library-calendar.patch; fi
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-live-quality.patch; fi

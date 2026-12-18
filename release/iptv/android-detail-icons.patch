@@ -1,0 +1,83 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailIconPreference.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.app.features.details.components
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object DetailIconPreference {
++    private val state = mutableStateOf(true)
++    private var persist: (Boolean) -> Unit = {}
++    val visible: Boolean get() = state.value
++
++    fun initialize(value: Boolean, save: (Boolean) -> Unit) {
++        state.value = value
++        persist = save
++    }
++
++    fun update(value: Boolean) {
++        state.value = value
++        persist(value)
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -239,2 +239,6 @@
+         }
++        val detailLayout = applicationContext.getSharedPreferences("detail_layout", 0)
++        com.nuvio.app.features.details.components.DetailIconPreference.initialize(detailLayout.getBoolean("icons", true)) { enabled ->
++            detailLayout.edit().putBoolean("icons", enabled).apply()
++        }
+         val downloadUi = applicationContext.getSharedPreferences("download_ui", 0)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/MetaScreenSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/MetaScreenSettingsPage.kt
+@@ -151,2 +151,10 @@
+                 }
++                SettingsGroupDivider(isTablet = isTablet)
++                SettingsSwitchRow(
++                    title = "Icon action row",
++                    description = "Show actions below Play or Resume",
++                    checked = com.nuvio.app.features.details.components.DetailIconPreference.visible,
++                    isTablet = isTablet,
++                    onCheckedChange = { com.nuvio.app.features.details.components.DetailIconPreference.update(it) },
++                )
+                 if (supportsPosterNavigationMotion) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailActionButtons.kt
+@@ -21,2 +21,4 @@
+ import androidx.compose.material.icons.filled.Notifications
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.runtime.collectAsState
+@@ -94,2 +96,27 @@
+ ) {
++    if (DetailIconPreference.visible && (pinnedAction != null || secondaryActions.isNotEmpty())) {
++        androidx.compose.foundation.layout.Column(
++            modifier = modifier.widthIn(max = if (isTablet) 520.dp else 420.dp).fillMaxWidth(),
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.spacedBy(10.dp),
++        ) {
++            DetailActionButtons(
++                playLabel = playLabel, playEnabled = playEnabled, isTablet = isTablet,
++                onPlayClick = onPlayClick, onPlayLongClick = onPlayLongClick,
++            )
++            Row(
++                modifier = Modifier.horizontalScroll(rememberScrollState()),
++                horizontalArrangement = Arrangement.spacedBy(8.dp),
++            ) {
++                (listOfNotNull(pinnedAction) + secondaryActions).forEach { action ->
++                    DetailIconAction(
++                        label = action.label, icon = action.icon, active = action.isActive,
++                        progress = 1f, size = if (isTablet) 52.dp else 48.dp,
++                        onClick = action.onClick, onLongClick = action.onLongClick,
++                    )
++                }
++            }
++        }
++        return
++    }
+     val playPainter = appIconPainter(AppIconResource.PlayerPlay)
+@@ -302,2 +329,3 @@
+         secondaryActions = buildList {
++            if (DetailIconPreference.visible && pinnedShuffle != null) downloadButton?.let(::add)
+             if (!shuffleEnabled) shuffleAction?.let(::add)

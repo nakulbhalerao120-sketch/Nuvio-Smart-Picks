@@ -1,0 +1,69 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/DetailIconPreference.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.tv.ui.screens.detail
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object DetailIconPreference {
++    private val state = mutableStateOf(true)
++    private var persist: (Boolean) -> Unit = {}
++    val visible: Boolean get() = state.value
++
++    fun initialize(value: Boolean, save: (Boolean) -> Unit) {
++        state.value = value
++        persist = save
++    }
++
++    fun update(value: Boolean) {
++        state.value = value
++        persist(value)
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -547,2 +547,6 @@
+ 
++        val detailLayout = applicationContext.getSharedPreferences("detail_layout", 0)
++        com.nuvio.tv.ui.screens.detail.DetailIconPreference.initialize(detailLayout.getBoolean("icons", true)) { enabled ->
++            detailLayout.edit().putBoolean("icons", enabled).apply()
++        }
+         setContent {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutDetailSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutDetailSettings.kt
+@@ -27,2 +27,9 @@
+ 
++    val iconLayout = com.nuvio.tv.ui.screens.detail.DetailIconPreference
++    SettingsToggleRow(
++        title = "Icon action row",
++        subtitle = "Show actions below Play or Resume",
++        checked = iconLayout.visible,
++        onToggle = { iconLayout.update(!iconLayout.visible) }
++    )
+     SettingsSectionLabel(text = stringResource(R.string.layout_detail_group_episodes))
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
+@@ -297,7 +297,6 @@
+                 ) {
+-                    Row(
+-                        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+-                        verticalAlignment = Alignment.CenterVertically
+-                    ) {
++                    val stacked = DetailIconPreference.visible
++                    val primaryAction: @Composable (Modifier) -> Unit = { playWidth ->
+                         PlayButton(
++                            modifier = playWidth,
+                             text = if (isPlayEnabled) nextToWatch?.displayText else stringResource(R.string.playback_unavailable),
+@@ -314,2 +313,12 @@
+ 
++                    }
++                    if (stacked) {
++                        primaryAction(Modifier.fillMaxWidth(0.6f))
++                        androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
++                    }
++                    Row(
++                        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
++                        verticalAlignment = Alignment.CenterVertically
++                    ) {
++                        if (!stacked) primaryAction(Modifier)
+                         onDownloadMovie?.let {
