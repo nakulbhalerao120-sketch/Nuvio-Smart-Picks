@@ -1,6 +1,6 @@
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
-@@ -1244,17 +1244,19 @@
+@@ -1244,17 +1244,20 @@
          }.getOrNull()
      }
  
@@ -13,7 +13,8 @@
 +        expanded: Boolean = false,
      ): List<MetaPreview> {
 -        val cacheKey = "$tmdbId:$mediaType:$language:recommendations"
-+        val cacheKey = "$tmdbId:$mediaType:$language:recommendations:$page:$expanded"
++        val preferOriginal = TmdbSettingsRepository.snapshot().useOriginalTitle
++        val cacheKey = "$tmdbId:$mediaType:$language:recommendations:$page:$expanded:$preferOriginal"
          moreLikeThisCache[cacheKey]?.let { return it }
  
          val response = fetch<TmdbRecommendationResponse>(
@@ -23,7 +24,7 @@
          ) ?: return emptyList()
  
          val items = response.results
-@@ -1287,9 +1289,9 @@
+@@ -1287,9 +1290,9 @@
                      imdbRating = recommendation.voteAverage?.formatRating(),
                  )
              }

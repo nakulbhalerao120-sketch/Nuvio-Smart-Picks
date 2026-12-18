@@ -135,7 +135,7 @@
                                      val isModern = _uiState.value.homeLayout == HomeLayout.MODERN
                                      result = result.copy(
 -                                        name = if (isModern) enrichment.localizedTitle ?: result.name else result.name,
-+                                        name = if (isModern) com.nuvio.tv.domain.model.preferredTmdbTitle(tmdbSettings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: result.name else result.name,
++                                        name = if (isModern || tmdbSettings.useOriginalTitle) com.nuvio.tv.domain.model.preferredTmdbTitle(tmdbSettings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: result.name else result.name,
                                          description = enrichment.description ?: result.description,
                                          genres = if (enrichment.genres.isNotEmpty()) enrichment.genres else result.genres
                                      )
@@ -146,7 +146,7 @@
              val ownDescription = merged.description?.takeIf { com.nuvio.tv.livetv.home.SavedHomeIds.keepsOwnDescription(itemId) }
              merged = merged.copy(
 -                name = if (isModernLayout) enrichment.localizedTitle ?: merged.name else merged.name,
-+                name = if (isModernLayout) com.nuvio.tv.domain.model.preferredTmdbTitle(currentTmdbSettings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: merged.name else merged.name,
++                name = if (isModernLayout || currentTmdbSettings.useOriginalTitle) com.nuvio.tv.domain.model.preferredTmdbTitle(currentTmdbSettings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle) ?: merged.name else merged.name,
                  description = ownDescription ?: enrichment.description ?: merged.description,
                  genres = if (enrichment.genres.isNotEmpty()) enrichment.genres else merged.genres
              )
