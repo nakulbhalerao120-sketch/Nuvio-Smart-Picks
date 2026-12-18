@@ -1,6 +1,6 @@
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchstats/WatchStatsModels.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchstats/WatchStatsModels.kt
-@@ -24,7 +24,23 @@
+@@ -24,7 +24,35 @@
      val episodePlays: Long = 0,
      val channels: List<WatchStatsBreakdown> = emptyList(),
      val genres: List<WatchStatsBreakdown> = emptyList(),
@@ -15,6 +15,18 @@
 +        if (moviePlays + episodePlays > 0) {
 +            val movies = share(moviePlays, episodePlays)
 +            add("Plays · $movies% movies · ${100 - movies}% episodes")
++        }
++        val ranked = genres.filter { it.count > 0 && it.name.isNotBlank() }
++            .sortedWith(compareByDescending<WatchStatsBreakdown> { it.count }.thenBy { it.name })
++        if (ranked.isNotEmpty()) {
++            val total = ranked.sumOf { it.count }
++            fun label(name: String, count: Long): String {
++                val value = share(count, total - count)
++                return name + if (value == 0) " <1%" else " $value%"
++            }
++            val parts = ranked.take(7).map { label(it.name, it.count) }.toMutableList()
++            if (ranked.size > 7) parts.add(label("Other", ranked.drop(7).sumOf { it.count }))
++            add("Genre mix by play count · " + parts.joinToString(" · "))
 +        }
 +        genres.filter { it.durationMillis > 0 && it.name.isNotBlank() }
 +            .maxByOrNull { it.durationMillis }?.let {
@@ -38,13 +50,21 @@
      WatchStatsValue(stringResource(Res.string.watch_stats_movies), summary.moviePlays.toString())
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/watchstats/ProfileInsightsTest.kt
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,31 @@
 +package com.nuvio.app.features.watchstats
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class ProfileInsightsTest {
++    @Test fun groupsTailAndIgnoresEmptyGenres() {
++        val genres = (1..10).map { WatchStatsBreakdown("G$it", 1, 0) } +
++            listOf(WatchStatsBreakdown(" ", 100, 0), WatchStatsBreakdown("Zero", 0, 0))
++        val mix = WatchStatsSummary(genres = genres).profileInsights().single()
++        assertEquals(true, mix.endsWith("Other 30%"))
++        assertEquals(mix, WatchStatsSummary(genres = genres.reversed()).profileInsights().single())
++    }
++
 +    @Test fun noActivity() {
 +        assertEquals(emptyList<String>(), WatchStatsSummary().profileInsights())
 +    }
@@ -57,6 +77,7 @@
 +        assertEquals(listOf(
 +            "Watch time · 33% live · 67% on demand",
 +            "Plays · 75% movies · 25% episodes",
++            "Genre mix by play count · Comedy 75% · Drama 25%",
 +            "Taste · Most watched genre by time · Drama"
 +        ), stats.profileInsights())
 +    }
