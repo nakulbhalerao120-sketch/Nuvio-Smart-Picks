@@ -1,0 +1,100 @@
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+@@ -183,3 +183,4 @@
+     // Media3 opens document-provider recordings through Android's persisted grant.
+-    val requestedEngine = if (recordingDocument != null || clearKeysNeedExoPlayer) {
++    val hasChannelProtection = LiveTvPlayback.bufferChannel(sourceUrl)?.drm != null
++    val requestedEngine = if (recordingDocument != null || clearKeysNeedExoPlayer || hasChannelProtection) {
+         AndroidPlaybackEngine.ExoPlayer
+@@ -396,3 +397,12 @@
+     // ClearKey DRM answered locally from the stream's keys; null for clear streams.
+-    val drmSessionManagerProvider = remember(clearKeys) {
++    val protection = LiveTvPlayback.bufferChannel(sourceUrl)?.drm
++    val channelLicense = remember(protection, sanitizedSourceHeaders) {
++        protection?.let { channelLicenseFor(it, sanitizedSourceHeaders) }
++    }
++    if (protection != null && channelLicense == null) {
++        LaunchedEffect(sourceUrl, protection) { onError("DRM license unavailable for this channel") }
++        Box(modifier)
++        return
++    }
++    val drmSessionManagerProvider = channelLicense?.provider ?: remember(clearKeys) {
+         clearKeys?.let { keys ->
+@@ -450,3 +460,3 @@
+ 
+-    var resolvedMediaItem by remember(playerSourceKey, externalSubtitles) {
++    var resolvedMediaItem by remember(playerSourceKey, externalSubtitles, channelLicense) {
+         mutableStateOf(
+@@ -463,2 +473,3 @@
+                     }
++                    channelLicense?.let { setDrmConfiguration(it.configuration) }
+                     val subtitleConfigs = startupSubtitleConfigurations(externalSubtitles)
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ChannelLicense.kt
+@@ -0,0 +1,50 @@
++package com.nuvio.app.features.player
++
++import android.media.MediaDrm
++import androidx.media3.common.C
++import androidx.media3.common.MediaItem
++import androidx.media3.datasource.HttpDataSource
++import androidx.media3.exoplayer.drm.*
++import com.nuvio.app.features.livetv.model.DrmInfo
++import com.nuvio.app.features.livetv.multiview.multiviewClearKeyJson
++
++internal class ChannelLicense(
++    val configuration: MediaItem.DrmConfiguration,
++    val provider: DrmSessionManagerProvider,
++)
++
++internal fun channelLicenseHeaders(media: Map<String, String>, explicit: Map<String, String>): Map<String, String> =
++    media.filterKeys { name ->
++        name.lowercase() in setOf("user-agent", "referer", "origin") &&
++            explicit.keys.none { it.equals(name, ignoreCase = true) }
++    } + explicit
++
++internal fun channelLicenseFor(info: DrmInfo, media: Map<String, String>): ChannelLicense? = runCatching {
++    val uuid = when (info.scheme.lowercase()) {
++        "widevine" -> C.WIDEVINE_UUID
++        "clearkey" -> C.CLEARKEY_UUID
++        "playready" -> C.PLAYREADY_UUID
++        else -> return null
++    }
++    if (!MediaDrm.isCryptoSchemeSupported(uuid)) return null
++    val license = info.license.trim()
++    val builder = MediaItem.DrmConfiguration.Builder(uuid)
++    if (uuid == C.CLEARKEY_UUID && !license.startsWith("http", true)) {
++        val response = multiviewClearKeyJson(license) ?: return null
++        return ChannelLicense(builder.build(), DrmSessionManagerProvider {
++            DefaultDrmSessionManager.Builder()
++                .setUuidAndExoMediaDrmProvider(uuid, FrameworkMediaDrm.DEFAULT_PROVIDER)
++                .build(LocalMediaDrmCallback(response))
++        })
++    }
++    val uri = java.net.URI(license)
++    if (uri.scheme?.lowercase() !in listOf("https", "http") || uri.host.isNullOrBlank()) return null
++    val headers = channelLicenseHeaders(media, info.licenseHeaders)
++    val factory = PlayerPlaybackNetworking.createHttpDataSourceFactory(
++        headers, recordDiagnostics = false, recordVpnMedia = false,
++    ) as HttpDataSource.Factory
++    ChannelLicense(
++        builder.setLicenseUri(license).setForceDefaultLicenseUri(true).setLicenseRequestHeaders(headers).build(),
++        DefaultDrmSessionManagerProvider().apply { setDrmHttpDataSourceFactory(factory) }
++    )
++}.getOrNull()
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ChannelLicenseTest.kt
+@@ -0,0 +1,13 @@
++package com.nuvio.app.features.player
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class ChannelLicenseTest {
++    @Test fun isolateLicenseHeaders() {
++        val stream = mapOf("Cookie" to "a", "Authorization" to "b", "Origin" to "one", "User-Agent" to "player")
++        val explicit = mapOf("origin" to "two", "X-Playback" to "custom")
++        assertEquals(explicit + ("User-Agent" to "player"), channelLicenseHeaders(stream, explicit))
++        assertEquals(emptyMap<String, String>(), channelLicenseHeaders(mapOf("Cookie" to "a"), emptyMap()))
++    }
++}
