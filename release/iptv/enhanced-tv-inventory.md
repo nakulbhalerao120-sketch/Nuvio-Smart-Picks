@@ -40,7 +40,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Sync subtitles by ear** — Android Heard and Saw touch controls and native Fire TV delay slider OK and Up shortcuts implemented. Released in builds 199 and 1119. Device verification pending.
 - **Buffered range on the legacy seek bar** — Compared Enhanced e4cf7b5 against Android PlayerTimeline and TV PlayerScreen. Android now returns zero for an unknown duration and clamps the buffered fraction. TV already guards duration and draws the buffered range behind played progress in PlayerProgressFill. Hardware checks pending.
 - **Seek bar thumbnails** — Mobile PlayerTimeline calls SeekThumbAbove and TV PlayerScreen uses SeekThumbOverBar. Device tests for HLS streams and memory use pending.
-- **Player buttons** — Pending source and device review.
+- **Player buttons** — Partial. Device-local reorder, hide and reset for main Android actions and native Fire TV secondary controls. Android adds alignment and arrow cutoff. TV Play and More remain fixed. Legacy header, in-player editing and hardware checks pending.
 - **Keeps playing when audio moves** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Keeps playing behind Notification Center** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Movie recommendations** — Enhanced 0fd2c288 timing adapted for Android More Like This and optional native TV post-play timing. Later snoozes for 60 seconds of playback. TV retains percentage default. Hardware and provider checks pending.

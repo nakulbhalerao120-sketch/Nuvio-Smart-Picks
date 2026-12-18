@@ -1,0 +1,291 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
+@@ -0,0 +1,35 @@
++package com.nuvio.tv.ui.screens.player
++
++import androidx.compose.runtime.*
++
++internal object ButtonOrder {
++    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Disc titles", "Episodes", "Party")
++    var order by mutableStateOf(defaults)
++    var hidden by mutableStateOf(emptySet<String>())
++    var limit by mutableStateOf(5)
++    var alignment by mutableStateOf(0)
++    private var save: (String) -> Unit = {}
++    fun initialize(value: String, persist: (String) -> Unit) {
++        save = persist
++        val parts = value.split("|")
++        order = (parts.first().split(",").filter { it in defaults } + defaults).distinct()
++        hidden = parts.getOrNull(1).orEmpty().split(",").intersect(defaults.toSet())
++        limit = parts.getOrNull(2)?.toIntOrNull()?.takeIf { it in 1..defaults.size } ?: 5
++        alignment = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in 0..2 } ?: 0
++    }
++    private fun commit() = save(listOf(order.joinToString(","), hidden.joinToString(","), limit, alignment).joinToString("|"))
++    fun toggle(id: String) {
++        hidden = if (id in hidden) hidden - id else hidden + id
++        commit()
++    }
++    fun move(id: String, delta: Int) {
++        val index = order.indexOf(id)
++        if (index < 0) return
++        val target = (index + delta).coerceIn(0, order.lastIndex)
++        order = order.toMutableList().apply { removeAt(index); add(target, id) }
++        commit()
++    }
++    fun cycleLimit() { limit = limit % defaults.size + 1; commit() }
++    fun align() { alignment = (alignment + 1) % 3; commit() }
++    fun reset() { initialize("", save); commit() }
++}
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -475,2 +475,6 @@
+         }
++        val barPrefs = applicationContext.getSharedPreferences("player_actions", 0)
++        com.nuvio.tv.ui.screens.player.ButtonOrder.initialize(barPrefs.getString("layout", "").orEmpty()) { layout ->
++            barPrefs.edit().putString("layout", layout).apply()
++        }
+         val splashScreen = installSplashScreen()
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
+@@ -20,2 +20,12 @@
+ 
++    val bar = com.nuvio.tv.ui.screens.player.ButtonOrder
++    val selected = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
++    SettingsActionRow(title = "Player buttons", subtitle = null, value = if (selected.value == null) "Customize" else "Close", onClick = { selected.value = if (selected.value == null) bar.order.first() else null })
++    selected.value?.let { id ->
++    SettingsActionRow(title = "Choose button", subtitle = null, value = (bar.order.indexOf(id) + 1).toString() + ". " + id, onClick = { selected.value = bar.order[(bar.order.indexOf(id) + 1) % bar.order.size] })
++    SettingsActionRow(title = "Visibility", subtitle = null, value = if (id in bar.hidden) "Hidden" else "Shown", onClick = { bar.toggle(id) })
++    SettingsActionRow(title = "Move earlier", subtitle = null, value = id, onClick = { bar.move(id, -1) })
++    SettingsActionRow(title = "Move later", subtitle = null, value = id, onClick = { bar.move(id, 1) })
++    SettingsActionRow(title = "Reset player buttons", subtitle = null, value = "Default order", onClick = { bar.reset(); selected.value = null })
++    }
+     SettingsActionRow(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -3224,93 +3224,109 @@
+ 
+-                    if (showNextEpisodeButton) {
+-                        ControlButton(
+-                            icon = Icons.Default.SkipNext,
+-                            contentDescription = stringResource(R.string.next_episode_label),
+-                            onClick = onPlayNextEpisode,
+-                            upFocusRequester = progressUpTarget,
+-                            onDownKey = onHideControls,
+-                            onFocused = onResetHideTimer
+-                        )
+-                    }
+-
+-                    if (hasSubtitleControl) {
+-                        ControlButton(
+-                            icon = Icons.Default.ClosedCaption,
+-                            iconPainter = customSubtitlePainter,
+-                            contentDescription = stringResource(R.string.cd_subtitles),
+-                            onClick = onShowSubtitleDialog,
+-                            onLongClick = onToggleSubtitles,
+-                            upFocusRequester = progressUpTarget,
+-                            onDownKey = onHideControls,
+-                            onFocused = onResetHideTimer
+-                        )
+-                    }
+-
+-                    if (hasAudioControl) {
+-                        ControlButton(
+-                            icon = Icons.AutoMirrored.Filled.VolumeUp,
+-                            iconPainter = customAudioPainter,
+-                            contentDescription = stringResource(R.string.cd_audio_tracks),
+-                            onClick = onShowAudioDialog,
+-                            upFocusRequester = progressUpTarget,
+-                            onDownKey = onHideControls,
+-                            onFocused = onResetHideTimer
+-                        )
+-                    }
+-
+-                    if (uiState.chapters.isNotEmpty() && !isLivePlayback) {
+-                        ControlButton(
+-                            icon = Icons.AutoMirrored.Filled.Toc,
+-                            contentDescription = stringResource(R.string.player_chapters),
+-                            onClick = onShowChaptersPanel,
+-                            upFocusRequester = progressUpTarget,
+-                            onDownKey = onHideControls,
+-                            onFocused = onResetHideTimer
+-                        )
+-                    }
+-
+-                    ControlButton(
+-                        icon = Icons.Default.SwapHoriz,
+-                        iconPainter = customSourcePainter,
+-                        contentDescription = stringResource(R.string.cd_sources),
+-                        onClick = onShowSourcesPanel,
+-                        upFocusRequester = progressUpTarget,
+-                        onDownKey = onHideControls,
+-                        onFocused = onResetHideTimer
+-                    )
+-
+-                    // In the main row: a disc's extras are easy to miss behind the more-actions button.
+-                    if (uiState.discTitles.size > 1 && uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER) {
+-                        ControlButton(
+-                            icon = Icons.Default.Album,
+-                            contentDescription = stringResource(R.string.player_disc_titles),
+-                            onClick = onShowDiscTitles,
+-                            upFocusRequester = progressUpTarget,
+-                            onDownKey = onHideControls,
+-                            onFocused = onResetHideTimer
+-                        )
+-                    }
+-
+-                    if (hasEpisodeContext) {
+-                        ControlButton(
+-                            icon = Icons.AutoMirrored.Filled.List,
+-                            iconPainter = customEpisodesPainter,
+-                            contentDescription = stringResource(R.string.cd_episodes),
+-                            onClick = onShowEpisodesPanel,
+-                            upFocusRequester = progressUpTarget,
+-                            onDownKey = onHideControls,
+-                            onFocused = onResetHideTimer
+-                        )
+-                    }
+-
+-                    if (onShowPartyPanel != null) {
+-                        ControlButton(
+-                            icon = Icons.Rounded.Groups,
+-                            contentDescription = stringResource(R.string.party_title),
+-                            onClick = onShowPartyPanel,
+-                            upFocusRequester = progressUpTarget,
+-                            onDownKey = onHideControls,
+-                            onFocused = onResetHideTimer,
+-                            contentColor = if (partyActive) NuvioTheme.colors.Secondary else Color.White
+-                        )
++                    ButtonOrder.order.forEach { button ->
++                        if (button !in ButtonOrder.hidden) androidx.compose.runtime.key(button) {
++                            when (button) {
++                                "Next episode" -> {
++                                    if (showNextEpisodeButton) {
++                                        ControlButton(
++                                            icon = Icons.Default.SkipNext,
++                                            contentDescription = stringResource(R.string.next_episode_label),
++                                            onClick = onPlayNextEpisode,
++                                            upFocusRequester = progressUpTarget,
++                                            onDownKey = onHideControls,
++                                            onFocused = onResetHideTimer
++                                        )
++                                    }
++                                }
++                                "Subtitles" -> {
++                                    if (hasSubtitleControl) {
++                                        ControlButton(
++                                            icon = Icons.Default.ClosedCaption,
++                                            iconPainter = customSubtitlePainter,
++                                            contentDescription = stringResource(R.string.cd_subtitles),
++                                            onClick = onShowSubtitleDialog,
++                                            onLongClick = onToggleSubtitles,
++                                            upFocusRequester = progressUpTarget,
++                                            onDownKey = onHideControls,
++                                            onFocused = onResetHideTimer
++                                        )
++                                    }
++                                }
++                                "Audio" -> {
++                                    if (hasAudioControl) {
++                                        ControlButton(
++                                            icon = Icons.AutoMirrored.Filled.VolumeUp,
++                                            iconPainter = customAudioPainter,
++                                            contentDescription = stringResource(R.string.cd_audio_tracks),
++                                            onClick = onShowAudioDialog,
++                                            upFocusRequester = progressUpTarget,
++                                            onDownKey = onHideControls,
++                                            onFocused = onResetHideTimer
++                                        )
++                                    }
++                                }
++                                "Chapters" -> {
++                                    if (uiState.chapters.isNotEmpty() && !isLivePlayback) {
++                                        ControlButton(
++                                            icon = Icons.AutoMirrored.Filled.Toc,
++                                            contentDescription = stringResource(R.string.player_chapters),
++                                            onClick = onShowChaptersPanel,
++                                            upFocusRequester = progressUpTarget,
++                                            onDownKey = onHideControls,
++                                            onFocused = onResetHideTimer
++                                        )
++                                    }
++                                }
++                                "Sources" -> {
++                                    ControlButton(
++                                        icon = Icons.Default.SwapHoriz,
++                                        iconPainter = customSourcePainter,
++                                        contentDescription = stringResource(R.string.cd_sources),
++                                        onClick = onShowSourcesPanel,
++                                        upFocusRequester = progressUpTarget,
++                                        onDownKey = onHideControls,
++                                        onFocused = onResetHideTimer
++                                    )
++                                }
++                                "Disc titles" -> {
++                                    // In the main row: a disc's extras are easy to miss behind the more-actions button.
++                                    if (uiState.discTitles.size > 1 && uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER) {
++                                        ControlButton(
++                                            icon = Icons.Default.Album,
++                                            contentDescription = stringResource(R.string.player_disc_titles),
++                                            onClick = onShowDiscTitles,
++                                            upFocusRequester = progressUpTarget,
++                                            onDownKey = onHideControls,
++                                            onFocused = onResetHideTimer
++                                        )
++                                    }
++                                }
++                                "Episodes" -> {
++                                    if (hasEpisodeContext) {
++                                        ControlButton(
++                                            icon = Icons.AutoMirrored.Filled.List,
++                                            iconPainter = customEpisodesPainter,
++                                            contentDescription = stringResource(R.string.cd_episodes),
++                                            onClick = onShowEpisodesPanel,
++                                            upFocusRequester = progressUpTarget,
++                                            onDownKey = onHideControls,
++                                            onFocused = onResetHideTimer
++                                        )
++                                    }
++                                }
++                                "Party" -> {
++                                    if (onShowPartyPanel != null) {
++                                        ControlButton(
++                                            icon = Icons.Rounded.Groups,
++                                            contentDescription = stringResource(R.string.party_title),
++                                            onClick = onShowPartyPanel,
++                                            upFocusRequester = progressUpTarget,
++                                            onDownKey = onHideControls,
++                                            onFocused = onResetHideTimer,
++                                            contentColor = if (partyActive) NuvioTheme.colors.Secondary else Color.White
++                                        )
++                                    }
++                                }
++                                else -> Unit
++                            }
++                        }
+                     }
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
+@@ -0,0 +1,23 @@
++package com.nuvio.tv.ui.screens.player
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class ButtonOrderTest {
++    @Test fun restoreAndReset() {
++        var saved = ""
++        try {
++            ButtonOrder.initialize("Audio,Audio,bad|bad|0|9") { saved = it }
++            assertEquals(ButtonOrder.defaults.size, ButtonOrder.order.size)
++            assertEquals(5, ButtonOrder.limit)
++            ButtonOrder.move("Audio", 1)
++            ButtonOrder.toggle("Subtitles")
++            ButtonOrder.initialize(saved) { saved = it }
++            assertEquals("Audio", ButtonOrder.order[1])
++            assertTrue("Subtitles" in ButtonOrder.hidden)
++            ButtonOrder.reset()
++            assertEquals(ButtonOrder.defaults, ButtonOrder.order)
++            assertTrue(ButtonOrder.hidden.isEmpty())
++        } finally { ButtonOrder.initialize("") {} }
++    }
++}
