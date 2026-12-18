@@ -1,11 +1,12 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +package com.nuvio.app.features.player
 +
 +import androidx.compose.runtime.*
 +
 +internal object ButtonOrder {
++    var edit: () -> Unit = {}
 +    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Episodes", "Speed", "Aspect ratio", "External player", "Stream info", "Video settings", "Submit intro")
 +    var order by mutableStateOf(defaults)
 +    var hidden by mutableStateOf(emptySet<String>())
@@ -38,16 +39,224 @@
 +}
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-@@ -150,2 +150,6 @@
+@@ -150,2 +150,7 @@
      override fun onCreate(savedInstanceState: Bundle?) {
++        installButtonEditor()
 +        val barPrefs = applicationContext.getSharedPreferences("player_actions", 0)
 +        com.nuvio.app.features.player.ButtonOrder.initialize(barPrefs.getString("layout", "").orEmpty()) { layout ->
 +            barPrefs.edit().putString("layout", layout).apply()
 +        }
          val splashScreen = installSplashScreen()
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
+@@ -27,2 +27,3 @@
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Edit
+ import androidx.compose.material.icons.filled.Speed
+@@ -504,39 +505,73 @@
+                     val pip = manualPipAction()
+-                    if (pip != null) {
+-                        PlayerHeaderIconButton(
+-                            icon = Icons.Filled.PictureInPictureAlt,
+-                            contentDescription = "Picture in picture",
+-                            buttonSize = metrics.headerIconSize + 16.dp,
+-                            iconSize = metrics.headerIconSize,
+-                            onClick = pip,
+-                        )
++                    HeaderOrder.order.forEach { id ->
++                        if (id !in HeaderOrder.hidden) androidx.compose.runtime.key(id) {
++                            when (id) {
++                                "Picture in picture" -> {
++                                    if (pip != null) {
++                                        PlayerHeaderIconButton(
++                                            icon = Icons.Filled.PictureInPictureAlt,
++                                            contentDescription = "Picture in picture",
++                                            buttonSize = metrics.headerIconSize + 16.dp,
++                                            iconSize = metrics.headerIconSize,
++                                            onClick = pip,
++                                        )
++                                    }
++                                }
++                                "Submit intro" -> {
++                                    if (onSubmitIntroClick != null) {
++                                        PlayerHeaderIconButton(
++                                            icon = Icons.Rounded.Flag,
++                                            contentDescription = stringResource(Res.string.submit_intro_action),
++                                            buttonSize = metrics.headerIconSize + 16.dp,
++                                            iconSize = metrics.headerIconSize,
++                                            onClick = onSubmitIntroClick,
++                                        )
++                                    }
++                                }
++                                "External player" -> {
++                                    if (onOpenInExternalPlayer != null) {
++                                        PlayerHeaderIconButton(
++                                            icon = Icons.Filled.SwapHoriz,
++                                            contentDescription = stringResource(Res.string.streams_open_external_player),
++                                            buttonSize = metrics.headerIconSize + 16.dp,
++                                            iconSize = metrics.headerIconSize,
++                                            onClick = onOpenInExternalPlayer,
++                                        )
++                                    }
++                                }
++                                "Party" -> {
++                                    if (onPartyClick != null) {
++                                        PlayerHeaderIconButton(
++                                            icon = Icons.Rounded.Groups,
++                                            contentDescription = stringResource(Res.string.party_title),
++                                            buttonSize = metrics.headerIconSize + 16.dp,
++                                            iconSize = metrics.headerIconSize,
++                                            onClick = onPartyClick,
++                                            tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
++                                        )
++                                    }
++                                }
++                                "Video settings" -> {
++                                    if (onVideoSettingsClick != null) {
++                                        PlayerHeaderIconButton(
++                                            icon = Icons.Rounded.Build,
++                                            contentDescription = stringResource(Res.string.player_action_video_settings),
++                                            buttonSize = metrics.headerIconSize + 16.dp,
++                                            iconSize = metrics.headerIconSize,
++                                            onClick = onVideoSettingsClick,
++                                        )
++                                    }
++                                }
++                                else -> Unit
++                            }
++                        }
+                     }
+-                    if (onSubmitIntroClick != null) {
+-                        PlayerHeaderIconButton(
+-                            icon = Icons.Rounded.Flag,
+-                            contentDescription = stringResource(Res.string.submit_intro_action),
+-                            buttonSize = metrics.headerIconSize + 16.dp,
+-                            iconSize = metrics.headerIconSize,
+-                            onClick = onSubmitIntroClick,
+-                        )
+-                    }
+-                    if (onOpenInExternalPlayer != null) {
+-                        PlayerHeaderIconButton(
+-                            icon = Icons.Filled.SwapHoriz,
+-                            contentDescription = stringResource(Res.string.streams_open_external_player),
+-                            buttonSize = metrics.headerIconSize + 16.dp,
+-                            iconSize = metrics.headerIconSize,
+-                            onClick = onOpenInExternalPlayer,
+-                        )
+-                    }
+-                    if (onPartyClick != null) {
+-                        PlayerHeaderIconButton(
+-                            icon = Icons.Rounded.Groups,
+-                            contentDescription = stringResource(Res.string.party_title),
+-                            buttonSize = metrics.headerIconSize + 16.dp,
+-                            iconSize = metrics.headerIconSize,
+-                            onClick = onPartyClick,
+-                            tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
+-                        )
+-                    }
++                    PlayerHeaderIconButton(
++                        icon = Icons.Rounded.Edit,
++                        contentDescription = "Customize player buttons",
++                        buttonSize = metrics.headerIconSize + 16.dp,
++                        iconSize = metrics.headerIconSize,
++                        onClick = { ButtonOrder.edit() },
++                    )
++
+                     PlayerHeaderIconButton(
+@@ -552,11 +587,2 @@
+                     )
+-                    if (onVideoSettingsClick != null) {
+-                        PlayerHeaderIconButton(
+-                            icon = Icons.Rounded.Build,
+-                            contentDescription = stringResource(Res.string.player_action_video_settings),
+-                            buttonSize = metrics.headerIconSize + 16.dp,
+-                            iconSize = metrics.headerIconSize,
+-                            onClick = onVideoSettingsClick,
+-                        )
+-                    }
+                     NuvioBackButton(
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/HeaderOrder.kt
+@@ -0,0 +1,27 @@
++package com.nuvio.app.features.player
++
++import androidx.compose.runtime.*
++
++internal object HeaderOrder {
++    private val defaults = listOf("Picture in picture", "Submit intro", "External player", "Party", "Video settings")
++    var order by mutableStateOf(defaults)
++    var hidden by mutableStateOf(emptySet<String>())
++    private var persist: (String) -> Unit = {}
++    fun initialize(value: String, write: (String) -> Unit) {
++        persist = write
++        order = (value.substringBefore("|").split(",").filter { it in defaults } + defaults).distinct()
++        hidden = value.substringAfter("|", "").split(",").intersect(defaults.toSet())
++    }
++    fun change(id: String, action: Int) {
++        val index = order.indexOf(id)
++        when (action) {
++            0 -> hidden = if (id in hidden) hidden - id else hidden + id
++            1, 2 -> {
++                val destination = (index + if (action == 1) -1 else 1).coerceIn(0, order.lastIndex)
++                order = order.toMutableList().apply { removeAt(index); add(destination, id) }
++            }
++            3 -> { order = defaults; hidden = emptySet() }
++        }
++        persist(order.joinToString(",") + "|" + hidden.joinToString(","))
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/ButtonEditor.kt
+@@ -0,0 +1,46 @@
++package com.nuvio.app
++
++import android.app.AlertDialog
++import com.nuvio.app.features.player.ButtonOrder
++import com.nuvio.app.features.player.HeaderOrder
++
++internal fun MainActivity.installButtonEditor() {
++    val owner = java.lang.ref.WeakReference(this)
++    val prefs = applicationContext.getSharedPreferences("player_actions", 0)
++    HeaderOrder.initialize(prefs.getString("header", "").orEmpty()) { value ->
++        prefs.edit().putString("header", value).apply()
++    }
++    ButtonOrder.edit = {
++        owner.get()?.takeUnless { it.isFinishing || it.isDestroyed }?.let { showButtonList(it, false) }
++    }
++}
++
++private fun showButtonList(activity: MainActivity, top: Boolean) {
++    val ids = if (top) HeaderOrder.order else ButtonOrder.order
++    val hidden = if (top) HeaderOrder.hidden else ButtonOrder.hidden
++    val choices = ids.map { if (it in hidden) "$it (hidden)" else it }.toMutableList()
++    choices.add(if (top) "Edit bottom row" else "Edit top row")
++    AlertDialog.Builder(activity)
++        .setTitle(if (top) "Top row" else "Player buttons")
++        .setNegativeButton("Done", null)
++        .setItems(choices.toTypedArray()) { _, index ->
++            val id = ids.getOrNull(index)
++            if (id == null) {
++                showButtonList(activity, !top)
++            } else {
++                val actions = arrayOf(if (id in hidden) "Show" else "Hide", "Move earlier", "Move later", "Reset row")
++                AlertDialog.Builder(activity).setTitle(id)
++                    .setItems(actions) { _, action ->
++                        if (top) HeaderOrder.change(id, action) else when (action) {
++                            0 -> ButtonOrder.toggle(id)
++                            1 -> ButtonOrder.move(id, -1)
++                            2 -> ButtonOrder.move(id, 1)
++                            3 -> ButtonOrder.reset()
++                            else -> Unit
++                        }
++                        showButtonList(activity, top)
++                    }
++                    .setNegativeButton("Back") { _, _ -> showButtonList(activity, top) }.show()
++            }
++        }.show()
++}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
-@@ -43,2 +43,14 @@
+@@ -43,2 +43,15 @@
                  SettingsGroupDivider(isTablet = isTablet)
 +                val bar = com.nuvio.app.features.player.ButtonOrder
 +                val selected = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
@@ -57,6 +266,7 @@
 +                SettingsNavigationRow(title = "Visibility", description = if (id in bar.hidden) "Hidden" else "Shown", isTablet = isTablet, onClick = { bar.toggle(id) })
 +                SettingsNavigationRow(title = "Move earlier", description = id, isTablet = isTablet, onClick = { bar.move(id, -1) })
 +                SettingsNavigationRow(title = "Move later", description = id, isTablet = isTablet, onClick = { bar.move(id, 1) })
++                SettingsNavigationRow(title = "Edit both rows", description = "Top and bottom", isTablet = isTablet, onClick = { bar.edit() })
 +                SettingsNavigationRow(title = "Buttons before arrow", description = bar.limit.toString(), isTablet = isTablet, onClick = { bar.cycleLimit() })
 +                SettingsNavigationRow(title = "Alignment", description = listOf("Left", "Center", "Right")[bar.alignment], isTablet = isTablet, onClick = { bar.align() })
 +                SettingsNavigationRow(title = "Reset player buttons", description = "Default order", isTablet = isTablet, onClick = { bar.reset(); selected.value = null })
@@ -156,6 +366,30 @@
  internal data class PlayerControlAction(
 +    val buttonId: String,
      val description: String,
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/HeaderOrderTest.kt
+@@ -0,0 +1,21 @@
++package com.nuvio.app.features.player
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class HeaderOrderTest {
++    @Test fun headerRoundTrip() {
++        var saved = ""
++        try {
++            HeaderOrder.initialize("Party,Party,Unknown|Unknown") { saved = it }
++            assertEquals(5, HeaderOrder.order.size)
++            HeaderOrder.change("Party", 2)
++            HeaderOrder.change("Party", 0)
++            HeaderOrder.initialize(saved) {}
++            assertEquals("Party", HeaderOrder.order[1])
++            assertEquals(setOf("Party"), HeaderOrder.hidden)
++            HeaderOrder.change("Party", 3)
++            assertTrue(HeaderOrder.hidden.isEmpty())
++        } finally { HeaderOrder.initialize("") {} }
++    }
++}
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
 @@ -0,0 +1,23 @@
