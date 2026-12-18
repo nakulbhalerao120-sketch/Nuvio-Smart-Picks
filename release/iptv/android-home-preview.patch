@@ -67,9 +67,10 @@
 +}
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-@@ -235,2 +235,11 @@
+@@ -235,2 +235,12 @@
          }
 +        with(com.nuvio.app.features.home.components.HomePreview) {
++            val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
 +            enabled = heroPrefs.getBoolean("preview", false)
 +            sound = heroPrefs.getBoolean("preview_sound", false)
 +            seconds = heroPrefs.getInt("preview_delay", 3).coerceIn(0, 10)
