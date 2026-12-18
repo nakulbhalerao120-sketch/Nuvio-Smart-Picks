@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,32 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -17,6 +17,22 @@
 +    val movieLabel = if (movies == 1) "movie" else "movies"
 +    return "Library · $movies $movieLabel · $series series" + if (other > 0) " · $other other" else ""
 +}
++
++internal fun libraryHistory(saved: List<Pair<String, String>>, watched: List<Pair<String, String>>): String {
++    fun keys(rows: List<Pair<String, String>>) = rows.mapNotNull { (type, id) ->
++        if (id.isBlank()) return@mapNotNull null
++        val kind = when (type.trim().lowercase()) {
++            "show", "tv", "series" -> "series"
++            "movie" -> "movie"
++            else -> return@mapNotNull null
++        }
++        kind to id.trim()
++    }.toSet()
++    val titles = keys(saved)
++    if (titles.isEmpty()) return ""
++    val seen = keys(watched)
++    return "Saved movies and series in watch history · ${titles.count { it in seen }} of ${titles.size}"
++}
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
 @@ -25,6 +25,7 @@
@@ -27,38 +43,51 @@
      private val stats: WatchStatsRepository,
      private val watched: WatchedItemsPreferences,
      private val profileManager: ProfileManager,
-@@ -32,6 +33,9 @@
+@@ -32,6 +33,14 @@
      private val profileSync: ProfileSyncService,
      private val authManager: AuthManager,
  ) : ViewModel() {
-+    val currentLibrarySummary = library.libraryItems.map { entries ->
-+        librarySummary(entries.map { it.type to it.id })
-+    }
++    private val savedItems = library.libraryItems
++    fun currentLibrarySummary(profileId: Int) = kotlinx.coroutines.flow.combine(
++        savedItems, watched.observeAllItems(profileId)
++    ) { entries, history ->
++        val titles = entries.map { it.type to it.id }
++        val comparison = libraryHistory(titles, history.map { it.contentType to it.contentId })
++        listOf(librarySummary(titles), comparison).filter { it.isNotEmpty() }.joinToString("\n")
++    }.flowOn(Dispatchers.Default)
      val profiles = profileManager.profiles
      val activeProfileId = profileManager.activeProfileId
      val profileReady = profileManager.activeProfileReady
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
-@@ -187,6 +187,10 @@
+@@ -187,6 +187,12 @@
          if (profile == null) {
              StatsNote(stringResource(R.string.watch_stats_loading))
          } else {
 +            if (activeId != null && profile.id == activeId) {
-+                val libraryText by viewModel.currentLibrarySummary.collectAsStateWithLifecycle(initialValue = "")
++                androidx.compose.runtime.key(profile.id) {
++                val libraryText by androidx.compose.runtime.remember(viewModel, profile.id) { viewModel.currentLibrarySummary(profile.id) }.collectAsStateWithLifecycle(initialValue = "")
 +                if (libraryText.isNotEmpty()) StatsNote(libraryText)
++                }
 +            }
              WatchStatsReport(viewModel, profile.id, range, tracking, modifier)
          }
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,19 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun countsHistoryOncePerSavedTitle() {
++        val saved = listOf("movie" to "1", "tv" to "1", "series" to "1", "movie" to "")
++        val history = listOf("SHOW" to "1", "series" to "1", "movie" to "2")
++        assertEquals("Saved movies and series in watch history · 1 of 2", libraryHistory(saved, history))
++        assertEquals("", libraryHistory(emptyList(), history))
++    }
 +    @Test fun countsTitlesAcrossLists() {
 +        assertEquals("Library · 1 movie · 1 series · 1 other", librarySummary(listOf(
 +            "movie" to "a", "MOVIE" to "a", "series" to "a", "show" to "a", "anime" to "b"
