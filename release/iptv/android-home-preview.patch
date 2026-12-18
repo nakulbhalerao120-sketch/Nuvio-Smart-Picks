@@ -111,10 +111,10 @@
                                  modifier = Modifier,
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
-@@ -98,2 +98,3 @@
- fun HomeHeroSection(
-+    previewVisible: Boolean = false,
+@@ -99,2 +99,3 @@
      items: List<MetaPreview>,
++    previewVisible: Boolean = false,
+     modifier: Modifier = Modifier,
 @@ -134,3 +135,6 @@
  
 -    ScreenActivityEffect(autoScrollPage, items.size) { active ->
