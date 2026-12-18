@@ -1,20 +1,37 @@
-"""Keep the Enhanced mobile Glass UI out of native Fire TV packages."""
+"""Reject Enhanced mobile Glass UI in Fire TV sources and packaged code/resources."""
 from pathlib import Path
+import re
 import sys
 from zipfile import ZipFile
 
-for path in Path("app/src").rglob("*.kt"):
-    text = path.read_text(encoding="utf-8")
-    if any(marker in text for marker in ("Glass UI", "GlassUiStyle", "GlassUiSettings", "UserWallpaper.style")):
-        sys.exit(f"Mobile Glass UI reference in {path.name}")
-    if path.name == "UserWallpaper.kt" and (".blur(" in text or "hazeEffect" in text):
-        sys.exit("TV wallpaper must remain free of glass effects")
+markers = ("glassui", "liquidglass", "navigationbarglass", "nuvioglass", "userwallpaper.style")
+patterns = [
+    re.compile(b"|".join(separator.join(re.escape(char.encode(codec)) for char in marker)
+                         for marker in markers), re.I)
+    for codec, separator in (("ascii", rb"[ _-]*"), ("utf-16le", rb"(?:[ _-]\x00)*"))
+]
+
+
+def check(data, name):
+    if any(pattern.search(data) for pattern in patterns):
+        sys.exit(f"Mobile Glass UI reference in {name}")
+
+
+for path in Path("app/src").rglob("*"):
+    if not path.is_file():
+        continue
+    check(path.name.encode(), path.name)
+    if path.suffix in {".kt", ".java", ".xml", ".agsl", ".glsl"}:
+        data = path.read_bytes()
+        check(data, path.name)
+        if path.name == "UserWallpaper.kt" and re.search(rb"\.blur\s*\(|hazeEffect", data):
+            sys.exit("TV wallpaper must remain free of glass effects")
 
 with ZipFile(sys.argv[1]) as apk:
-    dex = [entry for entry in apk.namelist() if entry.endswith(".dex")]
-    if not dex:
+    if not any(name.endswith(".dex") for name in apk.namelist()):
         sys.exit("No DEX to check")
-    for entry in dex:
-        if b"Glass UI" in apk.read(entry):
-            sys.exit("Mobile Glass UI label found in TV DEX")
+    for name in apk.namelist():
+        check(name.encode(), name)
+        if name.endswith((".dex", ".arsc", ".xml", ".agsl", ".glsl")):
+            check(apk.read(name), name)
 print("TV UI exclusion checks passed")
