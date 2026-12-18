@@ -43,7 +43,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Player buttons** — Pending source and device review.
 - **Keeps playing when audio moves** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Keeps playing behind Notification Center** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
-- **Movie recommendations** — Pending source and device review.
+- **Movie recommendations** — Enhanced 0fd2c288 timing adapted for Android More Like This and optional native TV post-play timing. Later snoozes for 60 seconds of playback. TV retains percentage default. Hardware and provider checks pending.
 - **Night mode** — Both Media3 players have NightModeAudioProcessor and audio settings. Added processor tests to both CI builds. Native mpv and hardware checks pending.
 - **Anime4K** — Partial. Enhanced 0fd2c288 licensed shader assets for libmpv on Android and Fire TV. Device-local off by default. Media3 shader pipeline added before ASS composition on both platforms, bypassed during tunneling. GPU and device checks pending.
 - **Plain controls** — Device-local end time toggle in both players. Android standard and legacy controls show a speed-adjusted estimate and can hide the seek buttons and header and time backgrounds. TV buttons already have transparent resting surfaces and D-pad seeking. Device checks pending.

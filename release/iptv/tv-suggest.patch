@@ -1,0 +1,96 @@
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/MovieSuggestions.kt
+@@ -0,0 +1,23 @@
++package com.nuvio.tv.ui.screens.player
++
++import androidx.compose.runtime.mutableStateOf
++
++internal object MovieSuggestions {
++    private val state = mutableStateOf(false)
++    private var persist: (Boolean) -> Unit = {}
++    val enabled: Boolean get() = state.value
++
++    fun initialize(value: Boolean, save: (Boolean) -> Unit) {
++        state.value = value
++        persist = save
++    }
++
++    fun update(value: Boolean) {
++        state.value = value
++        persist(value)
++    }
++}
++
++internal fun movieSuggestionWindow(position: Long, duration: Long, dismissedAt: Long): Boolean =
++    duration > 240000L && duration - position in 1L..240000L &&
++        (dismissedAt < 0L || position - dismissedAt >= 60000L)
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -476,2 +476,6 @@
+         val splashScreen = installSplashScreen()
++        val moviePrefs = applicationContext.getSharedPreferences("movie_suggestions", 0)
++        com.nuvio.tv.ui.screens.player.MovieSuggestions.initialize(moviePrefs.getBoolean("enabled", false)) { enabled ->
++            moviePrefs.edit().putBoolean("enabled", enabled).apply()
++        }
+         super.onCreate(savedInstanceState)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAutoPlaySettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAutoPlaySettings.kt
+@@ -362,2 +362,9 @@
+     if (settings.postPlayRecommendationsEnabled) {
++        val suggestions = com.nuvio.tv.ui.screens.player.MovieSuggestions
++        SettingsToggleRow(
++            title = "Four-minute movie recommendations",
++            subtitle = "Override percentage timing and snooze for one minute when dismissed",
++            checked = suggestions.enabled,
++            onToggle = { suggestions.update(!suggestions.enabled) }
++        )
+         SliderSettingsItem(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PostPlayRecommendationController.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PostPlayRecommendationController.kt
+@@ -187,2 +187,4 @@
+ 
++    private var dismissedPosition = -1L
++
+     fun returnToPlayer() {
+@@ -191,2 +193,3 @@
+         if (returnedState == state) return
++        dismissedPosition = lastSnapshot?.positionMs ?: -1L
+         recommendationJob?.cancel()
+@@ -212,2 +215,3 @@
+     private fun clearRecommendationState() {
++        dismissedPosition = -1L
+         recommendationJob?.cancel()
+@@ -275,3 +279,7 @@
+ 
+-        if (_uiState.value.hasReturnedToPlayer) return
++        val fourMinutes = MovieSuggestions.enabled && snapshot.contentType.equals("movie", true) && snapshot.durationMs > 240000L
++        if (_uiState.value.hasReturnedToPlayer) {
++            if (!fourMinutes || !movieSuggestionWindow(snapshot.positionMs, snapshot.durationMs, dismissedPosition)) return
++            clearRecommendationState()
++        }
+ 
+@@ -302,3 +310,5 @@
+         val recommendation = state.recommendation ?: return
+-        val shouldShow = shouldShowPostPlayRecommendation(
++        val shouldShow = if (fourMinutes && !snapshot.playbackEnded) {
++            movieSuggestionWindow(snapshot.positionMs, effectiveDuration, dismissedPosition)
++        } else shouldShowPostPlayRecommendation(
+             contentType = snapshot.contentType,
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/SuggestionTimingTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.tv.ui.screens.player
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class SuggestionTimingTest {
++    @Test fun timing() {
++        assertFalse(movieSuggestionWindow(759999, 1000000, -1))
++        assertTrue(movieSuggestionWindow(760000, 1000000, -1))
++        assertFalse(movieSuggestionWindow(819999, 1000000, 760000))
++        assertTrue(movieSuggestionWindow(820000, 1000000, 760000))
++        assertFalse(movieSuggestionWindow(1000000, 1000000, -1))
++        assertFalse(movieSuggestionWindow(0, 0, -1))
++    }
++}
