@@ -162,9 +162,24 @@ jobs:
           key=$(jq -er 'select((.backend_url|rtrimstr("/"))=="https://api.nuvio.tv") | .publishable_key | select(length>0 and (test("[\\r\\n]")|not))' "$RUNNER_TEMP/service.json")
           printf 'NUVIO_SUPABASE_URL=https://api.nuvio.tv\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$key" > local.properties
           sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
-          run_gradle() {
+          gradle_attempt() {
             bash gradlew --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6g' -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}" 2>&1 | tee "$RUNNER_TEMP/gradle-output.log"
-            return "${PIPESTATUS[0]}"
+            local statuses=("${PIPESTATUS[@]}")
+            [[ ${statuses[0]} == 0 && ${statuses[1]} == 0 ]]
+          }
+          run_gradle() {
+            local delay log="$RUNNER_TEMP/gradle-output.log"
+            for delay in 15 45; do
+              if gradle_attempt; then return 0; fi
+              if grep -Eq '^e: |tests completed, .* failed|Compilation error' "$log" ||
+                 ! grep -Eiq 'Could not (GET|HEAD|resolve|download)|Could not get resource|Downloading https://' "$log" ||
+                 ! grep -Eiq 'status code (502|503|504)|Connection reset|Read timed out|Connect timed out' "$log"; then
+                return 1
+              fi
+              echo "Temporary dependency download failure. Retrying in ${delay}s."
+              sleep "$delay"
+            done
+            gradle_attempt
           }
           if ! run_gradle; then
             grep -E '^e: .*\.kt:[0-9]+' "$RUNNER_TEMP/gradle-output.log" | head -25 | while IFS= read -r line; do

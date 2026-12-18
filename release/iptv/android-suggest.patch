@@ -82,7 +82,7 @@
          RenderLiveTvChannels() // Live TV channel panel
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/MovieSuggestionCard.kt
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,50 @@
 +package com.nuvio.app.features.player
 +
 +import androidx.compose.foundation.layout.*
@@ -99,7 +99,11 @@
 +@Composable
 +internal fun MovieSuggestionCard(meta: MetaDetails?, position: Long, duration: Long, visible: Boolean, modifier: Modifier) {
 +    val open = LocalMovieSuggestion.current ?: return
-+    if (meta == null || !movieSuggestionWindow(position, duration, -1L)) return
++    if (meta == null) return
++    val key = "movie-suggestion-" + meta.id
++    var skipped by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(0) }
++    var dismissed by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(-1L) }
++    if (!movieSuggestionWindow(position, duration, dismissed)) return
 +    val watched by remember { WatchedRepository.ensureLoaded(); WatchedRepository.uiState }.collectAsState()
 +    if (!watched.isLoaded) return
 +    var related by remember(meta) { mutableStateOf(meta.moreLikeThis) }
@@ -118,10 +122,7 @@
 +            watchedItemKey(it.type, it.id) !in watched.watchedKeys }.distinctBy { it.id }
 +    }
 +    if (choices.isEmpty()) return
-+    val key = "movie-suggestion-" + meta.id
-+    var skipped by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(0) }
-+    var dismissed by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(-1L) }
-+    if (!visible || !movieSuggestionWindow(position, duration, dismissed)) return
++    if (!visible) return
 +    val item = choices[skipped % choices.size]
 +    Card(modifier.padding(16.dp).widthIn(max = 300.dp)) {
 +        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

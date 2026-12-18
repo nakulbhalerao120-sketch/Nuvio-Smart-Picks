@@ -167,3 +167,6 @@ Main run 49951589732 failed replaying the Enhanced merge of d800aa16 over the of
 
 ### Official TV beta 8
 Reproduced the version conflict in run 49967769212. Apply the pinned upstream version hunk separately to preserve FAST_TS_REWIND and apply all other beta 8 files by three-way merge. Future TV deltas start from e5263238. This repair leaves Enhanced feature coverage unchanged.
+
+### Playback and release checks
+Android keeps the movie suggestion dismissal and rotation index when seeking outside the final four minutes. Validate with Later, rewind, re-enter the window and advance one minute past dismissal. Both build targets retry transient dependency downloads twice. Enhanced Glass UI remains Android mobile only.
