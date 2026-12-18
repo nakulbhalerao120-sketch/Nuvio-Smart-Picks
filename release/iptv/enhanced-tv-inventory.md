@@ -68,7 +68,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Profiles
 
-- **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Active profile library breakdown counts distinct titles by type. Remaining Enhanced comparisons and device checks pending.
+- **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Active profile library breakdown counts distinct titles by type. Enhanced 0fd2c288 genre shares adapted to aggregate genre play counts, top seven plus Other. Multi-genre plays contribute to each genre. Device checks and collection comparisons pending.
 - **Custom profile background** — Enhanced e4cf7b5 ProfileEditScreen URL entry adapted to the existing Android profile card and native TV Background tab. Retains membership checks, catalog selection and profile_background_url sync. Input tests cover trimming, query preservation, schemes, length and empty hosts. Remote typing and cross-device rendering need device checks.
 - **Biometric unlock** — Android port outstanding. Enhanced ProfileBiometricAuth.android.kt uses AndroidKeyStore. No corresponding BiometricPrompt found in either target. Preserve PIN fallback and invalidate on enrollment changes. Fire Stick remotes lack biometric sensors, so retain PIN there. Device verification pending.
 
@@ -170,3 +170,4 @@ Reproduced the version conflict in run 49967769212. Apply the pinned upstream ve
 
 ### Playback and release checks
 Android keeps the movie suggestion dismissal and rotation index when seeking outside the final four minutes. Validate with Later, rewind, re-enter the window and advance one minute past dismissal. Both build targets retry transient dependency downloads twice. Enhanced Glass UI remains Android mobile only.
+Enhanced Glass UI stays exclusive to Android mobile. Fire TV uses plain text for the profile genre breakdown.
