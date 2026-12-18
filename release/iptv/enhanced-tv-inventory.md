@@ -5,9 +5,9 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Home
 
-- **Hero trailer autoplay** — Fire TV ModernHomeHero uses the focused backdrop trailer preference. Android HomeHeroSection has carousel rotation only. Android home preview work remains. Device testing pending.
-- **Trailer start with sound** — Fire TV ModernHomeContent supports the muted preference. Android home preview pending. Device testing pending.
-- **Trailer start delay** — Fire TV ModernHomeContent uses the expansion delay. Android home preview pending. Device testing pending.
+- **Hero trailer autoplay** — Fire TV ModernHomeHero uses the focused backdrop trailer preference. Android has opt-in foreground previews when the banner is settled and visible. Rotation resumes after completion or failure. Device testing pending.
+- **Trailer start with sound** — Fire TV ModernHomeContent supports the muted preference. Android Home has independent sound and delay controls, muted by default. Device testing pending.
+- **Trailer start delay** — Fire TV ModernHomeContent uses the expansion delay. Android Home has independent sound and delay controls, muted by default. Device testing pending.
 - **Hero style** — Local Card style hero toggle in Android HomescreenSettingsPage and TV LayoutHomeLayoutSection. Android insets both the hero and its reserved space and disables card parallax. TV frames the carousel backdrop and Modern media and gradient layers, leaving focus targets intact. Default off. Device checks pending.
 - **Dynamic background** — Optional Home banner gradient on mobile and both TV hero layouts using the cached framing sample. Off by default. Full page and device checks remain.
 - **Catalog accent underline** — Android ShelfComponents uses the profile theme preference. Fire TV Classic and Modern catalog headings use LayoutPreferenceDataStore and the native focus color. Off by default. Device review pending.
@@ -17,7 +17,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 ### Appearance
 
 - **App background** — Image picker, HTTPS URL and reset on Android browsing surfaces and native TV Home. Hardware and screen coverage checks pending.
-- **Glass UI** — Android mobile only. Off by default with Dark, Balanced and Vivid surface opacity over a blurred wallpaper where supported. Fire TV excluded by user request, including future ports. Check device rendering and additional surfaces.
+- **Glass UI** — Android mobile only. Off by default with Dark, Balanced and Vivid surface opacity over a blurred wallpaper where supported. Fire TV excluded by user request, including future ports. CI checks TV source and APK for mobile Glass UI markers. Check device rendering and additional surfaces.
 - **More posters in landscape** — Discover, Library and collection folders target six on phones and seven on tablets, with a narrow-pane guard. TV adjusts default portrait card widths for adaptive grids while retaining custom sizes and wide artwork. Verify focus scaling on hardware.
 
 ### Player

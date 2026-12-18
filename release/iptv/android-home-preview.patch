@@ -1,0 +1,160 @@
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomePreview.kt
+@@ -0,0 +1,64 @@
++package com.nuvio.app.features.home.components
++
++import androidx.compose.runtime.*
++import androidx.lifecycle.Lifecycle
++import androidx.lifecycle.compose.LocalLifecycleOwner
++import com.nuvio.app.core.build.AppFeaturePolicy
++import com.nuvio.app.core.build.TrailerPlaybackMode
++import com.nuvio.app.core.ui.LocalScreenActive
++import com.nuvio.app.features.details.*
++import com.nuvio.app.features.home.MetaPreview
++import com.nuvio.app.features.trailer.TrailerPlaybackResolver
++import com.nuvio.app.features.trailer.TrailerPlaybackSource
++import kotlinx.coroutines.*
++
++internal object HomePreview {
++    var enabled by mutableStateOf(false)
++    var sound by mutableStateOf(false)
++    var seconds by mutableStateOf(3)
++    var save: () -> Unit = {}
++}
++
++internal fun allowHeroPreview(type: String, visible: Boolean, settled: Boolean, foreground: Boolean) =
++    visible && settled && foreground && (type == "movie" || type == "series")
++
++internal class HeroPreviewState {
++    var source by mutableStateOf<TrailerPlaybackSource?>(null)
++    var finished by mutableStateOf(false)
++    var ready by mutableStateOf(false)
++    fun finish() {
++        finished = true
++        source = null
++    }
++}
++
++@Composable
++internal fun rememberHeroPreview(item: MetaPreview, visible: Boolean, settled: Boolean, page: Int): HeroPreviewState? {
++    if (!HomePreview.enabled || !AppFeaturePolicy.heroTrailerPlaybackSupported ||
++        AppFeaturePolicy.trailerPlaybackMode != TrailerPlaybackMode.IN_APP) return null
++    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
++    if (!allowHeroPreview(item.type, visible, settled, LocalScreenActive.current && lifecycle == Lifecycle.State.RESUMED)) return null
++    val state = remember(item.type, item.id, page, HomePreview.seconds) { HeroPreviewState() }
++    LaunchedEffect(state) {
++        delay(HomePreview.seconds * 1000L)
++        try {
++            val source = withTimeoutOrNull(12000L) {
++                val meta = MetaDetailsRepository.peek(item.type, item.id)?.takeIf { it.trailers.isNotEmpty() }
++                    ?: MetaDetailsRepository.fetch(item.type, item.id)
++                val trailer = meta?.let { selectHeroTrailer(it.trailers) } ?: return@withTimeoutOrNull null
++                trailer.url?.let { TrailerPlaybackSource(videoUrl = it) }
++                    ?: TrailerPlaybackResolver.resolveFromYouTubeUrl(trailer.youtubePlaybackUrl())
++            }
++            if (source == null) state.finish() else {
++                state.source = source
++                delay(10000L)
++                if (!state.ready) state.finish()
++                delay(50000L)
++                state.finish()
++            }
++        } catch (cancel: CancellationException) {
++            throw cancel
++        } catch (_: Exception) { state.finish() }
++    }
++    return state
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -235,2 +235,12 @@
+         }
++        with(com.nuvio.app.features.home.components.HomePreview) {
++            val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
++            enabled = heroPrefs.getBoolean("preview", false)
++            sound = heroPrefs.getBoolean("preview_sound", false)
++            seconds = heroPrefs.getInt("preview_delay", 3).coerceIn(0, 10)
++            save = {
++                heroPrefs.edit().putBoolean("preview", enabled).putBoolean("preview_sound", sound)
++                    .putInt("preview_delay", seconds).apply()
++            }
++        }
+         val heroPrefs = applicationContext.getSharedPreferences("home_artwork", 0)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/HomescreenSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/HomescreenSettingsPage.kt
+@@ -97,2 +97,20 @@
+                 SettingsGroupDivider(isTablet = isTablet)
++                val previews = com.nuvio.app.features.home.components.HomePreview
++                SettingsSwitchRow(
++                    title = "Home trailer previews", description = "Play trailers on the featured banner",
++                    checked = previews.enabled, isTablet = isTablet,
++                    onCheckedChange = { previews.enabled = it; previews.save() },
++                )
++                if (previews.enabled) {
++                    SettingsSwitchRow(
++                        title = "Start with sound", description = "Play Home trailers with audio",
++                        checked = previews.sound, isTablet = isTablet,
++                        onCheckedChange = { previews.sound = it; previews.save() },
++                    )
++                    SettingsNavigationRow(
++                        title = "Trailer delay", description = previews.seconds.toString() + " seconds",
++                        isTablet = isTablet, onClick = { previews.seconds = (previews.seconds + 1) % 11; previews.save() },
++                    )
++                }
++                SettingsGroupDivider(isTablet = isTablet)
+                 SettingsSwitchRow(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeScreen.kt
+@@ -1175,2 +1175,4 @@
+                                 items = homeHeroState.items,
++                                previewVisible = homeListState.firstVisibleItemIndex == 0 &&
++                                    homeListState.firstVisibleItemScrollOffset == 0 && !homeListState.isScrollInProgress,
+                                 modifier = Modifier,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeHeroSection.kt
+@@ -99,2 +99,3 @@
+     items: List<MetaPreview>,
++    previewVisible: Boolean = false,
+     modifier: Modifier = Modifier,
+@@ -134,3 +135,6 @@
+ 
+-    ScreenActivityEffect(autoScrollPage, items.size) { active ->
++    val preview = rememberHeroPreview(items[autoScrollPage % items.size], previewVisible, !pagerState.isScrollInProgress, autoScrollPage)
++    val waitingForTrailer = preview != null && !preview.finished
++    ScreenActivityEffect(autoScrollPage, items.size, waitingForTrailer) { active ->
++        if (waitingForTrailer) return@ScreenActivityEffect
+         if (!active || items.size <= 1) return@ScreenActivityEffect
+@@ -236,2 +240,15 @@
+ 
++                if (preview != null) {
++                    preview.source?.let { trailer ->
++                        key(preview) {
++                            com.nuvio.app.features.details.components.HeroTrailerPlayerSurface(
++                                sourceUrl = trailer.videoUrl, sourceAudioUrl = trailer.audioUrl,
++                                playWhenReady = true, muted = !HomePreview.sound,
++                                modifier = Modifier.fillMaxSize(),
++                                onReady = { preview.ready = true },
++                                onEnded = preview::finish, onError = preview::finish,
++                            )
++                        }
++                    }
++                }
+                 Box(
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/home/components/HomePreviewTest.kt
+@@ -0,0 +1,15 @@
++package com.nuvio.app.features.home.components
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class HomePreviewTest {
++    @Test fun eligibility() {
++        assertTrue(allowHeroPreview("movie", true, true, true))
++        assertTrue(allowHeroPreview("series", true, true, true))
++        assertFalse(allowHeroPreview("tv", true, true, true))
++        assertFalse(allowHeroPreview("movie", false, true, true))
++        assertFalse(allowHeroPreview("movie", true, false, true))
++        assertFalse(allowHeroPreview("movie", true, true, false))
++    }
++}
