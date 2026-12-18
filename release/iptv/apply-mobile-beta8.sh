@@ -6,7 +6,7 @@ official=$(jq -er .sha ../release/iptv/official-android.json)
 refs=("$base" "$merged")
 if [[ "$official" != "$merged" ]]; then refs+=("$official"); fi
 git add -A
-git fetch --depth=1 https://github.com/NuvioMedia/NuvioMobile.git "${refs[@]}"
+bash ../release/iptv/fetch-source.sh https://github.com/NuvioMedia/NuvioMobile.git "${refs[@]}"
 # Carry binary libraries and clean merges from upstream. The reviewed patch owns
 # only files where beta 8 and the IPTV fork changed the same code.
 patch=../release/iptv/android-beta8-merge.patch

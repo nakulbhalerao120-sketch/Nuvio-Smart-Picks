@@ -17,7 +17,7 @@ fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
 if [[ "$1" == tv ]]; then
   seven=0beceefaaf0e091240f6d3b08933cc11cb406654
-  git fetch --depth=1 "https://github.com/$repo.git" "$base" "$seven"
+  bash ../release/iptv/fetch-source.sh "https://github.com/$repo.git" "$base" "$seven"
   git add -A
   git diff --binary "$base" "$seven" -- . ':(exclude).github' ':(exclude)iosApp' > ../tv-seven.diff
   if ! git apply --3way ../tv-seven.diff; then
@@ -32,7 +32,7 @@ if [[ "$1" == tv ]]; then
   git apply ../release/iptv/tv-seven-tests.patch
   eight=e52632387e4f3895beaa46cecb34d7741fa301d8
   if [[ "$target" != "$seven" ]]; then
-    git fetch --depth=1 "https://github.com/$repo.git" "$eight"
+    bash ../release/iptv/fetch-source.sh "https://github.com/$repo.git" "$eight"
     git add -A
     # This pinned Gradle delta changes only versionCode and versionName.
     # Our rewind flag immediately follows those lines, changing trailing context.
@@ -46,7 +46,7 @@ if [[ "$1" == tv ]]; then
   fi
 fi
 [[ "$target" != "$base" ]] || exit 0
-git fetch --depth=1 "https://github.com/$repo.git" "$base" "$target"
+bash ../release/iptv/fetch-source.sh "https://github.com/$repo.git" "$base" "$target"
 git add -A
 delta=$(mktemp)
 trap 'rm -f "$delta"' EXIT
