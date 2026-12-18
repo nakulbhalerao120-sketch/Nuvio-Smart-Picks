@@ -25,8 +25,8 @@
 -    var resolvedMediaItem by remember(playerSourceKey, externalSubtitles) {
 +    var resolvedMediaItem by remember(playerSourceKey, externalSubtitles, channelLicense) {
          mutableStateOf(
-@@ -459,2 +469,3 @@
-                 .apply {
+@@ -463,2 +473,3 @@
+                     }
 +                    channelLicense?.let { setDrmConfiguration(it.configuration) }
                      val subtitleConfigs = startupSubtitleConfigurations(externalSubtitles)
 --- /dev/null
