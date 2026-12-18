@@ -77,7 +77,7 @@
 +        if (!isLiveTv && !isEpisode && parentMetaType == "movie" && !isInPip &&
 +            MovieSuggestions.enabled) {
 +            MovieSuggestionCard(playerMeta?.takeIf { it.id == parentMetaId }, playbackSnapshot.positionMs,
-+                playbackSnapshot.durationMs, !controlsVisible && !playerControlsLocked && !showPartyPanel, Modifier.align(Alignment.BottomEnd))
++                playbackSnapshot.durationMs, !controlsVisible && !playerControlsLocked && !showPartyPanel, Modifier.align(androidx.compose.ui.Alignment.BottomEnd))
 +        }
          RenderLiveTvChannels() // Live TV channel panel
 --- /dev/null
