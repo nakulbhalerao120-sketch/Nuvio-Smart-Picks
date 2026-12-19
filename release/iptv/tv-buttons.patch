@@ -1,9 +1,16 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,43 @@
 +package com.nuvio.tv.ui.screens.player
 +
 +import androidx.compose.runtime.*
++
++internal fun actionNeighbor(order: List<String>, hidden: Set<String>, id: String, delta: Int): Int? {
++    val group = order.filter { (it in hidden) == (id in hidden) }
++    val index = group.indexOf(id)
++    if (index < 0) return null
++    return group.getOrNull(index + delta)?.let { order.indexOf(it) }
++}
 +
 +internal object ButtonOrder {
 +    var edit: () -> Unit = {}
@@ -29,7 +36,7 @@
 +    fun move(id: String, delta: Int) {
 +        val index = order.indexOf(id)
 +        if (index < 0) return
-+        val target = (index + delta).coerceIn(0, order.lastIndex)
++        val target = actionNeighbor(order, hidden, id, delta) ?: return
 +        order = order.toMutableList().apply { removeAt(index); add(target, id) }
 +        commit()
 +    }
@@ -49,7 +56,7 @@
          val splashScreen = installSplashScreen()
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ButtonEditor.kt
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,43 @@
 +package com.nuvio.tv
 +
 +import android.app.AlertDialog
@@ -62,11 +69,11 @@
 +    }
 +}
 +
-+private fun showButtonList(activity: MainActivity, top: Boolean) {
++private fun showButtonList(activity: MainActivity, top: Boolean, selected: String? = null) {
 +    val ids = ButtonOrder.order
 +    val hidden = ButtonOrder.hidden
 +    val choices = ids.map { if (it in hidden) "$it (hidden)" else it }.toMutableList()
-+    AlertDialog.Builder(activity)
++    val dialog = AlertDialog.Builder(activity)
 +        .setTitle(if (top) "Top row" else "Player buttons")
 +        .setNegativeButton("Done", null)
 +        .setItems(choices.toTypedArray()) { _, index ->
@@ -84,11 +91,14 @@
 +                            3 -> ButtonOrder.reset()
 +                            else -> Unit
 +                        }
-+                        showButtonList(activity, top)
++                        showButtonList(activity, top, id)
 +                    }
-+                    .setNegativeButton("Back") { _, _ -> showButtonList(activity, top) }.show()
++                    .setNegativeButton("Back") { _, _ -> showButtonList(activity, top, id) }.show()
 +            }
 +        }.show()
++    selected?.let { ids.indexOf(it) }?.takeIf { it >= 0 }?.let { position ->
++        dialog.listView.setSelection(position)
++    }
 +}
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackPlayerSettings.kt
@@ -314,13 +324,22 @@
                          upFocusRequester = progressUpTarget,
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,14 @@
 +package com.nuvio.tv.ui.screens.player
 +
 +import org.junit.Assert.*
 +import org.junit.Test
 +
 +class ButtonOrderTest {
++    @Test fun moveWithinVisibilityGroup() {
++        val order = listOf("Audio", "Sources", "Chapters", "Subtitles")
++        val hidden = setOf("Sources", "Subtitles")
++        assertEquals(2, actionNeighbor(order, hidden, "Audio", 1))
++        assertEquals(1, actionNeighbor(order, hidden, "Subtitles", -1))
++        assertTrue(actionNeighbor(order, hidden, "Chapters", 1) == null)
++        assertTrue(actionNeighbor(order, hidden, "Missing", 1) == null)
++    }
+
 +    @Test fun restoreAndReset() {
 +        var saved = ""
 +        try {
