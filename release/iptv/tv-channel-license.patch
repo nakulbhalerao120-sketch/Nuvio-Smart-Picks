@@ -1,0 +1,21 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/multiview/LiveTvMediaSourceBuilder.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/multiview/LiveTvMediaSourceBuilder.kt
+@@ -204,3 +204,3 @@
+             val licenseHeaders = MultiviewSourcePolicy.licenseHeaders(
+-                headers, drm.licenseHeaders, caseInsensitiveOverrides = strictDrm,
++                headers, drm.licenseHeaders, caseInsensitiveOverrides = true,
+             )
+@@ -208,3 +208,3 @@
+             // factory prevents the stream's Authorization/Cookie from leaking to a license host.
+-            val licenseHttp = if (strictDrm) {
++            val licenseHttp = run {
+                 val userAgent = licenseHeaders.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
+@@ -223,3 +223,3 @@
+                 )
+-            } else http
++            }
+             factory.setDrmSessionManagerProvider(
+@@ -230,2 +230,3 @@
+                     .setLicenseUri(license)
++                    .setForceDefaultLicenseUri(true)
+                     .setLicenseRequestHeaders(licenseHeaders)
