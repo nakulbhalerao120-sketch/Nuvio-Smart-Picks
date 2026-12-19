@@ -1,0 +1,56 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
+@@ -91,3 +91,3 @@
+         val language = normalizeTmdbLanguage(settings.language)
+-        val cacheKey = "$personId:${preferCrewCredits?.toString() ?: "auto"}:$language"
++        val cacheKey = "$personId:${preferCrewCredits?.toString() ?: "auto"}:$language:${TmdbSettingsRepository.uiState.value.useOriginalTitle}"
+         personCache[cacheKey]?.let { return@withContext it }
+@@ -274,3 +274,3 @@
+                 if (!seen.add(credit.id)) return@mapNotNull null
+-                val title = resolvePersonName(
++                val title = resolveCreditTitle(
+                     localizedName = credit.title ?: credit.name,
+@@ -309,3 +309,3 @@
+                 if (!seen.add(credit.id)) return@mapNotNull null
+-                val title = resolvePersonName(
++                val title = resolveCreditTitle(
+                     localizedName = credit.title ?: credit.name,
+@@ -348,3 +348,3 @@
+                 if (!seen.add(credit.id)) return@mapNotNull null
+-                val title = resolvePersonName(
++                val title = resolveCreditTitle(
+                     localizedName = credit.name ?: credit.title,
+@@ -383,3 +383,3 @@
+                 if (!seen.add(credit.id)) return@mapNotNull null
+-                val title = resolvePersonName(
++                val title = resolveCreditTitle(
+                     localizedName = credit.name ?: credit.title,
+@@ -417,3 +417,3 @@
+         val normalizedSourceType = normalizeEntitySourceType(sourceType)
+-        val cacheKey = "${entityKind.routeValue}:$entityId:$normalizedSourceType:$language"
++        val cacheKey = "${entityKind.routeValue}:$entityId:$normalizedSourceType:$language:${TmdbSettingsRepository.uiState.value.useOriginalTitle}"
+         entityBrowseCache[cacheKey]?.let { return@withContext it }
+@@ -488,3 +488,3 @@
+ 
+-        val cacheKey = "${entityKind.routeValue}:$entityId:${mediaType.value}:${railType.value}:$language:page:$page"
++        val cacheKey = "${entityKind.routeValue}:$entityId:${mediaType.value}:${railType.value}:$language:page:$page:${TmdbSettingsRepository.uiState.value.useOriginalTitle}"
+         entityRailCache[cacheKey]?.let { cached ->
+@@ -648,3 +648,3 @@
+     ): MetaPreview? {
+-        val title = resolvePersonName(
++        val title = resolveCreditTitle(
+             localizedName = result.title ?: result.name,
+@@ -1609,2 +1609,13 @@
+ 
++private fun resolveCreditTitle(
++    localizedName: String?,
++    originalName: String?,
++    fallbackEnglishName: String?,
++    preferredLanguage: String,
++): String? = preferredTmdbTitle(
++    TmdbSettingsRepository.uiState.value.useOriginalTitle,
++    originalName,
++    resolvePersonName(localizedName, originalName, fallbackEnglishName, preferredLanguage),
++)
++
+ internal fun resolvePersonName(

@@ -1,0 +1,12 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMetadata.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMetadata.kt
+@@ -152,5 +152,7 @@
+ 
+-    // Enrich title from TMDB (localized).
++    // Match the title preference used on the details screen.
+     if (settings.useBasicInfo) {
+-        val tmdbTitle = enrichment.localizedTitle
++        val tmdbTitle = com.nuvio.tv.domain.model.preferredTmdbTitle(
++            settings.useOriginalTitle, enrichment.originalTitle, enrichment.localizedTitle
++        )
+         if (!tmdbTitle.isNullOrBlank()) {
