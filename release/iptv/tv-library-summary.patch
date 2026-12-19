@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,75 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -37,16 +37,44 @@
 +internal data class InsightProgress(val type: String, val id: String, val name: String,
 +    val video: String, val season: Int?, val episode: Int?)
 +
-+internal fun progressLabel(items: List<InsightProgress>): String {
-+    fun live(value: String): Boolean {
++private fun live(value: String): Boolean {
 +        val text = value.trim().lowercase().substringBefore('?').substringBefore('#')
 +        return "://" in text || text.endsWith(".m3u") || text.endsWith(".m3u8")
 +    }
-+    val count = items.asSequence().filter {
++private fun validProgress(items: List<InsightProgress>) = items.asSequence().filter {
 +        it.type.lowercase() in setOf("movie", "series", "show", "tv", "anime") &&
 +            it.id.isNotBlank() && !live(it.id) && !live(it.name)
-+    }.distinctBy { it.copy(name = "") }.count()
++    }.distinctBy { it.copy(name = "") }
++internal fun progressLabel(items: List<InsightProgress>): String {
++    val count = validProgress(items).count()
 +    return "In progress · $count"
++}
++
++internal fun tasteSummary(saved: List<Pair<String, String>>, history: List<Pair<String, String>>,
++    ongoing: List<InsightProgress>): String {
++    fun key(row: Pair<String, String>): Pair<Boolean, String>? {
++        val id = row.second.trim()
++        if (id.isEmpty() || live(id)) return null
++        return when (row.first.trim().lowercase()) {
++            "movie" -> true to id
++            "series", "show", "tv", "anime" -> false to id
++            else -> null
++        }
++    }
++    val active = validProgress(ongoing).toList()
++    val titles = history.mapNotNullTo(mutableSetOf(), ::key)
++    active.mapNotNullTo(titles) { key(it.type to it.id) }
++    val movies = titles.count { it.first }
++    val balance = when {
++        titles.isEmpty() -> "Learning"
++        movies * 100L >= titles.size * 62L -> "Movie leaning"
++        movies * 100L <= titles.size * 38L -> "Series leaning"
++        else -> "Balanced"
++    }
++    val labels = mutableListOf(balance)
++    if (active.size >= 3) labels.add("Binge ready")
++    if (saved.mapNotNullTo(mutableSetOf(), ::key).size >= 12) labels.add("Collector")
++    return "Taste · " + labels.joinToString(" · ")
 +}
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
@@ -59,7 +87,7 @@
      private val stats: WatchStatsRepository,
      private val watched: WatchedItemsPreferences,
      private val profileManager: ProfileManager,
-@@ -32,6 +34,17 @@
+@@ -32,6 +34,18 @@
      private val profileSync: ProfileSyncService,
      private val authManager: AuthManager,
  ) : ViewModel() {
@@ -69,10 +97,11 @@
 +    ) { entries, history, ongoing ->
 +        val titles = entries.map { it.type to it.id }
 +        val comparison = libraryHistory(titles, history.map { it.contentType to it.contentId })
-+        val active = progressLabel(ongoing.map {
++        val active = ongoing.map {
 +            InsightProgress(it.contentType, it.contentId, it.name, it.videoId, it.season, it.episode)
-+        })
-+        listOf(librarySummary(titles), comparison, active).filter { it.isNotEmpty() }.joinToString("\n")
++        }
++        val taste = tasteSummary(titles, history.map { it.contentType to it.contentId }, active)
++        listOf(librarySummary(titles), comparison, progressLabel(active), taste).filter { it.isNotEmpty() }.joinToString("\n")
 +    }.flowOn(Dispatchers.Default)
      val profiles = profileManager.profiles
      val activeProfileId = profileManager.activeProfileId
@@ -94,13 +123,23 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,36 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun preferencesCountDistinctTitlesAndIgnoreLive() {
++        val one = InsightProgress("show", "s", "Series", "v", 1, 1)
++        val active = (1..3).map { one.copy(episode = it) }
++        val saved = (1..12).map { "movie" to it.toString() }
++        assertEquals("Taste · Balanced · Binge ready · Collector",
++            tasteSummary(saved, listOf("movie" to "m", "series" to "s"), active))
++        assertEquals("Taste · Learning", tasteSummary(emptyList(), emptyList(), listOf(one.copy(id = "x.m3u8"))))
++        assertEquals("Taste · Series leaning", tasteSummary(emptyList(), emptyList(), listOf(one, one, one)))
++        assertEquals("Taste · Movie leaning", tasteSummary(saved.take(11), saved, emptyList()))
++    }
 +    @Test fun distinctProgressExcludesLive() {
 +        val item = InsightProgress("series", "s", "Title", "v", 1, 1)
 +        assertEquals("In progress · 2", progressLabel(listOf(item, item.copy(name = "Other"),

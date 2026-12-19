@@ -179,3 +179,4 @@ License isolation does not add Fire TV visual effects. Enhanced Glass UI remains
 ### User testing checkpoint
 User reported Set 1 working (Home trailer autoplay, sound, delay, card layout and dynamic background). No separate device breakdown. Set 2 awaiting feedback. Enhanced Glass UI remains Android mobile only. Fire TV uses text for the progress count and retains the build exclusion checks.
 User reported Sets 2 and 3 working. Set 4 revealed a missing modern Android PiP button. Retest on hardware after publication. Glass UI stays excluded from TV.
+Profile Insights adapts Enhanced 0fd2c288 viewing preferences from distinct watched and in-progress titles (62% movie, 38% series threshold), three ongoing entries and twelve saved titles. High activity, upcoming and completion badges still need work. Fire TV uses text only. Glass UI remains exclusive to Android mobile.
