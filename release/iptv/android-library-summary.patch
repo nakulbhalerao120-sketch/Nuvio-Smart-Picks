@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,75 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -37,20 +37,48 @@
 +internal data class InsightProgress(val type: String, val id: String, val name: String,
 +    val video: String, val season: Int?, val episode: Int?)
 +
-+internal fun progressLabel(items: List<InsightProgress>): String {
-+    fun live(value: String): Boolean {
++private fun live(value: String): Boolean {
 +        val text = value.trim().lowercase().substringBefore('?').substringBefore('#')
 +        return "://" in text || text.endsWith(".m3u") || text.endsWith(".m3u8")
 +    }
-+    val count = items.asSequence().filter {
++private fun validProgress(items: List<InsightProgress>) = items.asSequence().filter {
 +        it.type.lowercase() in setOf("movie", "series", "show", "tv", "anime") &&
 +            it.id.isNotBlank() && !live(it.id) && !live(it.name)
-+    }.distinctBy { it.copy(name = "") }.count()
++    }.distinctBy { it.copy(name = "") }
++internal fun progressLabel(items: List<InsightProgress>): String {
++    val count = validProgress(items).count()
 +    return "In progress · $count"
++}
++
++internal fun tasteSummary(saved: List<Pair<String, String>>, history: List<Pair<String, String>>,
++    ongoing: List<InsightProgress>): String {
++    fun key(row: Pair<String, String>): Pair<Boolean, String>? {
++        val id = row.second.trim()
++        if (id.isEmpty() || live(id)) return null
++        return when (row.first.trim().lowercase()) {
++            "movie" -> true to id
++            "series", "show", "tv", "anime" -> false to id
++            else -> null
++        }
++    }
++    val active = validProgress(ongoing).toList()
++    val titles = history.mapNotNullTo(mutableSetOf(), ::key)
++    active.mapNotNullTo(titles) { key(it.type to it.id) }
++    val movies = titles.count { it.first }
++    val balance = when {
++        titles.isEmpty() -> "Learning"
++        movies * 100L >= titles.size * 62L -> "Movie leaning"
++        movies * 100L <= titles.size * 38L -> "Series leaning"
++        else -> "Balanced"
++    }
++    val labels = mutableListOf(balance)
++    if (active.size >= 3) labels.add("Binge ready")
++    if (saved.mapNotNullTo(mutableSetOf(), ::key).size >= 12) labels.add("Collector")
++    return "Taste · " + labels.joinToString(" · ")
 +}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,29 @@
+@@ -115,6 +115,35 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
@@ -60,12 +88,13 @@
 +                val progressRepo = com.nuvio.app.features.watchprogress.WatchProgressRepository
 +                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { progressRepo.ensureLoaded() }
 +                val progress by progressRepo.uiState.collectAsStateWithLifecycle()
-+                if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
-+                    Text(remember(progress.entries) {
-+                        progressLabel(progress.entries.filter {
++                val active = remember(progress.entries) {
++                        progress.entries.filter {
 +                            !it.isEffectivelyCompleted && (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
-+                        }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) })
-+                    })
++                        }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) }
++                }
++                if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
++                    Text(remember(active) { progressLabel(active) })
 +                }
 +                val repo = com.nuvio.app.features.watched.WatchedRepository
 +                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { repo.ensureLoaded() }
@@ -75,6 +104,11 @@
 +                        libraryHistory(library.items.map { it.type to it.id }, history.items.map { it.type to it.id })
 +                    }
 +                    if (comparison.isNotEmpty()) Text(comparison)
++                    if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
++                        Text(remember(library.items, history.items, active) {
++                            tasteSummary(library.items.map { it.type to it.id }, history.items.map { it.type to it.id }, active)
++                        })
++                    }
 +                }
 +            }
              SettingsSwitchRow(
@@ -82,13 +116,23 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,36 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun preferencesCountDistinctTitlesAndIgnoreLive() {
++        val one = InsightProgress("show", "s", "Series", "v", 1, 1)
++        val active = (1..3).map { one.copy(episode = it) }
++        val saved = (1..12).map { "movie" to it.toString() }
++        assertEquals("Taste · Balanced · Binge ready · Collector",
++            tasteSummary(saved, listOf("movie" to "m", "series" to "s"), active))
++        assertEquals("Taste · Learning", tasteSummary(emptyList(), emptyList(), listOf(one.copy(id = "x.m3u8"))))
++        assertEquals("Taste · Series leaning", tasteSummary(emptyList(), emptyList(), listOf(one, one, one)))
++        assertEquals("Taste · Movie leaning", tasteSummary(saved.take(11), saved, emptyList()))
++    }
 +    @Test fun distinctProgressExcludesLive() {
 +        val item = InsightProgress("series", "s", "Title", "v", 1, 1)
 +        assertEquals("In progress · 2", progressLabel(listOf(item, item.copy(name = "Other"),
