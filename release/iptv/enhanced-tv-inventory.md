@@ -172,3 +172,4 @@ Reproduced the version conflict in run 49967769212. Apply the pinned upstream ve
 Android keeps the movie suggestion dismissal and rotation index when seeking outside the final four minutes. Validate with Later, rewind, re-enter the window and advance one minute past dismissal. Both build targets retry transient dependency downloads twice. Enhanced Glass UI remains Android mobile only.
 Enhanced Glass UI stays exclusive to Android mobile. Fire TV uses plain text for the profile genre breakdown.
 The library comparison uses text only on Fire TV. Enhanced Glass UI code, settings and effects remain excluded from TV builds.
+Fire TV exclusion checks now recognize Enhanced LiquidGlass player, settings and navigation names in sources, shader names, DEX and compiled resources. Regression fixtures include UTF-16 labels.

@@ -208,6 +208,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "${apks[0]}" > "$RUNNER_TEMP/badging"
           grep -F "package: name='$package' versionCode='$code'" "$RUNNER_TEMP/badging"
           if [[ "$TARGET" == tv ]]; then grep -Fx "native-code: 'armeabi-v7a'" "$RUNNER_TEMP/badging"; fi
+          if [[ "$TARGET" == tv ]]; then python3 ../release/test-tv-ui.py; fi
           if [[ "$TARGET" == tv ]]; then python3 ../release/check-tv-ui.py "${apks[0]}"; fi
           cp "${apks[0]}" "../$TARGET-candidate.apk"
           python3 vpn-android/ci/package-openvpn2-sources.py --output "../$TARGET-openvpn2-source.tar.gz"
