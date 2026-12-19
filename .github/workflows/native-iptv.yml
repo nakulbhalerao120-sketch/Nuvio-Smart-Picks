@@ -131,6 +131,7 @@ jobs:
           git apply "../release/iptv/$TARGET-insights.patch"
           git apply "../release/iptv/$TARGET-library-summary.patch"
           git apply "../release/iptv/$TARGET-original-title.patch"
+          git apply "../release/iptv/$TARGET-credit-title.patch"
           git apply "../release/iptv/$TARGET-original-art.patch"
           git apply "../release/iptv/$TARGET-quality-menu.patch"
           git apply "../release/iptv/$TARGET-related-grid.patch"
