@@ -26,7 +26,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Volume Boost** — Android AudioTrackModal and TV PlayerScreen expose audio amplification on supported engines. Enhanced swipe above 100% on mobile remains to verify.
 - **Stream Quality Chooser** — Media3 adaptive video resolution selection in the track overlay on both devices. Auto clears video overrides only. MPV and device checks pending.
 - **Info Button** — Both players render StreamInfoOverlay. Control placement in each layout and hardware checks pending.
-- **Picture in Picture button** — Android shared control header calls PlayerPictureInPictureManager on capable devices. No manual PiP entry in native TV. Fire TV capability testing pending.
+- **Picture in Picture button** — Android modern, foldable and legacy controls respect the top-row visibility setting and call PlayerPictureInPictureManager on capable devices. No manual PiP entry in native TV. Fire TV capability testing pending.
 - **Gesture readouts** — Android PlayerScreenRuntimeGestureActions populates seek target, signed delta and volume/brightness level. PlayerGestureOverlay renders both layouts. Fire TV uses remote input. Verify readings on hardware.
 - **Swipe to Seek toggle** — Independent mobile touch setting in PlaybackInterfaceSettings, default on with profile storage. Fire TV uses remote seek in PlayerScreen and has no touch surface. Regression test passed and released in Android 204.
 - **Hardware keyboard shortcuts** — PlayerScreenRuntimeUi guards panels and saves progress on Escape. PlayerScreen uses alphabetic keyboard input for space, seek and volume when controls are hidden. Released with Android 202 and TV 1122. Verify with Bluetooth hardware and a remote.
@@ -68,7 +68,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Profiles
 
-- **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Active profile library breakdown counts distinct titles by type. Enhanced 0fd2c288 genre shares adapted to aggregate genre play counts, top seven plus Other. Multi-genre plays contribute to each genre. Library and Watched overlap uses distinct type and ID pairs on both platforms. A watched episode counts its series once. Remaining collections and device review pending.
+- **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Active profile library breakdown counts distinct titles by type. Enhanced 0fd2c288 genre shares adapted to aggregate genre play counts, top seven plus Other. Multi-genre plays contribute to each genre. Library and Watched overlap uses distinct type and ID pairs on both platforms. A watched episode counts its series once. Active profile now shows distinct in-progress items from playback records using completion rules and filtering live URLs. Remaining collections and device review pending.
 - **Custom profile background** — Enhanced e4cf7b5 ProfileEditScreen URL entry adapted to the existing Android profile card and native TV Background tab. Retains membership checks, catalog selection and profile_background_url sync. Input tests cover trimming, query preservation, schemes, length and empty hosts. Remote typing and cross-device rendering need device checks.
 - **Biometric unlock** — Android port outstanding. Enhanced ProfileBiometricAuth.android.kt uses AndroidKeyStore. No corresponding BiometricPrompt found in either target. Preserve PIN fallback and invalidate on enrollment changes. Fire Stick remotes lack biometric sensors, so retain PIN there. Device verification pending.
 
@@ -175,3 +175,7 @@ The library comparison uses text only on Fire TV. Enhanced Glass UI code, settin
 Fire TV exclusion checks now recognize Enhanced LiquidGlass player, settings and navigation names in sources, shader names, DEX and compiled resources. Regression fixtures include UTF-16 labels.
 Player editor uses native list selection on TV. Enhanced Glass UI remains Android mobile only.
 License isolation does not add Fire TV visual effects. Enhanced Glass UI remains Android mobile only.
+
+### User testing checkpoint
+User reported Set 1 working (Home trailer autoplay, sound, delay, card layout and dynamic background). No separate device breakdown. Set 2 awaiting feedback. Enhanced Glass UI remains Android mobile only. Fire TV uses text for the progress count and retains the build exclusion checks.
+User reported Sets 2 and 3 working. Set 4 revealed a missing modern Android PiP button. Retest on hardware after publication. Glass UI stays excluded from TV.

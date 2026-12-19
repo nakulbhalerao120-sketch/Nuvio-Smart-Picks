@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,47 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -33,15 +33,40 @@
 +    val seen = keys(watched)
 +    return "Saved movies and series in watch history · ${titles.count { it in seen }} of ${titles.size}"
 +}
++
++internal data class InsightProgress(val type: String, val id: String, val name: String,
++    val video: String, val season: Int?, val episode: Int?)
++
++internal fun progressLabel(items: List<InsightProgress>): String {
++    fun live(value: String): Boolean {
++        val text = value.trim().lowercase().substringBefore('?').substringBefore('#')
++        return "://" in text || text.endsWith(".m3u") || text.endsWith(".m3u8")
++    }
++    val count = items.asSequence().filter {
++        it.type.lowercase() in setOf("movie", "series", "show", "tv", "anime") &&
++            it.id.isNotBlank() && !live(it.id) && !live(it.name)
++    }.distinctBy { it.copy(name = "") }.count()
++    return "In progress · $count"
++}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,19 @@
+@@ -115,6 +115,29 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
 +            val library by com.nuvio.app.features.library.LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
 +            if (library.hasLoaded && library.token.profileId == profile.profileIndex) {
 +                Text(remember(library.items) { librarySummary(library.items.map { it.type to it.id }) })
++                val progressRepo = com.nuvio.app.features.watchprogress.WatchProgressRepository
++                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { progressRepo.ensureLoaded() }
++                val progress by progressRepo.uiState.collectAsStateWithLifecycle()
++                if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
++                    Text(remember(progress.entries) {
++                        progressLabel(progress.entries.filter {
++                            !it.isEffectivelyCompleted && (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
++                        }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) })
++                    })
++                }
 +                val repo = com.nuvio.app.features.watched.WatchedRepository
 +                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { repo.ensureLoaded() }
 +                val history by repo.uiState.collectAsStateWithLifecycle()
@@ -57,13 +82,20 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,26 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun distinctProgressExcludesLive() {
++        val item = InsightProgress("series", "s", "Title", "v", 1, 1)
++        assertEquals("In progress · 2", progressLabel(listOf(item, item.copy(name = "Other"),
++            item.copy(episode = 2), item.copy(type = "channel"), item.copy(id = "a.m3u8?x"),
++            item.copy(name = "https://example.invalid/live"))))
++        assertEquals("In progress · 0", progressLabel(emptyList()))
++    }
 +    @Test fun countsHistoryOncePerSavedTitle() {
 +        val saved = listOf("movie" to "1", "tv" to "1", "series" to "1", "movie" to "")
 +        val history = listOf("SHOW" to "1", "series" to "1", "movie" to "2")
@@ -84,4 +116,12 @@
      private var currentProfileId: Int = 1
 +    internal fun ownsHistory(profileId: Int, state: WatchedUiState): Boolean =
 +        currentProfileId == profileId && state === _uiState.value
+     private var profileGeneration: Long = 0L
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressRepository.kt
+@@ -262,3 +262,5 @@
+     private var hasLoadedNuvioRemoteProgress = false
+     private var currentProfileId: Int = 1
++    internal fun ownsProgressSummary(id: Int, state: WatchProgressUiState): Boolean =
++        hasLoaded && currentProfileId == id && state === _uiState.value
      private var profileGeneration: Long = 0L
