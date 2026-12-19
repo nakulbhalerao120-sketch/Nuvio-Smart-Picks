@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,129 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -104,7 +104,11 @@
 +            else -> null
 +        }
 +    }
-+    fun watched(type: String, id: String, season: Int?, episode: Int?) {
++    fun watched(type: String, id: String, season: Int?, episode: Int?, seriesComplete: Boolean = false) {
++        if (seriesComplete && key(type, id)?.first == "series") {
++            finished.add("series" to id.trim())
++            return
++        }
 +        if (season == null && episode == null) key(type, id)?.let { finished.add(it) }
 +    }
 +    fun saved(type: String, id: String, release: String?) {
@@ -128,28 +132,29 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
-@@ -25,6 +25,8 @@
+@@ -25,6 +25,9 @@
  
  @HiltViewModel
  internal class WatchStatsViewModel @Inject constructor(
++    private val seriesState: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
 +    private val progress: com.nuvio.tv.domain.repository.WatchProgressRepository,
 +    library: com.nuvio.tv.domain.repository.LibraryRepository,
      private val stats: WatchStatsRepository,
      private val watched: WatchedItemsPreferences,
      private val profileManager: ProfileManager,
-@@ -32,6 +34,29 @@
+@@ -32,6 +35,29 @@
      private val profileSync: ProfileSyncService,
      private val authManager: AuthManager,
  ) : ViewModel() {
 +    private val savedItems = library.libraryItems
 +    fun currentLibrarySummary(profileId: Int) = kotlinx.coroutines.flow.combine(
-+        savedItems, watched.observeAllItems(profileId), progress.allProgress
-+    ) { entries, history, records ->
++        savedItems, watched.observeAllItems(profileId), progress.allProgress, seriesState.fullyWatchedSeriesIds
++    ) { entries, history, records, completeIds ->
 +        val titles = entries.map { it.type to it.id }
 +        val comparison = libraryHistory(titles, history.map { it.contentType to it.contentId })
 +        val badges = ProfileMilestones(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
 +        entries.forEach { badges.saved(it.type, it.id, it.releaseInfo) }
-+        history.forEach { badges.watched(it.contentType, it.contentId, it.season, it.episode) }
++        history.forEach { badges.watched(it.contentType, it.contentId, it.season, it.episode, it.contentId in completeIds) }
 +        val week = WeeklyActivity(System.currentTimeMillis())
 +        history.forEach { week.record(it.contentType, it.contentId, it.title, it.season, it.episode, it.watchedAt) }
 +        records.forEach {
@@ -184,13 +189,23 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,72 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun seriesCompletionRequiresMarkerAndCountsOnlyOnce() {
++        val m = ProfileMilestones("2026-12-19")
++        m.watched("series", "one", 1, 1)
++        m.watched("movie", "wrong", 1, 2, true)
++        assertEquals("Completed titles · 0", m.label())
++        m.watched("series", "one", 1, 2, true)
++        m.watched("tv", "one", 2, 3, true)
++        m.watched("show", "one", null, null)
++        assertEquals("Completed titles · 1", m.label())
++    }
 +    @Test fun badgesRequireWholeTitlesAndValidDates() {
 +        val m = ProfileMilestones("2027-02-28")
 +        m.saved("movie", "a", "2027-02-27")
