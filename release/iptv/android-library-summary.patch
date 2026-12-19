@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,125 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -92,9 +92,43 @@
 +    fun label() = "Last 7 days · ${keys.size} distinct movies and episodes" +
 +        if (keys.size >= 5) " · High activity" else ""
 +}
++
++internal class ProfileMilestones(private val today: String) {
++    private val finished = mutableSetOf<Pair<String, String>>()
++    private val upcoming = mutableSetOf<Pair<String, String>>()
++    private fun key(type: String, id: String): Pair<String, String>? {
++        if (id.isBlank() || live(id)) return null
++        return when (type.trim().lowercase()) {
++            "movie" -> "movie" to id.trim()
++            "series", "show", "tv", "anime" -> "series" to id.trim()
++            else -> null
++        }
++    }
++    fun watched(type: String, id: String, season: Int?, episode: Int?) {
++        if (season == null && episode == null) key(type, id)?.let { finished.add(it) }
++    }
++    fun saved(type: String, id: String, release: String?) {
++        val date = release?.trim()?.take(10) ?: return
++        if (date.length != 10 || date < today || date[4] != '-' || date[7] != '-') return
++        val year = date.take(4).toIntOrNull() ?: return
++        val month = date.substring(5, 7).toIntOrNull() ?: return
++        val day = date.takeLast(2).toIntOrNull() ?: return
++        val days = when (month) {
++            2 -> if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 29 else 28
++            4, 6, 9, 11 -> 30
++            in 1..12 -> 31
++            else -> return
++        }
++        if (day in 1..days) key(type, id)?.let { upcoming.add(it) }
++    }
++    fun label() = listOfNotNull(
++        "Completed titles · ${finished.size}" + if (finished.size >= 10) " · Completionist" else "",
++        if (upcoming.isEmpty()) null else "Saved releases from today · ${upcoming.size} · Radar watcher"
++    ).joinToString("\n")
++}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,44 @@
+@@ -115,6 +115,51 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
@@ -121,14 +155,21 @@
 +                    }
 +                    if (comparison.isNotEmpty()) Text(comparison)
 +                    if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
-+                        Text(remember(profile.profileIndex, history.items, progress.entries) {
++                        Text(remember(profile.profileIndex, history.items, progress.entries, library.items) {
 +                            val week = WeeklyActivity(com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs())
 +                            history.items.forEach { week.record(it.type, it.id, it.name, it.season, it.episode, it.markedAtEpochMs) }
 +                            progress.entries.forEach {
 +                                if (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
 +                                    week.record(it.parentMetaType, it.parentMetaId, it.title, it.seasonNumber, it.episodeNumber, it.lastUpdatedEpochMs)
 +                            }
-+                            week.label()
++                            val badges = ProfileMilestones(com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate())
++                            library.items.forEach { badges.saved(it.type, it.id, it.releaseInfo) }
++                            history.items.forEach { badges.watched(it.type, it.id, it.season, it.episode) }
++                            progress.entries.forEach {
++                                if (it.isEffectivelyCompleted && it.parentMetaType.equals("movie", true))
++                                    badges.watched(it.parentMetaType, it.parentMetaId, it.seasonNumber, it.episodeNumber)
++                            }
++                            week.label() + "\n" + badges.label()
 +                        })
 +                        Text(remember(library.items, history.items, active) {
 +                            tasteSummary(library.items.map { it.type to it.id }, history.items.map { it.type to it.id }, active)
@@ -141,13 +182,28 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,62 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun badgesRequireWholeTitlesAndValidDates() {
++        val m = ProfileMilestones("2027-02-28")
++        m.saved("movie", "a", "2027-02-27")
++        m.saved("movie", "b", "2027-02-29")
++        m.saved("movie", "c", "2028")
++        m.watched("series", "s", 1, 1)
++        repeat(9) { m.watched("movie", it.toString(), null, null) }
++        m.watched("movie", "1", null, null)
++        assertEquals("Completed titles · 9", m.label())
++        m.watched("series", "s", null, null)
++        m.saved("show", "s", "2027-02-28")
++        m.saved("tv", "s", "2027-02-28")
++        m.saved("movie", "d", "2028-02-29T00:00:00")
++        assertEquals("Completed titles · 10 · Completionist\nSaved releases from today · 2 · Radar watcher", m.label())
++    }
 +    @Test fun activityWindowAndDuplicates() {
 +        val week = WeeklyActivity(604800010L)
 +        week.record("movie", "old", "", null, null, 9)
