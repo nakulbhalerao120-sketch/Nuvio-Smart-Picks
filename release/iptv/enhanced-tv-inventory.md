@@ -68,7 +68,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Profiles
 
-- **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Active profile library breakdown counts distinct titles by type. Enhanced 0fd2c288 genre shares adapted to aggregate genre play counts, top seven plus Other. Multi-genre plays contribute to each genre. Library and Watched overlap uses distinct type and ID pairs on both platforms. A watched episode counts its series once. Remaining collections and device review pending.
+- **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Active profile library breakdown counts distinct titles by type. Enhanced 0fd2c288 genre shares adapted to aggregate genre play counts, top seven plus Other. Multi-genre plays contribute to each genre. Library and Watched overlap uses distinct type and ID pairs on both platforms. A watched episode counts its series once. Active profile now shows distinct in-progress items from playback records using completion rules and filtering live URLs. Remaining collections and device review pending.
 - **Custom profile background** — Enhanced e4cf7b5 ProfileEditScreen URL entry adapted to the existing Android profile card and native TV Background tab. Retains membership checks, catalog selection and profile_background_url sync. Input tests cover trimming, query preservation, schemes, length and empty hosts. Remote typing and cross-device rendering need device checks.
 - **Biometric unlock** — Android port outstanding. Enhanced ProfileBiometricAuth.android.kt uses AndroidKeyStore. No corresponding BiometricPrompt found in either target. Preserve PIN fallback and invalidate on enrollment changes. Fire Stick remotes lack biometric sensors, so retain PIN there. Device verification pending.
 
@@ -175,3 +175,6 @@ The library comparison uses text only on Fire TV. Enhanced Glass UI code, settin
 Fire TV exclusion checks now recognize Enhanced LiquidGlass player, settings and navigation names in sources, shader names, DEX and compiled resources. Regression fixtures include UTF-16 labels.
 Player editor uses native list selection on TV. Enhanced Glass UI remains Android mobile only.
 License isolation does not add Fire TV visual effects. Enhanced Glass UI remains Android mobile only.
+
+### User testing checkpoint
+User reported Set 1 working (Home trailer autoplay, sound, delay, card layout and dynamic background). No separate device breakdown. Set 2 awaiting feedback. Enhanced Glass UI remains Android mobile only. Fire TV uses text for the progress count and retains the build exclusion checks.
