@@ -184,12 +184,14 @@
                      NuvioBackButton(
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/HeaderOrder.kt
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,29 @@
 +package com.nuvio.app.features.player
 +
 +import androidx.compose.runtime.*
 +
 +internal object HeaderOrder {
++    fun visiblePip(action: (() -> Unit)?): (() -> Unit)? =
++        action?.takeUnless { "Picture in picture" in hidden }
 +    private val defaults = listOf("Picture in picture", "Submit intro", "External player", "Party", "Video settings")
 +    var order by mutableStateOf(defaults)
 +    var hidden by mutableStateOf(emptySet<String>())
@@ -378,13 +380,25 @@
      val description: String,
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/HeaderOrderTest.kt
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,33 @@
 +package com.nuvio.app.features.player
 +
 +import org.junit.Assert.*
 +import org.junit.Test
 +
 +class HeaderOrderTest {
++    @Test fun pipRequiresSupportAndVisibility() {
++        val action: () -> Unit = {}
++        var saved = ""
++        try {
++            HeaderOrder.initialize("") { saved = it }
++            assertTrue(HeaderOrder.visiblePip(null) == null)
++            assertTrue(HeaderOrder.visiblePip(action) === action)
++            HeaderOrder.change("Picture in picture", 0)
++            HeaderOrder.initialize(saved) {}
++            assertTrue(HeaderOrder.visiblePip(action) == null)
++        } finally { HeaderOrder.initialize("") {} }
++    }
 +    @Test fun headerRoundTrip() {
 +        var saved = ""
 +        try {

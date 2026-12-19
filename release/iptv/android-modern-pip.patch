@@ -1,0 +1,24 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
+@@ -16,2 +16,3 @@
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.PictureInPictureAlt
+ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+@@ -70,2 +71,5 @@
+         Spacer(Modifier.weight(1f))
++        HeaderOrder.visiblePip(manualPipAction())?.let { pip ->
++            PlayerAction("Picture in picture", pip, icon = Icons.Filled.PictureInPictureAlt)
++        }
+         if (onSwitchEngineClick != null) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/FoldControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/FoldControls.kt
+@@ -28,2 +28,3 @@
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.PictureInPictureAlt
+ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+@@ -221,2 +222,5 @@
+             )
++            HeaderOrder.visiblePip(manualPipAction())?.let { pip ->
++                IconTile(icon = Icons.Filled.PictureInPictureAlt, description = "Picture in picture", onClick = interact(pip))
++            }
+             if (onPartyClick != null) {
