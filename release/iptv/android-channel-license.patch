@@ -31,7 +31,7 @@
                      val subtitleConfigs = startupSubtitleConfigurations(externalSubtitles)
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ChannelLicense.kt
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,56 @@
 +package com.nuvio.app.features.player
 +
 +import android.media.MediaDrm
@@ -48,10 +48,16 @@
 +)
 +
 +internal fun channelLicenseHeaders(media: Map<String, String>, explicit: Map<String, String>): Map<String, String> =
-+    media.filterKeys { name ->
-+        name.lowercase() in setOf("user-agent", "referer", "origin") &&
-+            explicit.keys.none { it.equals(name, ignoreCase = true) }
-+    } + explicit
++    buildMap {
++        fun setHeader(name: String, value: String) {
++            keys.firstOrNull { it.equals(name, true) }?.let { remove(it) }
++            put(name, value)
++        }
++        media.forEach { (name, value) ->
++            if (name.lowercase() in setOf("user-agent", "referer", "origin")) setHeader(name, value)
++        }
++        explicit.forEach { (name, value) -> setHeader(name, value) }
++    }
 +
 +internal fun channelLicenseFor(info: DrmInfo, media: Map<String, String>): ChannelLicense? = runCatching {
 +    val uuid = when (info.scheme.lowercase()) {
@@ -84,7 +90,7 @@
 +}.getOrNull()
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ChannelLicenseTest.kt
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,15 @@
 +package com.nuvio.app.features.player
 +
 +import org.junit.Assert.*
@@ -92,6 +98,8 @@
 +
 +class ChannelLicenseTest {
 +    @Test fun isolateLicenseHeaders() {
++        val overrides = linkedMapOf("Authorization" to "first", "authorization" to "last")
++        assertEquals(mapOf("authorization" to "last"), channelLicenseHeaders(emptyMap(), overrides))
 +        val stream = mapOf("Cookie" to "a", "Authorization" to "b", "Origin" to "one", "User-Agent" to "player")
 +        val explicit = mapOf("origin" to "two", "X-Playback" to "custom")
 +        assertEquals(explicit + ("User-Agent" to "player"), channelLicenseHeaders(stream, explicit))
