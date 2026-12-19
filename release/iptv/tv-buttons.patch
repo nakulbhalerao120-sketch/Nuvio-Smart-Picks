@@ -324,7 +324,7 @@
                          upFocusRequester = progressUpTarget,
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,32 @@
 +package com.nuvio.tv.ui.screens.player
 +
 +import org.junit.Assert.*
@@ -339,7 +339,7 @@
 +        assertTrue(actionNeighbor(order, hidden, "Chapters", 1) == null)
 +        assertTrue(actionNeighbor(order, hidden, "Missing", 1) == null)
 +    }
-
++
 +    @Test fun restoreAndReset() {
 +        var saved = ""
 +        try {
