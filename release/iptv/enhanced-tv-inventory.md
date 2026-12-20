@@ -204,3 +204,5 @@ Official Nuvio TV 1.2.0-beta.9 integration resolves nine upstream conflicts. Pre
 Android beta.145 and TV 1222 adapt Enhanced 0fd2c288 episode navigator controls. Air date ordering has host tests on both targets. Enhanced Glass UI remains Android mobile only.
 
 Android beta.146 adapts Enhanced ProfileBiometricAuth from 0fd2c288. Test cancellation, account switch, enrollment changes, changed PIN and Disable on a supported phone. Enhanced Glass UI remains Android mobile only.
+
+Android beta.147 and TV 1224 align Watch Stats title balance with Enhanced 0fd2c288. Count completed movies, completed series and series with two different episodes played. Include percentages for the active profile. Enhanced Glass UI remains Android mobile only.
