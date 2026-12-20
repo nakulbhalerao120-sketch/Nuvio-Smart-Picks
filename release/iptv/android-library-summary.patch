@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,172 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -45,6 +45,14 @@
 +        it.type.lowercase() in setOf("movie", "series", "show", "tv", "anime") &&
 +            it.id.isNotBlank() && !live(it.id) && !live(it.name)
 +    }.distinctBy { it.copy(name = "") }
++internal fun historyPages(history: List<InsightProgress>, marked: Set<String>): List<List<String>> {
++    val valid = validProgress(history).toList()
++    val done = marked + valid.filter {
++        !it.type.equals("movie", true) && it.season == null && it.episode == null
++    }.map { it.id }
++    val (completed, ongoing) = valid.partition { it.type.equals("movie", true) || it.id in done }
++    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing))
++}
 +internal fun insightRows(newestFirst: List<InsightProgress>): List<String> =
 +    validProgress(newestFirst)
 +        .filter { it.name.isNotBlank() && !live(it.video) }
@@ -167,7 +175,7 @@
 +}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,65 @@
+@@ -115,6 +115,70 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
@@ -198,11 +206,20 @@
 +                        libraryHistory(library.items.map { it.type to it.id }, history.items.map { it.type to it.id })
 +                    }
 +                    if (comparison.isNotEmpty()) Text(comparison)
-+                    InsightPages("watched", remember(history.items) {
-+                        insightRows(history.items.sortedByDescending { it.markedAtEpochMs }.map {
++                    val completeIds = remember(history.items, completedSeries) {
++                        history.items.asSequence().filter { it.episode != null || it.season != null }
++                            .map { it.type to it.id }.distinct().filter { (type, id) ->
++                                com.nuvio.app.features.watched.watchedItemKeys(type, id).any { it in completedSeries }
++                            }.map { it.second }.toSet()
++                    }
++                    val groups = remember(history.items, completeIds) {
++                        historyPages(history.items.sortedByDescending { it.markedAtEpochMs }.map {
 +                            InsightProgress(it.type, it.id, it.name, "", it.season, it.episode)
-+                        })
-+                    })
++                        }, completeIds)
++                    }
++                    InsightPages("watched", groups[0])
++                    InsightPages("completed", groups[1])
++                    InsightPages("ongoing series", groups[2])
 +                    if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
 +                        Text(remember(profile.profileIndex, history.items, progress.entries, library.items, completedSeries) {
 +                            val week = WeeklyActivity(com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs())
@@ -213,10 +230,6 @@
 +                            }
 +                            val badges = ProfileMilestones(com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate())
 +                            library.items.forEach { badges.saved(it.type, it.id, it.releaseInfo) }
-+                            val completeIds = history.items.asSequence().filter { it.episode != null || it.season != null }
-+                                .map { it.type to it.id }.distinct().filter { (type, id) ->
-+                                    com.nuvio.app.features.watched.watchedItemKeys(type, id).any { it in completedSeries }
-+                                }.map { it.second }.toSet()
 +                            history.items.forEach { badges.watched(it.type, it.id, it.season, it.episode, it.id in completeIds) }
 +                            progress.entries.forEach {
 +                                if (it.isEffectivelyCompleted && it.parentMetaType.equals("movie", true))
@@ -235,13 +248,22 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,95 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun historyPagesSeparateSeriesFromMoviesWithSameId() {
++        val a = InsightProgress("series", "1", "A", "", 1, 2)
++        val b = InsightProgress("movie", "1", "B", "", null, null)
++        val c = a.copy(id = "2", name = "C")
++        val rows = historyPages(listOf(a, b, c, a.copy(episode = 1)), setOf("2"))
++        assertEquals(listOf("B", "C"), rows[1])
++        assertEquals(listOf("A · S1 E2"), rows[2])
++        assertEquals(emptyList<String>(), historyPages(listOf(a, a.copy(season = null, episode = null)), emptySet())[2])
++    }
 +    @Test fun rowsIncludeTitlesBeyondPreview() {
 +        val entries = (1..11).map { InsightProgress("movie", it.toString(), "Film $it", "", null, null) }
 +        assertEquals(11, insightRows(entries + entries).size)

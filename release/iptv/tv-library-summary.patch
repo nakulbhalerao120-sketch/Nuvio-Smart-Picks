@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,172 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -45,6 +45,14 @@
 +        it.type.lowercase() in setOf("movie", "series", "show", "tv", "anime") &&
 +            it.id.isNotBlank() && !live(it.id) && !live(it.name)
 +    }.distinctBy { it.copy(name = "") }
++internal fun historyPages(history: List<InsightProgress>, marked: Set<String>): List<List<String>> {
++    val valid = validProgress(history).toList()
++    val done = marked + valid.filter {
++        !it.type.equals("movie", true) && it.season == null && it.episode == null
++    }.map { it.id }
++    val (completed, ongoing) = valid.partition { it.type.equals("movie", true) || it.id in done }
++    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing))
++}
 +internal fun insightRows(newestFirst: List<InsightProgress>): List<String> =
 +    validProgress(newestFirst)
 +        .filter { it.name.isNotBlank() && !live(it.video) }
@@ -177,7 +185,7 @@
      private val stats: WatchStatsRepository,
      private val watched: WatchedItemsPreferences,
      private val profileManager: ProfileManager,
-@@ -32,6 +35,34 @@
+@@ -32,6 +35,33 @@
      private val profileSync: ProfileSyncService,
      private val authManager: AuthManager,
  ) : ViewModel() {
@@ -203,18 +211,17 @@
 +        }
 +        val taste = tasteSummary(titles, history.map { it.contentType to it.contentId }, active)
 +        val summary = listOf(librarySummary(titles), comparison, progressLabel(active), taste, week.label(), badges.label()).filter { it.isNotEmpty() }.joinToString("\n")
-+        summary to listOf(insightRows(active),
-+            insightRows(entries.map { InsightProgress(it.type, it.id, it.name, "", null, null) }),
-+            insightRows(history.sortedByDescending { it.watchedAt }.map {
++        summary to (listOf(insightRows(active),
++            insightRows(entries.map { InsightProgress(it.type, it.id, it.name, "", null, null) })) + historyPages(history.sortedByDescending { it.watchedAt }.map {
 +                InsightProgress(it.contentType, it.contentId, it.title, "", it.season, it.episode)
-+            }))
++            }, completeIds))
 +    }.flowOn(Dispatchers.Default)
      val profiles = profileManager.profiles
      val activeProfileId = profileManager.activeProfileId
      val profileReady = profileManager.activeProfileReady
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
-@@ -187,6 +187,17 @@
+@@ -187,6 +187,19 @@
          if (profile == null) {
              StatsNote(stringResource(R.string.watch_stats_loading))
          } else {
@@ -226,6 +233,8 @@
 +                    InsightPages("in progress", rows[0], true)
 +                    InsightPages("library", rows[1])
 +                    InsightPages("watched", rows[2])
++                    InsightPages("completed", rows[3])
++                    InsightPages("ongoing series", rows[4])
 +                }
 +                }
 +            }
@@ -234,13 +243,22 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,95 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun historyPagesSeparateSeriesFromMoviesWithSameId() {
++        val a = InsightProgress("series", "1", "A", "", 1, 2)
++        val b = InsightProgress("movie", "1", "B", "", null, null)
++        val c = a.copy(id = "2", name = "C")
++        val rows = historyPages(listOf(a, b, c, a.copy(episode = 1)), setOf("2"))
++        assertEquals(listOf("B", "C"), rows[1])
++        assertEquals(listOf("A · S1 E2"), rows[2])
++        assertEquals(emptyList<String>(), historyPages(listOf(a, a.copy(season = null, episode = null)), emptySet())[2])
++    }
 +    @Test fun rowsIncludeTitlesBeyondPreview() {
 +        val entries = (1..11).map { InsightProgress("movie", it.toString(), "Film $it", "", null, null) }
 +        assertEquals(11, insightRows(entries + entries).size)
