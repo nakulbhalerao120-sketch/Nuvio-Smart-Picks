@@ -70,7 +70,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Profile Insights** — Partial on both platforms. Watch Stats shows time mix, play mix and leading genre for the selected profile and range. Active profile library breakdown counts distinct titles by type. Enhanced 0fd2c288 genre shares adapted to aggregate genre play counts, top seven plus Other. Multi-genre plays contribute to each genre. Library and Watched overlap uses distinct type and ID pairs on both platforms. A watched episode counts its series once. Active profile now shows distinct in-progress items from playback records using completion rules and filtering live URLs. Remaining collections and device review pending.
 - **Custom profile background** — Enhanced e4cf7b5 ProfileEditScreen URL entry adapted to the existing Android profile card and native TV Background tab. Retains membership checks, catalog selection and profile_background_url sync. Input tests cover trimming, query preservation, schemes, length and empty hosts. Remote typing and cross-device rendering need device checks.
-- **Biometric unlock** — Android port outstanding. Enhanced ProfileBiometricAuth.android.kt uses AndroidKeyStore. No corresponding BiometricPrompt found in either target. Preserve PIN fallback and invalidate on enrollment changes. Fire Stick remotes lack biometric sensors, so retain PIN there. Device verification pending.
+- **Biometric unlock** — Android 11+ primary profile selection. Opt in with PIN and strong biometric, device-bound AndroidKeyStore key invalidated by enrollment changes. Revalidate via normal PIN flow. Manual PIN available. Fire TV keeps PIN only. Physical verification pending.
 
 ### Details & discovery
 
@@ -202,3 +202,5 @@ Android beta.143 adds SIMKL sign-in by code. Test cancel, approval, expiry and p
 Official Nuvio TV 1.2.0-beta.9 integration resolves nine upstream conflicts. Preserve Live TV calendar and downloads, custom details ordering, poster sizing and split player actions. Adopt deferred focus reads and animated backdrop placement. Enhanced Glass UI remains Android mobile only.
 
 Android beta.145 and TV 1222 adapt Enhanced 0fd2c288 episode navigator controls. Air date ordering has host tests on both targets. Enhanced Glass UI remains Android mobile only.
+
+Android beta.146 adapts Enhanced ProfileBiometricAuth from 0fd2c288. Test cancellation, account switch, enrollment changes, changed PIN and Disable on a supported phone. Enhanced Glass UI remains Android mobile only.
