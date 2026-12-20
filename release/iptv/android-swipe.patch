@@ -195,7 +195,20 @@
                              abs(totalDx) > viewConfiguration.touchSlop &&
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
-@@ -188,6 +188,7 @@
+@@ -183,11 +183,19 @@
+             )
+             .playerSurfaceDragGestures(
+-                gestureController = gestureController,
++                gestureController = remember(runtime, gestureController) {
++                    gestureController?.let { device ->
++                        SwipeVolumeController(device, {
++                            if (runtime.playerController?.supportsAudioAmplification == true)
++                                runtime.audioAmplificationDb else null
++                        }, runtime::setAudioAmplification)
++                    }
++                },
+                 layoutSize = layoutSize,
+                 playbackGesturesEnabled = playbackGesturesEnabled,
                  sideGestureSystemEdgeExclusionPx = sideGestureSystemEdgeExclusionPx,
                  horizontalSeekSystemEdgeExclusionPx = horizontalSeekSystemEdgeExclusionPx,
                  playerControlsLockedState = gestureCallbacks.playerControlsLocked,
@@ -260,3 +273,97 @@
      fun loadingIgnoresPlaybackGesturesButAllowsTappingControls() {
          setContent()
          compose.onNodeWithTag("surface").performTouchInput { click(center) }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeGestureActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeGestureActions.kt
+@@ -141,5 +141,5 @@
+ 
+ internal fun PlayerScreenRuntime.showVolumeFeedback(level: PlayerAudioLevel) {
+-    val percentage = (level.fraction.coerceIn(0f, 1f) * 100f).roundToInt()
++    val percentage = (level.fraction.coerceIn(0f, 2f) * 100f).roundToInt()
+     showGestureFeedback(
+         GestureFeedbackState(
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SwipeVolumeController.kt
+@@ -0,0 +1,35 @@
++package com.nuvio.app.features.player
++
++import kotlin.math.log10
++import kotlin.math.roundToInt
++
++// One currentVolume call per pointer down. Only a fresh swipe at full
++// hardware volume can enter the amplification range.
++internal class SwipeVolumeController(
++    private val device: PlayerGestureController,
++    private val gain: () -> Int?,
++    private val change: (Int) -> Unit,
++) : PlayerGestureController by device {
++    private var canBoost = false
++
++    override fun currentVolume(): PlayerAudioLevel? {
++        val actual = device.currentVolume() ?: return null
++        val db = gain()
++        canBoost = !actual.isMuted && actual.fraction >= 1f && db != null && db in 0..6
++        return if (canBoost) actual.copy(fraction = audioAmplificationGain(db ?: 0).toFloat()) else actual
++    }
++
++    override fun setVolume(level: Float): PlayerAudioLevel? {
++        val db = gain()
++        if (!canBoost || db == null || db !in 0..6) return device.setVolume(level.coerceIn(0f, 1f))
++        val target = (20.0 * log10(level.coerceIn(1f, 2f).toDouble())).roundToInt()
++        if (target == 0) {
++            if (db != 0) change(0)
++            return device.setVolume(level.coerceIn(0f, 1f))
++        }
++        val actual = device.currentVolume() ?: return null
++        if (actual.isMuted || actual.fraction < 1f) return actual
++        if (db != target) change(target)
++        return actual.copy(fraction = audioAmplificationGain(target).toFloat())
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/SwipeVolumeControllerTest.kt
+@@ -0,0 +1,44 @@
++package com.nuvio.app.features.player
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class SwipeVolumeControllerTest {
++    private var volume = 0.5f
++    private var db: Int? = 0
++    private val device = object : PlayerGestureController {
++        override fun currentBrightness() = null
++        override fun setBrightness(level: Float) = null
++        override fun currentVolume() = PlayerAudioLevel(volume, volume == 0f)
++        override fun setVolume(level: Float): PlayerAudioLevel {
++            volume = level
++            return currentVolume()
++        }
++    }
++    private val swipe = SwipeVolumeController(device, { db }, { db = it })
++
++    @Test fun separateSwipeAndReturnToNormal() {
++        swipe.currentVolume()
++        swipe.setVolume(1.8f)
++        assertEquals(0, db)
++        assertEquals(1f, volume, 0f)
++        swipe.currentVolume()
++        swipe.setVolume(3f)
++        assertEquals(6, db)
++        assertEquals(2f, swipe.currentVolume()!!.fraction, 0.01f)
++        swipe.setVolume(0.7f)
++        assertEquals(0, db)
++        assertEquals(0.7f, volume, 0f)
++    }
++
++    @Test fun respectManualGainAndUnsupportedEngine() {
++        volume = 1f
++        for (initial in listOf(null, 9)) {
++            db = initial
++            swipe.currentVolume()
++            swipe.setVolume(2f)
++            assertEquals(initial, db)
++            assertEquals(1f, volume, 0f)
++        }
++    }
++}

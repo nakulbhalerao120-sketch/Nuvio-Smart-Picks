@@ -23,7 +23,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 ### Player
 
 - **Tap-to-seek on the timeline** — Android PlayerTimeline uses the same Material Slider change and finish callbacks as Enhanced beta 7. TV PlayerScreen supports remote seeking. Verify taps and remote response on devices.
-- **Volume Boost** — Android AudioTrackModal and TV PlayerScreen expose audio amplification on supported engines. Enhanced swipe above 100% on mobile remains to verify.
+- **Volume Boost** — Android adapts Enhanced 0fd2c288 combined volume to the native amplification control including libmpv. Start a second right-side swipe at full volume for up to +6 dB (about 200%). Down returns to system range. Manual gains above 6 dB stay under Audio control. TV retains remote Audio amplification. Hardware checks pending.
 - **Stream Quality Chooser** — Media3 adaptive video resolution selection in the track overlay on both devices. Auto clears video overrides only. libmpv selects exposed video tracks by ID and supports Auto. Device checks pending.
 - **Info Button** — Both players render StreamInfoOverlay. Control placement in each layout and hardware checks pending.
 - **Picture in Picture button** — Android modern, foldable and legacy controls respect the top-row visibility setting and call PlayerPictureInPictureManager on capable devices. No manual PiP entry in native TV. Fire TV capability testing pending.
@@ -192,3 +192,5 @@ Fire TV launch recovery skips the Amazon intro animation, avoids waiting on unus
 
 TV build 1217 removes the separate dialog blur overlay. Enhanced Glass UI remains exclusive to Android mobile. Physical Fire Stick verification remains pending.
 Build 1217 also addresses the reported 1216 startup regression. Fire devices skip the shared logo overlay and require a manual profile choice once on ordinary launch. Retry requests the picker again. Pending authentication uses bounded retries without bypassing validation. Check cold launch, PIN, remote selection and subsequent normal launch on hardware.
+
+Android beta.141 adds swipe amplification with host coverage for normal volume, boost, unsupported engines and manual gain. TV keeps remote controls. Enhanced Glass UI remains Android mobile only. Fire Stick 1217 startup confirmation still pending.
