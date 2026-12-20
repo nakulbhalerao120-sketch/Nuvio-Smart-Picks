@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,188 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -53,6 +53,22 @@
 +    val (completed, ongoing) = valid.partition { it.type.equals("movie", true) || it.id in done }
 +    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing))
 +}
++internal data class ScheduledShow(val id: String, val title: String, val day: Long,
++    val season: Int, val episode: Int, val last: Int? = null)
++
++internal fun upcomingShows(today: Long, saved: Set<String>, shows: Sequence<ScheduledShow>): List<String> =
++    shows.filter { it.day in today until today + 7L && it.id in saved && it.title.isNotBlank() && !live(it.title) }
++        .distinctBy { Triple(it.id, it.season, it.episode) }
++        .sortedWith(compareBy({ it.day }, { it.title }, { it.season }, { it.episode }))
++        .map {
++            val whenText = when (val days = it.day - today) {
++                0L -> "Today"
++                1L -> "Tomorrow"
++                else -> "In $days days"
++            }
++            val end = it.last?.takeIf { last -> last > it.episode }?.let { last -> "–$last" }.orEmpty()
++            "$whenText · ${it.title.take(64)} · S${it.season} E${it.episode}$end"
++        }.toList()
 +internal fun insightRows(newestFirst: List<InsightProgress>): List<String> =
 +    validProgress(newestFirst)
 +        .filter { it.name.isNotBlank() && !live(it.video) }
@@ -175,7 +191,7 @@
 +}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,70 @@
+@@ -115,6 +115,84 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
@@ -184,6 +200,20 @@
 +                Text(remember(library.items) { librarySummary(library.items.map { it.type to it.id }) })
 +                InsightPages("library", remember(library.items) {
 +                    insightRows(library.items.map { InsightProgress(it.type, it.id, it.name, "", null, null) })
++                })
++                val schedule = com.nuvio.app.features.calendar.CalendarRepository
++                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) {
++                    schedule.ensureSourcesLoaded()
++                    schedule.refreshOnTargetChanges()
++                }
++                val calendar by schedule.uiState.collectAsStateWithLifecycle()
++                InsightPages("upcoming episodes", remember(calendar, library.items) {
++                    val saved = library.items.filterNot { it.type.equals("movie", true) }.map { it.id }.toSet()
++                    upcomingShows(calendar.today, saved, calendar.daysByDate.values.asSequence().flatMap { day ->
++                        day.entries.asSequence().map { entry ->
++                            ScheduledShow(entry.contentId, entry.name, day.epochDay, entry.episode.season, entry.episode.episode)
++                        }
++                    })
 +                })
 +                val progressRepo = com.nuvio.app.features.watchprogress.WatchProgressRepository
 +                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { progressRepo.ensureLoaded() }
@@ -248,13 +278,20 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,102 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun upcomingOnlyIncludesSavedEpisodesWithinSevenDays() {
++        val show = ScheduledShow("a", "Series", 100L, 2, 3)
++        assertEquals(listOf("Today · Series · S2 E3", "In 6 days · Series · S2 E4–6"),
++            upcomingShows(100L, setOf("a"), sequenceOf(show.copy(day = 106L, episode = 4, last = 6),
++                show.copy(day = 99L, episode = 2), show, show, show.copy(id = "b"),
++                show.copy(day = 107L, episode = 7))))
++    }
 +    @Test fun historyPagesSeparateSeriesFromMoviesWithSameId() {
 +        val a = InsightProgress("series", "1", "A", "", 1, 2)
 +        val b = InsightProgress("movie", "1", "B", "", null, null)

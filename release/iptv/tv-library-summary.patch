@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,188 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -53,6 +53,22 @@
 +    val (completed, ongoing) = valid.partition { it.type.equals("movie", true) || it.id in done }
 +    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing))
 +}
++internal data class ScheduledShow(val id: String, val title: String, val day: Long,
++    val season: Int, val episode: Int, val last: Int? = null)
++
++internal fun upcomingShows(today: Long, saved: Set<String>, shows: Sequence<ScheduledShow>): List<String> =
++    shows.filter { it.day in today until today + 7L && it.id in saved && it.title.isNotBlank() && !live(it.title) }
++        .distinctBy { Triple(it.id, it.season, it.episode) }
++        .sortedWith(compareBy({ it.day }, { it.title }, { it.season }, { it.episode }))
++        .map {
++            val whenText = when (val days = it.day - today) {
++                0L -> "Today"
++                1L -> "Tomorrow"
++                else -> "In $days days"
++            }
++            val end = it.last?.takeIf { last -> last > it.episode }?.let { last -> "–$last" }.orEmpty()
++            "$whenText · ${it.title.take(64)} · S${it.season} E${it.episode}$end"
++        }.toList()
 +internal fun insightRows(newestFirst: List<InsightProgress>): List<String> =
 +    validProgress(newestFirst)
 +        .filter { it.name.isNotBlank() && !live(it.video) }
@@ -175,21 +191,32 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsViewModel.kt
-@@ -25,6 +25,9 @@
+@@ -25,6 +25,10 @@
  
  @HiltViewModel
  internal class WatchStatsViewModel @Inject constructor(
++    private val schedule: com.nuvio.tv.livetv.calendar.CalendarRepository,
 +    private val seriesState: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
 +    private val progress: com.nuvio.tv.domain.repository.WatchProgressRepository,
 +    library: com.nuvio.tv.domain.repository.LibraryRepository,
      private val stats: WatchStatsRepository,
      private val watched: WatchedItemsPreferences,
      private val profileManager: ProfileManager,
-@@ -32,6 +35,33 @@
+@@ -32,6 +35,43 @@
      private val profileSync: ProfileSyncService,
      private val authManager: AuthManager,
  ) : ViewModel() {
 +    private val savedItems = library.libraryItems
++    val upcoming = kotlinx.coroutines.flow.combine(savedItems, schedule.state) { items, calendar ->
++        val saved = items.filterNot { it.type.equals("movie", true) }.map { it.id }.toSet()
++        upcomingShows(java.time.LocalDate.now().toEpochDay(), saved, calendar.entries.asSequence()
++            .filter { it.kind == com.nuvio.tv.livetv.calendar.CalendarKind.EPISODE &&
++                com.nuvio.tv.livetv.calendar.CalendarReason.LIBRARY in it.reasons }
++            .mapNotNull { entry ->
++                ScheduledShow(entry.contentId, entry.title, entry.day.toEpochDay(),
++                    entry.season ?: return@mapNotNull null, entry.episode ?: return@mapNotNull null, entry.lastEpisode)
++            })
++    }.flowOn(Dispatchers.Default)
 +    fun currentLibrarySummary(profileId: Int) = kotlinx.coroutines.flow.combine(
 +        savedItems, watched.observeAllItems(profileId), progress.allProgress, seriesState.fullyWatchedSeriesIds
 +    ) { entries, history, records, completeIds ->
@@ -221,12 +248,14 @@
      val profileReady = profileManager.activeProfileReady
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
-@@ -187,6 +187,19 @@
+@@ -187,6 +187,21 @@
          if (profile == null) {
              StatsNote(stringResource(R.string.watch_stats_loading))
          } else {
 +            if (activeId != null && profile.id == activeId) {
 +                androidx.compose.runtime.key(profile.id) {
++                val episodes by viewModel.upcoming.collectAsStateWithLifecycle(initialValue = emptyList())
++                InsightPages("upcoming episodes", episodes)
 +                val libraryText by androidx.compose.runtime.remember(viewModel, profile.id) { viewModel.currentLibrarySummary(profile.id) }.collectAsStateWithLifecycle(initialValue = null)
 +                libraryText?.let { (summary, rows) ->
 +                    StatsNote(summary)
@@ -243,13 +272,20 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,102 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun upcomingOnlyIncludesSavedEpisodesWithinSevenDays() {
++        val show = ScheduledShow("a", "Series", 100L, 2, 3)
++        assertEquals(listOf("Today · Series · S2 E3", "In 6 days · Series · S2 E4–6"),
++            upcomingShows(100L, setOf("a"), sequenceOf(show.copy(day = 106L, episode = 4, last = 6),
++                show.copy(day = 99L, episode = 2), show, show, show.copy(id = "b"),
++                show.copy(day = 107L, episode = 7))))
++    }
 +    @Test fun historyPagesSeparateSeriesFromMoviesWithSameId() {
 +        val a = InsightProgress("series", "1", "A", "", 1, 2)
 +        val b = InsightProgress("movie", "1", "B", "", null, null)
