@@ -10,6 +10,8 @@ with TemporaryDirectory() as root:
     src.mkdir(parents=True)
     for source, dex, label, allowed in [
         ("class Glasses", b"Video", "Picture", True),
+        ("DialogBackdropBlur()", b"Video", "", False),
+        ("", b"DialogBlurRadiusKt", "", False),
         ("class PlayerLiquidGlass", b"Video", "", False),
         ("", b"NavigationBarGlassSettings", "", False),
         ("", b"Video", "Glass UI", False),

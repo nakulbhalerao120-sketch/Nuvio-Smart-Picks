@@ -121,7 +121,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 ### Navigation & settings
 
 - **Floating nav bar on iPad and tablets** — Enhanced 0fd2c288 inline labels and theme font on the Android tablet pill. TV retains its remote sidebar. Verify tablet sizing.
-- **Blurred bottom sheets** — Enhanced e4cf7b5 BottomSheet uses a 24 dp glass effect. NuvioModalBottomSheet and native TV NuvioDialog request 24 dp of system window blur up to 96 px on API 31+ when cross-window blur is available. Existing scrims remain on unsupported hardware. No refraction shader. Device rendering review pending.
+- **Blurred bottom sheets** — Android mobile only. Enhanced BottomSheet uses 24 dp blur. Android requests system blur on supported API 31+ devices. Fire TV keeps the standard dialog background. The TV guard rejects the former blur helper and radius code in source and packaged builds.
 - **Nav bar at the top** — Android phone floating styles have a profile position switch in Layout. Tablets already position the bar above content. TV uses a sidebar. Device checks pending.
 - **DNS over HTTPS** — ForkDns supports encrypted Live TV lookups on both platforms. App-wide coverage for metadata, playback, tracking and images still needs review.
 - **Discord Rich Presence** — No Discord Rich Presence implementation found in either native Kotlin tree. Account connection and playback reporting remain outstanding.
@@ -189,3 +189,5 @@ Android and Fire TV libmpv use the existing Night Mode levels and expose only av
 CNCVerse Jio TV+ uses the EPGShare India XMLTV fallback only with built-in guides and name matching enabled, when native guide metadata is absent. Calendar coverage varies by channel. Glass UI stays exclusive to Android mobile. Sets 10 to 15 issued. Device checks pending.
 Set 17 issued. Download policy adds no Glass UI to Fire TV. Enhanced Glass UI remains exclusive to Android mobile.
 Fire TV launch recovery skips the Amazon intro animation, avoids waiting on unused add-on data, retries stalled startup and offers a remote-accessible recovery dialog. Classic Home is a temporary fallback for available rows only. Profile and PIN gates remain in place. Hardware confirmation pending.
+
+TV build 1217 removes the separate dialog blur overlay. Enhanced Glass UI remains exclusive to Android mobile. Physical Fire Stick verification remains pending.
