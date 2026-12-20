@@ -26,4 +26,13 @@ with TemporaryDirectory() as root:
         result = run([sys.executable, checker, "test.apk"], cwd=root, capture_output=True)
         if (result.returncode == 0) != allowed:
             raise RuntimeError((source, dex, label, result.stderr))
+    for early in (True, False):
+        read = "audioOrderSettings.playerSettings.collect {}"
+        init = "PlaybackDeviceSupport.init(this)\n        super.onCreate()"
+        (src / "NuvioApplication.kt").write_text("super.onCreate()\n" + (read + init if early else init + read))
+        with ZipFile(Path(root, "test.apk"), "w") as apk:
+            apk.writestr("classes.dex", b"Video")
+        result = run([sys.executable, checker, "test.apk"], cwd=root, capture_output=True)
+        if (result.returncode == 0) == early:
+            raise RuntimeError(("startup order", early, result.stderr))
 print("TV guard regression checks passed")

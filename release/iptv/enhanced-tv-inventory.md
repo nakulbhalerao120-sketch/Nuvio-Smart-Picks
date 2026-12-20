@@ -194,3 +194,5 @@ TV build 1217 removes the separate dialog blur overlay. Enhanced Glass UI remain
 Build 1217 also addresses the reported 1216 startup regression. Fire devices skip the shared logo overlay and require a manual profile choice once on ordinary launch. Retry requests the picker again. Pending authentication uses bounded retries without bypassing validation. Check cold launch, PIN, remote selection and subsequent normal launch on hardware.
 
 Android beta.141 adds swipe amplification with host coverage for normal volume, boost, unsupported engines and manual gain. TV keeps remote controls. Enhanced Glass UI remains Android mobile only. Fire Stick 1217 startup confirmation still pending.
+
+Fire TV 1219 addresses an application startup race before MainActivity. Audio preference collection starts after Hilt injection. The TV build guard checks the final patched source. The user reported the preceding logo fix did not resolve startup. Device confirmation pending. Enhanced Glass UI remains Android mobile only.

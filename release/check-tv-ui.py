@@ -24,6 +24,12 @@ for path in Path("app/src").rglob("*"):
     if path.suffix in {".kt", ".java", ".xml", ".agsl", ".glsl"}:
         data = path.read_bytes()
         check(data, path.name)
+        if path.name == "NuvioApplication.kt" and b"audioOrderSettings.playerSettings" in data:
+            # Ignore the separate VPN process and comments about super.onCreate.
+            init = data.find(b"PlaybackDeviceSupport.init(this)")
+            injected = data.find(b"\n        super.onCreate()", init)
+            if init < 0 or injected < 0 or data.index(b"audioOrderSettings.playerSettings") < injected:
+                sys.exit("Audio preferences must be collected after Hilt injection")
         if path.name == "UserWallpaper.kt" and re.search(rb"\.blur\s*\(|hazeEffect", data):
             sys.exit("TV wallpaper must remain free of glass effects")
 
