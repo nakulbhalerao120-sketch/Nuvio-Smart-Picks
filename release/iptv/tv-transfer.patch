@@ -101,7 +101,7 @@
 +                if (uiState.showLoadingOverlay && uiState.showPlayerLoadingStatus && !uiState.isTorrentStream) {
 +                    val rate = androidx.compose.runtime.produceState<String?>(null, viewModel) {
 +                        while (true) {
-+                            value = viewModel.controller.mediaSourceFactory.loadingTransfer.label()
++                            value = if (viewModel.controller.isUsingMpvEngine()) viewModel.controller.mpvView?.loadingRate() else viewModel.controller.mediaSourceFactory.loadingTransfer.label()
 +                            kotlinx.coroutines.delay(500)
 +                        }
 +                    }
