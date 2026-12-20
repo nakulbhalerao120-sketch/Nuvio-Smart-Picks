@@ -1,38 +1,66 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/domain/model/CurrencyDisplay.kt
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,57 @@
 +package com.nuvio.tv.domain.model
 +
-+import kotlin.math.abs
++import kotlin.math.roundToLong
++import kotlinx.coroutines.sync.withLock
 +
-+/**
-+ * Formats a TMDB money amount for display.
-+ *
-+ * TMDB reports budget and revenue in whole US dollars and uses `0` to mean "unknown" rather than
-+ * omitting the field, so callers should treat non-positive values as missing.
-+ *
-+ * kotlin.text has no locale-aware number formatter in common code, so grouping is done by hand with
-+ * plain commas — which matches how TMDB itself renders these figures.
-+ */
-+fun formatUsdAmountForDisplay(amount: Long?): String? {
-+    if (amount == null || amount <= 0L) return null
-+    return "$" + groupThousands(amount)
++private const val RATE_URL = "https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR"
++private const val DAY = 86_400_000L
++private val rateLock = kotlinx.coroutines.sync.Mutex()
++private var cachedRate = 92.31 // ECB reference, 18 Dec 2026, offline estimate
++private var refreshAt = 0L
++
++internal fun freshFinancials(now: Long, loaded: Long) = now - loaded in 0L until DAY
++
++@androidx.compose.runtime.Composable
++internal fun rupeeRate(needed: Boolean): Double {
++    if (!needed) return 92.31
++    return androidx.compose.runtime.produceState(92.31) {
++        while (true) {
++            val wait = rateLock.withLock {
++                val now = System.currentTimeMillis()
++                if (now >= refreshAt) {
++                    try {
++                        val body = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++                    val connection = java.net.URL(RATE_URL).openConnection() as java.net.HttpURLConnection
++                    connection.connectTimeout = 5000
++                    connection.readTimeout = 5000
++                    try { connection.inputStream.bufferedReader().use { it.readText() } }
++                    finally { connection.disconnect() }
++                }
++                        val rate = Regex(""""INR"\s*:\s*([0-9.]+)""").find(body)?.groupValues?.get(1)?.toDoubleOrNull()
++                        if (rate != null && rate.isFinite() && rate > 0) {
++                            cachedRate = rate
++                            refreshAt = now + DAY
++                        }
++                    } catch (cancel: kotlinx.coroutines.CancellationException) {
++                        throw cancel
++                    } catch (_: Exception) {
++                        // Keep the last known rate when offline.
++                    }
++                    if (refreshAt <= now) refreshAt = now + 3_600_000L
++                }
++                value = cachedRate
++                (refreshAt - now).coerceIn(1000L, DAY)
++            }
++            kotlinx.coroutines.delay(wait)
++        }
++    }.value
 +}
 +
-+private fun groupThousands(value: Long): String {
-+    val digits = abs(value).toString()
-+    val builder = StringBuilder()
-+    for ((index, char) in digits.withIndex()) {
-+        if (index > 0 && (digits.length - index) % 3 == 0) {
-+            builder.append(',')
-+        }
-+        builder.append(char)
-+    }
-+    return builder.toString()
++internal fun formatCrores(amount: Long?, rate: Double): String? {
++    if (amount == null || amount <= 0L || !rate.isFinite() || rate <= 0) return null
++    val hundredths = (amount.toDouble() * rate / 100_000.0).roundToLong()
++    if (hundredths == 0L) return "< ₹0.01 cr"
++    val fraction = (hundredths % 100).toString().padStart(2, '0').trimEnd('0')
++    val decimal = if (fraction.isEmpty()) "" else ".$fraction"
++    return "≈ ₹${hundredths / 100}$decimal cr"
 +}
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/domain/model/MovieAmountTest.kt
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,19 @@
 +package com.nuvio.tv.domain.model
 +
 +import org.junit.Test
@@ -40,13 +68,16 @@
 +import org.junit.Assert.assertNull
 +
 +class MovieAmountTest {
-+    @Test fun reportsOnlyKnownDollarAmounts() {
-+        assertNull(formatUsdAmountForDisplay(null))
-+        assertNull(formatUsdAmountForDisplay(0L))
-+        assertNull(formatUsdAmountForDisplay(-1L))
-+        assertEquals("$999", formatUsdAmountForDisplay(999L))
-+        assertEquals("$1,000", formatUsdAmountForDisplay(1000L))
-+        assertEquals("$3,000,000,000", formatUsdAmountForDisplay(3000000000L))
++    @Test fun croresAndExpiry() {
++        assertNull(formatCrores(null, 80.0))
++        assertNull(formatCrores(0, 80.0))
++        assertNull(formatCrores(-1, 80.0))
++        assertEquals("≈ ₹240 cr", formatCrores(30000000L, 80.0))
++        assertEquals("≈ ₹1000 cr", formatCrores(125000000L, 80.0))
++        assertEquals("≈ ₹20.25 cr", formatCrores(2500000L, 81.0))
++        assertEquals("≈ ₹24000 cr", formatCrores(3000000000L, 80.0))
++        assertEquals(true, freshFinancials(86399999L, 0L))
++        assertEquals(false, freshFinancials(86400000L, 0L))
 +    }
 +}
 --- a/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
@@ -101,13 +132,14 @@
                      collectionId = collectionId,
                      collectionName = collectionName,
                      originalTitle = originalTitle,
-@@ -1637,7 +1642,9 @@
+@@ -1637,7 +1642,10 @@
      val collectionName: String?,
      val originalTitle: String? = null,
      val alternativeTitles: List<String> = emptyList(),
 -    val trailers: List<MetaTrailer> = emptyList()
 +    val trailers: List<MetaTrailer> = emptyList(),
 +    val budget: Long? = null,
++    val financialsLoadedAt: Long = System.currentTimeMillis(),
 +    val revenue: Long? = null,
  )
  
@@ -136,14 +168,16 @@
  
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
-@@ -2094,7 +2094,9 @@
+@@ -2093,8 +2093,11 @@
+     }
++    val rate = com.nuvio.tv.domain.model.rupeeRate(meta.budget != null || meta.revenue != null)
      val detailFacts = listOf(
          "Status" to meta.status, "Release Info" to meta.releaseInfo,
          "Runtime" to meta.runtime?.let(::formatRuntime), "Certification" to meta.ageRating,
 -        "Origin Country" to meta.country, "Original Language" to meta.language?.uppercase()
 +        "Origin Country" to meta.country, "Original Language" to meta.language?.uppercase(),
-+        "Budget" to com.nuvio.tv.domain.model.formatUsdAmountForDisplay(meta.budget),
-+        "Revenue" to com.nuvio.tv.domain.model.formatUsdAmountForDisplay(meta.revenue)
++        "Budget" to com.nuvio.tv.domain.model.formatCrores(meta.budget, rate),
++        "Worldwide revenue" to com.nuvio.tv.domain.model.formatCrores(meta.revenue, rate)
      ).mapNotNull { (label, value) -> value?.takeIf { it.isNotBlank() }?.let { label to it } }
      val factsFocus = remember { FocusRequester() }
      val sectionFocus = buildMap<String, FocusRequester> {

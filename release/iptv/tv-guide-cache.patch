@@ -11,7 +11,7 @@
      val use24HourClock: Boolean = false,
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/livetv/data/LiveCacheAge.kt
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,13 @@
 +package com.nuvio.tv.livetv.data
 +
 +internal fun liveCacheExpired(now: Long, modified: Long, hours: Int): Boolean {
@@ -20,6 +20,11 @@
 +    if (modified > now) return modified - now > 5L * 60_000L
 +    return now - modified >= hours.coerceAtLeast(1) * 3_600_000L
 +}
++
++internal const val JIO_SCHEDULE_URL = "https://epgshare01.online/epgshare01/epg_ripper_IN1.xml.gz"
++
++internal fun needsJioSchedule(catalog: String, nativeGuide: Boolean, matchNames: Boolean) =
++    catalog == "cnc_JioTvPlus_tv" && !nativeGuide && matchNames
 --- a/app/src/main/java/com/nuvio/tv/livetv/data/LiveTvRepository.kt
 +++ b/app/src/main/java/com/nuvio/tv/livetv/data/LiveTvRepository.kt
 @@ -833,7 +833,7 @@
@@ -48,13 +53,48 @@
              // A playlist saved again (its login, user agent…): its own guide is downloaded again too.
              val forcedHere = target.sourceId in forceIds || target.playlistId in forceIds
              if (forceEpg || stale || forcedHere || guideHoles || (target.sourceId == null && changed && !file.exists())) {
+@@ -2545,4 +2545,14 @@
+         for (pl in playlists) {
+             if (pl.isAddon) {
++                // Only public XMLTV data is requested. Never pass add-on configuration or headers.
++                if (needsJioSchedule(pl.addonCatalog, addonGuideFile(pl.id).exists(), pl.guideNameMatch)) {
++                    val existing = targets.firstOrNull { it.url == JIO_SCHEDULE_URL }
++                    if (existing == null) {
++                        targets += EpgTarget("auto_jio_schedule", null, "Jio TV+ (EPGShare India)",
++                            JIO_SCHEDULE_URL, "", playlistId = pl.id, shiftMs = pl.guideShiftMinutes * 60_000L)
++                    }
++                    ownersByUrl.getOrPut(JIO_SCHEDULE_URL) { HashSet() } += pl.id
++                    continue
++                }
+                 // The add-on's own guide, when its list has one (Stremio's native EPG).
+                 if (addonGuideFile(pl.id).exists()) {
+@@ -2587,5 +2597,5 @@
+             val owners = if (t.url.startsWith("stalker:") || t.url.startsWith("addon:")) setOfNotNull(t.playlistId) else ownersByUrl[t.url].orEmpty()
+             val key = t.sourceId ?: t.playlistId?.let { PlaylistSource.builtInGuideKey(it) }
+-            users[t.fileId] = live.filter { it.id in owners || key == null || key !in it.guidesOff }.mapTo(HashSet()) { it.id }
++            users[t.fileId] = if (t.fileId == "auto_jio_schedule") owners else live.filter { it.id in owners || key == null || key !in it.guidesOff }.mapTo(HashSet()) { it.id }
+         }
+         // A guide no playlist uses isn't downloaded or read (only when there are playlists to use one).
+@@ -2634,5 +2644,5 @@
+     /** Playlists that bring a guide of their own (Xtream and Stalker logins, M3U links whose header names one, add-on lists with a guide). */
+     fun playlistsWithOwnGuide(playlists: List<PlaylistSource>): Set<String> =
+-        playlists.filter { it.isXtream || it.isStalker || !embeddedEpgUrls[it.id].isNullOrEmpty() || (it.isAddon && addonGuideFile(it.id).exists()) }.mapTo(HashSet()) { it.id }
++        playlists.filter { it.isXtream || it.isStalker || !embeddedEpgUrls[it.id].isNullOrEmpty() || (it.isAddon && addonGuideFile(it.id).exists()) || (it.isAddon && it.addonCatalog == "cnc_JioTvPlus_tv") }.mapTo(HashSet()) { it.id }
+ 
+     /** Channel key → stream link from an out-of-date saved channel list (see [loadSavedChannels]). */
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/LiveCacheAgeTest.kt
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,22 @@
 +package com.nuvio.tv.livetv.data
 +import org.junit.Test
 +
 +class LiveCacheAgeTest {
++    @Test fun jioOnlyWhenNoNativeGuide() {
++        check(needsJioSchedule("cnc_JioTvPlus_tv", false, true))
++        check(!needsJioSchedule("cnc_JioTvPlus_tv", true, true))
++        check(!needsJioSchedule("cnc_JioTvPlus_tv", false, false))
++        check(!needsJioSchedule("cnc_ClownIPTV_tv", false, true))
++    }
 +    @Test fun expiryAndOverrides() {
 +        val hour = 3_600_000L
 +        val now = 50 * hour
