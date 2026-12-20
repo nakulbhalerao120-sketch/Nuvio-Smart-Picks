@@ -102,10 +102,69 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
 +++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -528,5 +528,6 @@
+         )
+         val launchContentId = intent?.getStringExtra("contentId")?.takeIf { isFreshLaunch }
+-        if (isFreshLaunch && launchContentId == null && animationRes != 0 &&
++        if (!android.os.Build.MANUFACTURER.equals("Amazon", ignoreCase = true) &&
++            isFreshLaunch && launchContentId == null && animationRes != 0 &&
+             intent?.action != Intent.ACTION_VIEW && intent?.data == null
+         ) {
 @@ -548,2 +548,3 @@
          setContent {
 +            com.nuvio.tv.ui.screens.home.InstallWallpaperPicker()
              var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
+@@ -585,4 +586,8 @@
+             LaunchedEffect(intro) {
+                 if (intro == null) launchAnimation?.playing = false
++                else {
++                    kotlinx.coroutines.delay(6_000L)
++                    intro.playing = false
++                }
+             }
+             val startupLoadingState = remember(activeProfileId, startupSession) { StartupLoadingState() }
+@@ -1013,5 +1018,9 @@
+ 
+                     val layoutChosen = mainUiPrefs.hasChosenLayout
+-                    val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
++                    // Only first-time Essential setup needs to know if there are any add-ons.
++                    val needsAddonDecision = mainUiPrefs.experienceMode == ExperienceMode.ESSENTIAL &&
++                        !mainUiPrefs.addonSetupSkipped
++                    val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded ||
++                        (needsAddonDecision && installedAddons == null)
+                     if (!prefsLoading) {
+                     val effectiveExperienceMode = mainUiPrefs.experienceMode
+@@ -1637,4 +1646,30 @@
+                         destination = startupDestination
+                     )
++                    val awaitingStartup = startupDestination == StartupDestination.Loading ||
++                        (startupDestination == StartupDestination.Home && !startupLoadingState.complete)
++                    val stage = startupDestination
++                    LaunchedEffect(awaitingStartup, stage, startupLoadingState) {
++                        if (!awaitingStartup) return@LaunchedEffect
++                        kotlinx.coroutines.delay(7_000L)
++                        if (stage == StartupDestination.Loading) authManager.retryPendingStartupSession()
++                        kotlinx.coroutines.delay(8_000L)
++                        if (isFinishing || isDestroyed) return@LaunchedEffect
++                        // Keep auth and profile locks intact. Dismiss automatically if loading recovers.
++                        val recovery = android.app.AlertDialog.Builder(this@MainActivity)
++                            .setTitle("Nuvio is taking longer than usual")
++                            .setMessage(if (stage == StartupDestination.Home)
++                                "Home is still loading. Check your connection or retry."
++                                else "Waiting for your account or profile. Check your connection or retry.")
++                            .setPositiveButton("Retry") { _, _ -> this@MainActivity.startActivity(android.content.Intent(this@MainActivity, this@MainActivity.javaClass)
++                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
++                            .setNegativeButton("Keep waiting", null)
++                            .setNeutralButton("Exit") { _, _ -> this@MainActivity.finish() }
++                            .show()
++                        try {
++                            kotlinx.coroutines.awaitCancellation()
++                        } finally {
++                            recovery.dismiss()
++                        }
++                    }
+                     StartupSplashOverlay(
+                         showSplash = showSplash || intro?.playing == true,
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
 @@ -242,2 +242,9 @@
@@ -120,10 +179,57 @@
                  SettingsToggleRow(
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+@@ -85,4 +85,7 @@
+ private const val HOME_STABLE_GATE_TIMEOUT_MS = 5_000L
+ 
++internal fun needsHomeFallback(modernReady: Boolean, hasUsableRows: Boolean) =
++    !modernReady && hasUsableRows
++
+ @OptIn(ExperimentalTvMaterial3Api::class)
+ @Composable
+@@ -122,5 +125,5 @@
+     val hasCollectionContent = uiState.homeRows.any { it is HomeRow.CollectionRow }
+     val hasHeroContent = uiState.heroItems.isNotEmpty()
+-    val modernPresentationReady = if (uiState.homeLayout != HomeLayout.MODERN) {
++    val modernRowsReady = if (uiState.homeLayout != HomeLayout.MODERN) {
+         true
+     } else {
+@@ -239,4 +242,24 @@
+     }
+ 
++    val emptyStartup = uiState.isLoading && !hasCatalogContent && !hasCollectionContent &&
++        !hasHeroContent && uiState.continueWatchingItems.isEmpty() && !hasShownInitialHomeContent
++    var triedHomeRefresh by remember { mutableStateOf(false) }
++    LaunchedEffect(emptyStartup, uiState.layoutPreferencesReady) {
++        if (emptyStartup && uiState.layoutPreferencesReady && !triedHomeRefresh) {
++            delay(10_000L)
++            triedHomeRefresh = true
++            viewModel.onEvent(HomeEvent.OnRetry)
++        }
++    }
++    var useClassicFallback by remember(uiState.homeLayout) { mutableStateOf(false) }
++    LaunchedEffect(uiState.homeLayout, modernRowsReady, hasCatalogContent, hasCollectionContent,
++        uiState.continueWatchingItems.isNotEmpty()) {
++        if (needsHomeFallback(modernRowsReady, hasCatalogContent || hasCollectionContent ||
++                (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()))) {
++            delay(HOME_STABLE_GATE_TIMEOUT_MS)
++            useClassicFallback = true
++        }
++    }
++    val modernPresentationReady = modernRowsReady || useClassicFallback
+     val effectiveCatalogLoadingStarted = catalogLoadingStarted || uiState.installedAddonsCount > 0
+     val effectiveGateReleased = homeStableGateReleased || (
 @@ -318,2 +318,3 @@
      ) {
 +        WallpaperLayer()
          when {
+@@ -420,5 +443,5 @@
+                             LocalHomeContinueWatchingDownload provides continueWatchingDownload
+                         ) {
+-                        when (uiState.homeLayout) {
++                        when (if (useClassicFallback) HomeLayout.CLASSIC else uiState.homeLayout) {
+                             HomeLayout.CLASSIC -> ClassicHomeRoute(
+                                 viewModel = viewModel,
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/GridHomeContent.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/GridHomeContent.kt
 @@ -382,3 +382,3 @@
@@ -133,13 +239,19 @@
          val contentFocusRequester = LocalContentFocusRequester.current
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/WallpaperUrlTest.kt
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,20 @@
 +package com.nuvio.tv.ui.screens.home
 +
 +import org.junit.Assert.*
 +import org.junit.Test
 +
 +class WallpaperUrlTest {
++    @Test fun homeFallbackRequiresUsableRows() {
++        assertTrue(needsHomeFallback(false, true))
++        assertFalse(needsHomeFallback(false, false))
++        assertFalse(needsHomeFallback(true, true))
++        assertFalse(needsHomeFallback(true, false))
++    }
 +    @Test fun httpsOnly() {
 +        assertTrue(validWallpaperUrl("https://example.org/a.jpg"))
 +        assertFalse(validWallpaperUrl("file:///a.jpg"))
@@ -148,3 +260,24 @@
 +        assertFalse(validWallpaperUrl("https://"))
 +    }
 +}
+--- a/app/src/main/java/com/nuvio/tv/core/auth/AuthManager.kt
++++ b/app/src/main/java/com/nuvio/tv/core/auth/AuthManager.kt
+@@ -368,4 +368,18 @@
+     }
+ 
++    // A transient refresh failure can leave the initial status unchanged, with no new flow emission.
++    internal fun retryPendingStartupSession() {
++        if (_authState.value !is AuthState.Loading || auth.sessionStatus.value is SessionStatus.Initializing) return
++        val observed = auth.currentSessionOrNull()?.refreshToken?.takeIf { it.isNotBlank() } ?: return
++        scope.launch {
++            if (_authState.value !is AuthState.Loading) return@launch
++            val result = refreshCurrentSessionSerialized(observed, "Retrying pending startup")
++            if (result.result == SessionRefreshResult.INVALID_SESSION &&
++                _authState.value is AuthState.Loading && auth.currentSessionOrNull()?.refreshToken == observed) {
++                clearInvalidRemoteSession(result.error)
++            }
++        }
++    }
++
+     private suspend fun refreshCurrentSessionSerialized(
+         observedRefreshToken: String?,

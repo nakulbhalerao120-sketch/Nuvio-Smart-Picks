@@ -1,12 +1,19 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/DownloadButtonPreference.kt
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,24 @@
 +package com.nuvio.tv.livetv.ondemand
 +
 +import android.content.Context
 +import androidx.compose.runtime.mutableStateOf
 +
 +internal object DownloadButtonPreference {
++    private val networkRule = mutableStateOf<Boolean?>(null)
++    fun unmetered(context: Context) = networkRule.value
++        ?: context.getSharedPreferences("download_ui", 0).getBoolean("unmetered", false)
++    fun setUnmetered(context: Context, enabled: Boolean) {
++        context.getSharedPreferences("download_ui", 0).edit().putBoolean("unmetered", enabled).apply()
++        networkRule.value = enabled
++    }
 +    private val state = mutableStateOf<Boolean?>(null)
 +
 +    fun visible(context: Context): Boolean = state.value
@@ -20,11 +27,18 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt
-@@ -199,7 +199,14 @@
+@@ -199,7 +199,21 @@
                      onMenu = { pickFolder = true }
                  )
              }
 -            Spacer(Modifier.height(20.dp))
++            val unmetered = DownloadButtonPreference.unmetered(context)
++            com.nuvio.tv.ui.screens.settings.SettingsToggleRow(
++                title = "Unmetered downloads only",
++                subtitle = "Allow Ethernet or unmetered Wi-Fi. Retry interrupted downloads after reconnecting.",
++                checked = unmetered,
++                onToggle = { DownloadButtonPreference.setUnmetered(context, !unmetered) }
++            )
 +            val showDownloadButton = DownloadButtonPreference.visible(context)
 +            com.nuvio.tv.ui.screens.settings.SettingsToggleRow(
 +                title = "Show download button",
@@ -48,3 +62,32 @@
                      }?.let { download -> { video -> download(meta, video) } },
                      onPlayManuallyClick = playTitleManually,
                      onEpisodeStartFromBeginningClick = onEpisodeStartFromBeginningClick@{ video ->
+--- a/app/src/main/java/com/nuvio/tv/livetv/ondemand/VodDownloads.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/VodDownloads.kt
+@@ -750,5 +750,5 @@
+                 catch (e: Exception) {
+                     store.edit { lib -> lib.replace(row.view.id) {
+-                        if (it.view.status in pending) it.failed((e as? VodDownloadError)?.displayMessage(context)
++                        if (it.view.status in pending) it.failed(if (e is NetworkRestricted) "Connect to unmetered Wi-Fi or Ethernet and retry." else (e as? VodDownloadError)?.displayMessage(context)
+                             ?: text(R.string.iptv_od_err_interrupted)) else it
+                     } }
+@@ -758,7 +758,19 @@
+     }
+ 
++    private class NetworkRestricted : IOException()
++
++    private fun checkDownloadNetwork() {
++        if (!context.getSharedPreferences("download_ui", 0).getBoolean("unmetered", false)) return
++        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
++            ?: throw NetworkRestricted()
++        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: throw NetworkRestricted()
++        if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) return
++        if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) throw NetworkRestricted()
++    }
++
+     private suspend fun transfer(profile: Int, row: SavedVod) {
+         val id = row.view.id
+         fun checkRunning() {
++            checkDownloadNetwork()
+             if (store.read().items.none { it.view.id == id && it.view.status in pending })
+                 throw VodDownloadError(R.string.iptv_od_err_changed)

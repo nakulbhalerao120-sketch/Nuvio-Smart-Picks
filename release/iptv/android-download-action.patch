@@ -1,11 +1,24 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadButtonPreference.kt
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,32 @@
 +package com.nuvio.app.features.downloads
 +
 +import androidx.compose.runtime.mutableStateOf
 +
 +internal object DownloadButtonPreference {
++    val unmetered = mutableStateOf(false)
++    var saveNetwork: ((Boolean) -> Unit)? = null
++
++    fun changeNetwork(value: Boolean) {
++        if (value == unmetered.value) return
++        saveNetwork?.invoke(value) ?: return
++        unmetered.value = value
++        // Only reschedule jobs that were running before this change.
++        val active = DownloadsRepository.uiState.value.items
++            .filter { it.status == DownloadStatus.Downloading }.map { it.id }
++        active.forEach { DownloadsRepository.pauseDownload(it) }
++        active.forEach { DownloadsRepository.resumeDownload(it) }
++    }
 +    private val state = mutableStateOf(true)
 +    private var persist: (Boolean) -> Unit = {}
 +    val visible: Boolean get() = state.value
@@ -22,7 +35,7 @@
 +}
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-@@ -202,6 +202,10 @@
+@@ -202,6 +202,14 @@
          WatchProgressStorage.initialize(applicationContext)
          StreamLinkCacheStorage.initialize(applicationContext)
          SmartStreamSettingsStorage.initialize(applicationContext)
@@ -30,15 +43,28 @@
 +        com.nuvio.app.features.downloads.DownloadButtonPreference.initialize(
 +            downloadUi.getBoolean("show_button", true)
 +        ) { visible -> downloadUi.edit().putBoolean("show_button", visible).apply() }
++        com.nuvio.app.features.downloads.DownloadButtonPreference.apply {
++            unmetered.value = downloadUi.getBoolean("unmetered", false)
++            saveNetwork = { value -> downloadUi.edit().putBoolean("unmetered", value).apply() }
++        }
          com.nuvio.app.features.downloads.DownloadNetworkGuard.initialize(applicationContext)
          StreamBadgeSettingsStorage.initialize(applicationContext)
          BingeGroupCacheStorage.initialize(applicationContext)
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
-@@ -154,6 +154,15 @@
+@@ -154,6 +154,24 @@
  
          val showId = selectedShowId
          if (showId == null) {
++            if (DownloadButtonPreference.saveNetwork != null) item(key = "download_network") {
++                com.nuvio.app.features.settings.SettingsSwitchRow(
++                    title = "Unmetered downloads only",
++                    description = "Wait for an unmetered network such as home Wi-Fi. Changing this restarts active transfers.",
++                    checked = DownloadButtonPreference.unmetered.value,
++                    isTablet = false,
++                    onCheckedChange = DownloadButtonPreference::changeNetwork,
++                )
++            }
 +            item(key = "download_button_visibility") {
 +                com.nuvio.app.features.settings.SettingsSwitchRow(
 +                    title = "Show download button",
@@ -101,7 +127,7 @@
                      DetailSecondaryAction(
 --- /dev/null
 +++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/downloads/DownloadButtonPreferenceTest.kt
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,38 @@
 +package com.nuvio.app.features.downloads
 +
 +import kotlin.test.Test
@@ -109,6 +135,21 @@
 +import kotlin.test.assertTrue
 +
 +class DownloadButtonPreferenceTest {
++    @Test fun networkChoiceIsOptInAndDuplicateUpdatesAreIgnored() {
++        var writes = 0
++        val pref = DownloadButtonPreference
++        try {
++            pref.unmetered.value = false
++            pref.saveNetwork = { writes++ }
++            pref.changeNetwork(false)
++            assertTrue(writes == 0)
++            pref.changeNetwork(true)
++            assertTrue(pref.unmetered.value && writes == 1)
++        } finally {
++            pref.unmetered.value = false
++            pref.saveNetwork = null
++        }
++    }
 +    @Test fun changesPersistAcrossReinitialization() {
 +        var saved = true
 +        try {
@@ -125,3 +166,27 @@
 +        }
 +    }
 +}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt
+@@ -49,4 +49,7 @@
+     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ 
++    private val unmeteredOnly: Boolean
++        get() = context.getSharedPreferences("download_ui", Context.MODE_PRIVATE).getBoolean("unmetered", false)
++
+     fun enqueue(item: DownloadItem): AndroidDownloadTransfer {
+         val previous = store.get(item.fileName)
+@@ -62,5 +65,5 @@
+                 val work = OneTimeWorkRequestBuilder<DownloadsTransferWorker>()
+                     .setInputData(workDataOf(FILE_NAME to item.fileName, GENERATION to transfer.generation))
+-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
++                    .setConstraints(Constraints.Builder().setRequiredNetworkType(if (unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                     .build()
+@@ -87,5 +90,5 @@
+         JobInfo.Builder(transfer.jobId, ComponentName(context, DownloadsTransferJobService::class.java))
+             .setUserInitiated(true)
+-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
++            .setRequiredNetworkType(if (unmeteredOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
+             .setPersisted(true)
+             .setEstimatedNetworkBytes(transfer.item.totalBytes ?: JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), 0L)
