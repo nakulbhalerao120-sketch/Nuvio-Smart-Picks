@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,216 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -109,8 +109,31 @@
 +    return "In progress · $count"
 +}
 +
++internal class ProfileBalance {
++    private val movies = mutableSetOf<String>()
++    private val series = mutableSetOf<String>()
++    private val firstEpisode = mutableMapOf<String, Pair<Int, Int>>()
++
++    fun record(type: String, rawId: String, season: Int?, episode: Int?, completed: Boolean, played: Boolean = true) {
++        val id = rawId.trim()
++        if (id.isEmpty() || live(id)) return
++        when (type.trim().lowercase()) {
++            "movie" -> if (completed && season == null && episode == null) movies.add(id)
++            "series", "show", "tv", "anime" -> {
++                if (completed) series.add(id)
++                else if (played && season != null && episode != null && id !in series) {
++                    val key = season to episode
++                    if (firstEpisode.getOrPut(id) { key } != key) series.add(id)
++                }
++            }
++        }
++    }
++
++    fun counts() = movies.size to series.size
++}
++
 +internal fun tasteSummary(saved: List<Pair<String, String>>, history: List<Pair<String, String>>,
-+    ongoing: List<InsightProgress>): String {
++    ongoing: List<InsightProgress>, balanceCounts: Pair<Int, Int>? = null): String {
 +    fun key(row: Pair<String, String>): Pair<Boolean, String>? {
 +        val id = row.second.trim()
 +        if (id.isEmpty() || live(id)) return null
@@ -123,17 +146,22 @@
 +    val active = validProgress(ongoing).toList()
 +    val titles = history.mapNotNullTo(mutableSetOf(), ::key)
 +    active.mapNotNullTo(titles) { key(it.type to it.id) }
-+    val movies = titles.count { it.first }
++    val movies = balanceCounts?.first ?: titles.count { it.first }
++    val total = balanceCounts?.let { it.first + it.second } ?: titles.size
 +    val balance = when {
-+        titles.isEmpty() -> "Learning"
-+        movies * 100L >= titles.size * 62L -> "Movie leaning"
-+        movies * 100L <= titles.size * 38L -> "Series leaning"
++        total == 0 -> "Learning"
++        movies * 100L >= total * 62L -> "Movie leaning"
++        movies * 100L <= total * 38L -> "Series leaning"
 +        else -> "Balanced"
 +    }
 +    val labels = mutableListOf(balance)
 +    if (active.size >= 3) labels.add("Binge ready")
 +    if (saved.mapNotNullTo(mutableSetOf(), ::key).size >= 12) labels.add("Collector")
-+    return "Taste · " + labels.joinToString(" · ")
++    val mix = if (balanceCounts != null && total > 0) {
++        val percent = (movies * 100L + total / 2) / total
++        "\nMovies $percent% · Series ${100 - percent}%"
++    } else ""
++    return "Taste · " + labels.joinToString(" · ") + mix
 +}
 +
 +internal class WeeklyActivity(now: Long) {
@@ -191,7 +219,7 @@
 +}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,84 @@
+@@ -115,6 +115,95 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
@@ -267,8 +295,19 @@
 +                            }
 +                            week.label() + "\n" + badges.label()
 +                        })
-+                        Text(remember(library.items, history.items, active) {
-+                            tasteSummary(library.items.map { it.type to it.id }, history.items.map { it.type to it.id }, active)
++                        Text(remember(library.items, history.items, progress.entries, completeIds, active) {
++                            val balance = ProfileBalance()
++                            history.items.forEach {
++                                balance.record(it.type, it.id, it.season, it.episode,
++                                    if (it.type.equals("movie", true)) true else it.id in completeIds ||
++                                        (it.season == null && it.episode == null && !it.type.equals("tv", true)))
++                            }
++                            progress.entries.forEach {
++                                balance.record(it.parentMetaType, it.parentMetaId, it.seasonNumber, it.episodeNumber,
++                                    it.isEffectivelyCompleted && it.parentMetaType.equals("movie", true),
++                                    it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
++                            }
++                            tasteSummary(library.items.map { it.type to it.id }, emptyList(), active, balance.counts())
 +                        })
 +                    }
 +                }
@@ -278,13 +317,26 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,115 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun balanceUsesTwoDistinctEpisodesOrCompletedTitles() {
++        val balance = ProfileBalance()
++        balance.record("movie", "m", null, null, false)
++        balance.record("series", "m", 1, 1, false)
++        balance.record("show", "m", 1, 1, false)
++        balance.record("tv", "m", 1, 2, false, false)
++        balance.record("movie", "live.m3u8", null, null, true)
++        assertEquals(0 to 0, balance.counts())
++        balance.record("series", "m", 2, 1, false)
++        balance.record("movie", "m", null, null, true)
++        balance.record("anime", "a", null, null, true)
++        assertEquals(1 to 2, balance.counts())
++    }
 +    @Test fun upcomingOnlyIncludesSavedEpisodesWithinSevenDays() {
 +        val show = ScheduledShow("a", "Series", 100L, 2, 3)
 +        assertEquals(listOf("Today · Series · S2 E3", "In 6 days · Series · S2 E4–6"),
