@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,164 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -45,15 +45,41 @@
 +        it.type.lowercase() in setOf("movie", "series", "show", "tv", "anime") &&
 +            it.id.isNotBlank() && !live(it.id) && !live(it.name)
 +    }.distinctBy { it.copy(name = "") }
-+internal fun continuePreview(newestFirst: List<InsightProgress>): String =
++internal fun insightRows(newestFirst: List<InsightProgress>): List<String> =
 +    validProgress(newestFirst)
 +        .filter { it.name.isNotBlank() && !live(it.video) }
 +        .distinctBy { (it.type.equals("movie", true)) to it.id.trim() }
-+        .take(3)
-+        .joinToString("\n") {
++        .map {
 +            val title = it.name.trim().replace('\n', ' ').replace('\r', ' ').take(64)
 +            if (it.season != null && it.episode != null) "$title · S${it.season} E${it.episode}" else title
 +        }
++        .toList()
++internal fun continuePreview(newestFirst: List<InsightProgress>) =
++    insightRows(newestFirst).take(3).joinToString("\n")
++
++@androidx.compose.runtime.Composable
++internal fun InsightPages(label: String, rows: List<String>, preview: Boolean = false) {
++    if (rows.isEmpty()) return
++    val index = androidx.compose.runtime.remember(label, rows) { androidx.compose.runtime.mutableStateOf(-1) }
++    val pages = (rows.size + 4) / 5
++    val current = index.value
++    if (current >= 0 || preview) {
++        val visible = if (current < 0) rows.take(3) else rows.drop(current * 5).take(5)
++        androidx.compose.material3.Text(visible.joinToString("\n"))
++    }
++    if (preview && rows.size <= 3) return
++    val next = if (current == -1) "Show $label (${rows.size})"
++        else if (current + 1 == pages) "Close $label"
++        else "Next $label · ${current + 2}/$pages"
++    val advance = { index.value = if (current + 1 == pages) -1 else current + 1 }
++    androidx.compose.material3.TextButton(onClick = advance) { androidx.compose.material3.Text(next) }
++    if (current >= 0) {
++        val back = { index.value = current - 1 }
++        val previous = if (current == 0) "Collapse $label" else "Previous $label"
++        androidx.compose.material3.TextButton(onClick = back) { androidx.compose.material3.Text(previous) }
++    }
++}
++
 +internal fun progressLabel(items: List<InsightProgress>): String {
 +    val count = validProgress(items).count()
 +    return "In progress · $count"
@@ -141,13 +167,16 @@
 +}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,56 @@
+@@ -115,6 +115,65 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
 +            val library by com.nuvio.app.features.library.LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
 +            if (library.hasLoaded && library.token.profileId == profile.profileIndex) {
 +                Text(remember(library.items) { librarySummary(library.items.map { it.type to it.id }) })
++                InsightPages("library", remember(library.items) {
++                    insightRows(library.items.map { InsightProgress(it.type, it.id, it.name, "", null, null) })
++                })
 +                val progressRepo = com.nuvio.app.features.watchprogress.WatchProgressRepository
 +                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { progressRepo.ensureLoaded() }
 +                val progress by progressRepo.uiState.collectAsStateWithLifecycle()
@@ -157,7 +186,8 @@
 +                        }.sortedByDescending { it.lastUpdatedEpochMs }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) }
 +                }
 +                if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
-+                    Text(remember(active) { listOf(progressLabel(active), continuePreview(active)).filter { it.isNotBlank() }.joinToString("\n") })
++                    Text(remember(active) { progressLabel(active) })
++                    InsightPages("in progress", remember(active) { insightRows(active) }, true)
 +                }
 +                val repo = com.nuvio.app.features.watched.WatchedRepository
 +                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { repo.ensureLoaded() }
@@ -168,6 +198,11 @@
 +                        libraryHistory(library.items.map { it.type to it.id }, history.items.map { it.type to it.id })
 +                    }
 +                    if (comparison.isNotEmpty()) Text(comparison)
++                    InsightPages("watched", remember(history.items) {
++                        insightRows(history.items.sortedByDescending { it.markedAtEpochMs }.map {
++                            InsightProgress(it.type, it.id, it.name, "", it.season, it.episode)
++                        })
++                    })
 +                    if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
 +                        Text(remember(profile.profileIndex, history.items, progress.entries, library.items, completedSeries) {
 +                            val week = WeeklyActivity(com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs())
@@ -200,13 +235,19 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,86 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun rowsIncludeTitlesBeyondPreview() {
++        val entries = (1..11).map { InsightProgress("movie", it.toString(), "Film $it", "", null, null) }
++        assertEquals(11, insightRows(entries + entries).size)
++        assertEquals("Film 11", insightRows(entries).last())
++        assertEquals(3, continuePreview(entries).lines().size)
++    }
 +    @Test fun previewUsesLatestEpisodeAndLimitsDistinctTitles() {
 +        val a = InsightProgress("series", "a", "A", "a2", 1, 2)
 +        val b = InsightProgress("movie", "b", "B", "b", null, null)
