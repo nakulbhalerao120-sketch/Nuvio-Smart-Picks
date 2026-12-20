@@ -37,11 +37,13 @@
 +        language: String = "en",
 +        preferOriginalArt: Boolean = false
      ): TmdbEnrichment? =
-@@ -81,3 +82,3 @@
+@@ -81,4 +82,4 @@
              val normalizedLanguage = normalizeTmdbLanguage(language)
 -            val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage"
 +            val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage:$preferOriginalArt"
-             enrichmentCache[cacheKey]?.let { return@withContext it }
+-            enrichmentCache[cacheKey]?.let { return@withContext it }
++            enrichmentCache[cacheKey]?.takeIf { com.nuvio.tv.domain.model.freshFinancials(System.currentTimeMillis(), it.financialsLoadedAt) }?.let { return@withContext it }
+             enrichmentInFlight[cacheKey]?.let { return@withContext it.await() }
 @@ -121,5 +122,7 @@
                      val imagesDeferred = async {
 +                        val original = if (preferOriginalArt) detailsDeferred.await()?.originalLanguage else null

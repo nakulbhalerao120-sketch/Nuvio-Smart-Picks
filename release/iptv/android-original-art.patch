@@ -17,11 +17,13 @@
  )
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
-@@ -940,3 +940,3 @@
+@@ -940,4 +940,4 @@
          val normalizedLanguage = normalizeTmdbLanguage(language)
 -        val cacheKey = "$tmdbId:$mediaType:$normalizedLanguage"
 +        val cacheKey = "$tmdbId:$mediaType:$normalizedLanguage:${settings.useOriginalTitle}"
-         synchronized(enrichmentCacheLock) { enrichmentCache[cacheKey] }?.let { return@withContext it }
+-        synchronized(enrichmentCacheLock) { enrichmentCache[cacheKey] }?.let { return@withContext it }
++        synchronized(enrichmentCacheLock) { enrichmentCache[cacheKey] }?.takeIf { com.nuvio.app.core.format.freshFinancials(com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs(), it.financialsLoadedAt) }?.let { return@withContext it }
+ 
 @@ -967,5 +967,7 @@
              val images = async {
 +                val original = if (settings.useOriginalTitle) details.await()?.originalLanguage else null
