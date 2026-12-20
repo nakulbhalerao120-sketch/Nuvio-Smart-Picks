@@ -106,7 +106,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 ### Downloads
 
-- **Wi-Fi-only downloads** — Android SmartStreamDevice reads DownloadNetworkGuard for ranking. The common download path does not use that guard. Verify scheduler enforcement and add download controls. TV must also allow Ethernet.
+- **Wi-Fi-only downloads** — Opt-in Unmetered downloads only in Downloads. Android follows Enhanced network policy through WorkManager and JobScheduler. Changing the rule reschedules active transfers. Fire TV checks at start and during transfer, allows Ethernet and requires retry after interruption. Device tests pending.
 - **Custom download location** — Android PlaylistDownloadFolderPicker and AndroidDownloadDocuments handle document folders. Native TV PlaylistDownloadFolderPicker calls chooseFolder and checkFolder. Verify USB storage on hardware.
 - **Background downloads (iOS)** — iOS process lifecycle only. Android download persistence needs separate device testing.
 - **Legacy download** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
@@ -187,3 +187,4 @@ Completed and Ongoing series now use watched history and profile completion mark
 Upcoming episodes in active-profile Watch Stats uses the seven-day Enhanced window including today. Android uses CalendarRepository and TV reuses its native calendar without extra polling. Saved IDs only. Device checks and calendar coverage remain pending. Enhanced Glass UI stays exclusive to Android mobile and excluded from Fire TV.
 Android and Fire TV libmpv use the existing Night Mode levels and expose only available video tracks. Protected Media3 streams retain the existing path. Enhanced Glass UI remains excluded from Fire TV. Set 9 issued, device results pending.
 CNCVerse Jio TV+ uses the EPGShare India XMLTV fallback only with built-in guides and name matching enabled, when native guide metadata is absent. Calendar coverage varies by channel. Glass UI stays exclusive to Android mobile. Sets 10 to 15 issued. Device checks pending.
+Set 17 issued. Download policy adds no Glass UI to Fire TV. Enhanced Glass UI remains exclusive to Android mobile.
