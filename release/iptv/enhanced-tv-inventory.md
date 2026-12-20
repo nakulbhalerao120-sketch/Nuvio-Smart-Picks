@@ -191,3 +191,4 @@ Set 17 issued. Download policy adds no Glass UI to Fire TV. Enhanced Glass UI re
 Fire TV launch recovery skips the Amazon intro animation, avoids waiting on unused add-on data, retries stalled startup and offers a remote-accessible recovery dialog. Classic Home is a temporary fallback for available rows only. Profile and PIN gates remain in place. Hardware confirmation pending.
 
 TV build 1217 removes the separate dialog blur overlay. Enhanced Glass UI remains exclusive to Android mobile. Physical Fire Stick verification remains pending.
+Build 1217 also addresses the reported 1216 startup regression. Fire devices skip the shared logo overlay and require a manual profile choice once on ordinary launch. Retry requests the picker again. Pending authentication uses bounded retries without bypassing validation. Check cold launch, PIN, remote selection and subsequent normal launch on hardware.
