@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,138 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -45,6 +45,15 @@
 +        it.type.lowercase() in setOf("movie", "series", "show", "tv", "anime") &&
 +            it.id.isNotBlank() && !live(it.id) && !live(it.name)
 +    }.distinctBy { it.copy(name = "") }
++internal fun continuePreview(newestFirst: List<InsightProgress>): String =
++    validProgress(newestFirst)
++        .filter { it.name.isNotBlank() && !live(it.video) }
++        .distinctBy { (it.type.equals("movie", true)) to it.id.trim() }
++        .take(3)
++        .joinToString("\n") {
++            val title = it.name.trim().replace('\n', ' ').replace('\r', ' ').take(64)
++            if (it.season != null && it.episode != null) "$title · S${it.season} E${it.episode}" else title
++        }
 +internal fun progressLabel(items: List<InsightProgress>): String {
 +    val count = validProgress(items).count()
 +    return "In progress · $count"
@@ -145,10 +154,10 @@
 +                val active = remember(progress.entries) {
 +                        progress.entries.filter {
 +                            !it.isEffectivelyCompleted && (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
-+                        }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) }
++                        }.sortedByDescending { it.lastUpdatedEpochMs }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) }
 +                }
 +                if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
-+                    Text(remember(active) { progressLabel(active) })
++                    Text(remember(active) { listOf(progressLabel(active), continuePreview(active)).filter { it.isNotBlank() }.joinToString("\n") })
 +                }
 +                val repo = com.nuvio.app.features.watched.WatchedRepository
 +                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { repo.ensureLoaded() }
@@ -191,13 +200,21 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,80 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun previewUsesLatestEpisodeAndLimitsDistinctTitles() {
++        val a = InsightProgress("series", "a", "A", "a2", 1, 2)
++        val b = InsightProgress("movie", "b", "B", "b", null, null)
++        assertEquals("A · S1 E2\nB\nC", continuePreview(listOf(
++            a.copy(id = "live", video = "live.m3u8"), a, a.copy(type = "show", episode = 1),
++            b, b.copy(id = "c", name = "C"), b.copy(id = "d", name = "D"))))
++        assertEquals("", continuePreview(listOf(a.copy(name = " "), b.copy(name = "https://example.org"))))
++    }
 +    @Test fun seriesCompletionRequiresMarkerAndCountsOnlyOnce() {
 +        val m = ProfileMilestones("2026-12-19")
 +        m.watched("series", "one", 1, 1)
