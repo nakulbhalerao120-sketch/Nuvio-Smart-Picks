@@ -18,17 +18,23 @@
                          selectedIndex = selectedIndex,
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-@@ -2231,6 +2231,7 @@
+@@ -2231,6 +2231,13 @@
  
          // Audio track dialog
          AudioSelectionOverlay(
-+            qualityMenu = { viewModel.exoPlayer?.let { AdaptiveQualityMenu(it) } },
++            qualityMenu = {
++                if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) {
++                    viewModel.controller.mpvView?.let { view ->
++                        MpvQualityMenu(view, view::readQualityProperty, view::chooseVideo)
++                    }
++                } else viewModel.exoPlayer?.let { AdaptiveQualityMenu(it) }
++            },
              visible = uiState.showAudioOverlay,
              tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks },
              selectedIndex = uiState.serverAudioTracks.firstOrNull { it.isSelected }?.index ?: uiState.selectedAudioTrackIndex,
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/AdaptiveQualityMenu.kt
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,145 @@
 +package com.nuvio.tv.ui.screens.player
 +
 +import androidx.compose.foundation.background
@@ -53,6 +59,67 @@
 +import androidx.media3.common.TrackSelectionOverride
 +import androidx.media3.common.TrackSelectionParameters
 +
++
++internal fun mpvNightFilter(level: String): String? {
++    val settings = when (level) {
++        "LIGHT" -> "threshold=0.25:ratio=2:makeup=2"
++        "MEDIUM" -> "threshold=0.18:ratio=3:makeup=3.1"
++        "STRONG" -> "threshold=0.12:ratio=4:makeup=4.5"
++        else -> return null
++    }
++    return "@nuvioNight:lavfi=[acompressor=$settings:attack=8:release=250,alimiter=limit=0.96:level=0]"
++}
++
++internal fun mpvSpeed(bytes: Long?): String? = when {
++    bytes == null || bytes <= 0 -> null
++    bytes < 1048576 -> "${(bytes / 1024).coerceAtLeast(1)} KB/s"
++    else -> java.lang.String.format(java.util.Locale.ROOT, "%.1f MB/s", bytes / 1048576.0)
++}
++
++internal fun mpvVideos(read: (String) -> String?): Map<Int, Int> {
++    val count = read("track-list/count")?.toIntOrNull()?.coerceIn(0, 256) ?: return emptyMap()
++    val result = mutableMapOf<Int, Int>()
++    for (i in 0 until count) {
++        val path = "track-list/$i"
++        if (read("$path/type") != "video" || read("$path/albumart") == "yes" || read("$path/image") == "yes") continue
++        val id = read("$path/id")?.toIntOrNull() ?: continue
++        val height = read("$path/demux-h")?.toIntOrNull() ?: continue
++        if (height > 0 && id > 0) result[id] = height
++    }
++    return result
++}
++
++@Composable
++internal fun MpvQualityMenu(owner: Any, read: (String) -> String?, select: (String) -> Unit) {
++    var tracks by remember(owner) { mutableStateOf(emptyMap<Int, Int>()) }
++    var current by remember(owner) { mutableStateOf<Int?>(null) }
++    var open by remember(owner) { mutableStateOf(false) }
++    LaunchedEffect(owner) {
++        while (true) {
++            val snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++                runCatching { mpvVideos(read) to read("vid")?.toIntOrNull() }.getOrNull()
++            }
++            tracks = snapshot?.first.orEmpty()
++            current = snapshot?.second
++            kotlinx.coroutines.delay(2000)
++        }
++    }
++    val heights = qualityHeights(tracks.values.toList())
++    if (heights.isEmpty()) return
++    val height = current?.let { tracks[it] }
++    QualityOption("Video quality · " + (height?.let { "${it}p" } ?: "Auto")) { open = true }
++    if (open) Dialog(onDismissRequest = { open = false }) {
++        Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
++            QualityOption("Auto", height == null) { select("auto"); open = false }
++            heights.forEach { h ->
++                QualityOption("${h}p", height == h) {
++                    tracks.entries.firstOrNull { it.value == h }?.let { select(it.key.toString()) }
++                    open = false
++                }
++            }
++        }
++    }
++}
 +internal fun qualityHeights(values: List<Int>) =
 +    values.filter { it > 0 }.distinct().sortedDescending().takeIf { it.size > 1 }.orEmpty()
 +
@@ -115,15 +182,88 @@
 +}
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/QualityHeightsTest.kt
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,21 @@
 +package com.nuvio.tv.ui.screens.player
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class QualityHeightsTest {
++    @Test fun mpvControls() {
++        assertEquals(null, mpvNightFilter("OFF"))
++        assertEquals(3, listOf("LIGHT", "MEDIUM", "STRONG").mapNotNull(::mpvNightFilter).distinct().size)
++        assertEquals(null, mpvSpeed(0L))
++        assertEquals("1.5 MB/s", mpvSpeed(1572864L))
++        val fields = mapOf("track-list/count" to "3", "track-list/0/type" to "audio",
++            "track-list/1/type" to "video", "track-list/1/demux-h" to "720", "track-list/1/id" to "5",
++            "track-list/2/type" to "video", "track-list/2/demux-h" to "1080", "track-list/2/id" to "9")
++        assertEquals(mapOf(5 to 720, 9 to 1080), mpvVideos(fields::get))
++    }
 +    @Test fun ignoresUnknownAndSingleResolutions() {
 +        assertEquals(emptyList<Int>(), qualityHeights(listOf(-1, 720, 720)))
 +        assertEquals(listOf(1080, 720), qualityHeights(listOf(720, 0, 1080, 720)))
 +    }
 +}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+@@ -359,4 +359,18 @@
+         mpv.setPropertyDouble("speed", speed.toDouble())
+     }
++
++    private var appliedNight = "OFF"
++    private fun updateNight(level: String) {
++        if (level == appliedNight) return
++        if (appliedNight != "OFF") runCatching { mpv.command("af", "remove", "@nuvioNight") }
++        appliedNight = "OFF"
++        val filter = mpvNightFilter(level) ?: return
++        runCatching { mpv.command("af", "add", filter) }.onSuccess { appliedNight = level }
++    }
++
++    fun applyMpvNight(level: String) { if (initialized) updateNight(level) }
++    fun readQualityProperty(key: String): String? = if (initialized) mpv.getPropertyString(key) else null
++    fun chooseVideo(id: String) { if (initialized) mpv.setPropertyString("vid", id) }
++    fun loadingRate(): String? = runCatching { mpvSpeed(readQualityProperty("cache-speed")?.toLongOrNull()) }.getOrNull()
+ 
+     fun applyAudioAmplificationDb(db: Int) {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
+@@ -38,4 +38,5 @@
+         watchStatsMpvMediaRequested = true
+         view.setPlaybackSpeed(_uiState.value.playbackSpeed)
++        view.applyMpvNight(_uiState.value.nightMode.name)
+         view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb)
+         view.applyAudioLanguagePreferences(mpvPreferredAudioLanguages)
+@@ -167,4 +168,5 @@
+         }
+         view.setPlaybackSpeed(_uiState.value.playbackSpeed)
++        view.applyMpvNight(_uiState.value.nightMode.name)
+         view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb)
+         view.applyAudioLanguagePreferences(mpvPreferredAudioLanguages)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt
+@@ -261,5 +261,8 @@
+ internal fun PlayerRuntimeController.applyNightMode(mode: NightMode) {
+     _uiState.update { it.copy(nightMode = mode) }
+-    if (isUsingMpvEngine()) return
++    if (isUsingMpvEngine()) {
++        mpvView?.applyMpvNight(mode.name)
++        return
++    }
+     val wasActive = nightModeAudioProcessor.isNightModeEnabled()
+     nightModeAudioProcessor.setMode(mode)
+@@ -298,5 +301,5 @@
+             isAudioAmplificationAvailable = isAudioAmplificationAvailable,
+             isCenterMixAvailable = isCenterMixAvailable,
+-            isNightModeAvailable = _exoPlayer != null && !isUsingMpvEngine()
++            isNightModeAvailable = _exoPlayer != null || isUsingMpvEngine()
+         )
+     }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAudioSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaybackAudioSettings.kt
+@@ -48,4 +48,6 @@
+             enabled = enabled
+         )
++    }
++    if (enabled) {
+         SettingsActionRow(
+             title = stringResource(R.string.audio_night_mode),

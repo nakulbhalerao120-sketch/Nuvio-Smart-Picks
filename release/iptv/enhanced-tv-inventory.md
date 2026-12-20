@@ -24,7 +24,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Tap-to-seek on the timeline** — Android PlayerTimeline uses the same Material Slider change and finish callbacks as Enhanced beta 7. TV PlayerScreen supports remote seeking. Verify taps and remote response on devices.
 - **Volume Boost** — Android AudioTrackModal and TV PlayerScreen expose audio amplification on supported engines. Enhanced swipe above 100% on mobile remains to verify.
-- **Stream Quality Chooser** — Media3 adaptive video resolution selection in the track overlay on both devices. Auto clears video overrides only. MPV and device checks pending.
+- **Stream Quality Chooser** — Media3 adaptive video resolution selection in the track overlay on both devices. Auto clears video overrides only. libmpv selects exposed video tracks by ID and supports Auto. Device checks pending.
 - **Info Button** — Both players render StreamInfoOverlay. Control placement in each layout and hardware checks pending.
 - **Picture in Picture button** — Android modern, foldable and legacy controls respect the top-row visibility setting and call PlayerPictureInPictureManager on capable devices. No manual PiP entry in native TV. Fire TV capability testing pending.
 - **Gesture readouts** — Android PlayerScreenRuntimeGestureActions populates seek target, signed delta and volume/brightness level. PlayerGestureOverlay renders both layouts. Fire TV uses remote input. Verify readings on hardware.
@@ -44,14 +44,14 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Keeps playing when audio moves** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Keeps playing behind Notification Center** — iOS-specific behavior. Review whether a native Fire OS equivalent applies.
 - **Movie recommendations** — Enhanced 0fd2c288 timing adapted for Android More Like This and optional native TV post-play timing. Later snoozes for 60 seconds of playback. TV retains percentage default. Hardware and provider checks pending.
-- **Night mode** — Both Media3 players have NightModeAudioProcessor and audio settings. Added processor tests to both CI builds. Native mpv and hardware checks pending.
+- **Night mode** — Both Media3 players have NightModeAudioProcessor and audio settings. Added processor tests to both CI builds. libmpv uses a labelled compressor and limiter for decoded audio. Device filter availability pending.
 - **Anime4K** — Partial. Enhanced 0fd2c288 licensed shader assets for libmpv on Android and Fire TV. Device-local off by default. Media3 shader pipeline added before ASS composition on both platforms, bypassed during tunneling. GPU and device checks pending.
 - **Plain controls** — Device-local end time toggle in both players. Android standard and legacy controls show a speed-adjusted estimate and can hide the seek buttons and header and time backgrounds. TV buttons already have transparent resting surfaces and D-pad seeking. Device checks pending.
 - **Title logo in the player** — Show title logo defaults off on each device. Android uses launch artwork or the existing metadata lookup in standard, timeline and folded controls. Fire TV uses player artwork including TMDB enrichment when enabled. Both retain text on image failure. Device checks pending.
 - **Skip Intro timing** — Android and native TV Skip segments settings now store a local offset from -60 to +60 seconds. Intro, OP and mixed OP use the adjusted button time. Early display never triggers early automatic seeking. Check touch and remote on devices.
 - **Skip buttons on the right** — PlayerPlaybackOverlays stacks Next Episode above the measured skip control on Android. TV PlayerScreen places Skip at the end unless post-play actions coexist, preserving left/right focus. Device review pending.
 - **Watched threshold** — Enhanced beta 7 Android Watch progress dialog and native TV autoplay Select row. Device-local 80, 85, 90 (default), 95 or 99 percent. Provider overrides retained. Device review pending.
-- **Download speed while loading** — Android and Fire TV Media3 loading status samples network transfers per source, excluding disk reads. P2P stats retained. Native mpv, Blu-ray and device verification outstanding.
+- **Download speed while loading** — Android and Fire TV Media3 loading status samples network transfers per source, excluding disk reads. P2P stats retained. libmpv reads cache-speed while loading. Blu-ray and device verification outstanding.
 - **Mini player** — Android system PiP is distinct from Enhanced in-app browsing. Floating playback while navigating the catalog remains outstanding. No corresponding Fire TV mini player found.
 - **Private viewing** — Enhanced 0fd2c288 playback guards adapted for Android and native TV. Device setting defaults off. Guard internal and external progress writes, tracker and add-on playback events. End-to-end account checks pending. External apps can maintain their own history.
 
@@ -185,3 +185,4 @@ Profile Insights now previews up to three recent in-progress titles and the late
 Active-profile Watch Stats now supports paging through In progress, Library and Watched in groups of five, with previous and collapse controls. Upcoming, Completed and Ongoing collections and device checks remain pending. Enhanced Glass UI stays Android mobile only and excluded from Fire TV.
 Completed and Ongoing series now use watched history and profile completion markers. Upcoming and hardware review remain pending. Enhanced Glass UI is Android mobile only, excluded from Fire TV.
 Upcoming episodes in active-profile Watch Stats uses the seven-day Enhanced window including today. Android uses CalendarRepository and TV reuses its native calendar without extra polling. Saved IDs only. Device checks and calendar coverage remain pending. Enhanced Glass UI stays exclusive to Android mobile and excluded from Fire TV.
+Android and Fire TV libmpv use the existing Night Mode levels and expose only available video tracks. Protected Media3 streams retain the existing path. Enhanced Glass UI remains excluded from Fire TV. Set 9 issued, device results pending.
