@@ -27,7 +27,7 @@
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.focus.FocusDirection
  import androidx.compose.ui.focus.FocusRequester
-@@ -3409,12 +3410,19 @@
+@@ -3538,16 +3539,24 @@
                  alignment = Alignment.TopEnd
              )
          }
@@ -38,9 +38,13 @@
          AsyncImage(
              model = backdropRequest,
              contentDescription = null,
--            modifier = Modifier.fillMaxSize(),
-+            modifier = Modifier.fillMaxSize().heroTint(framing.profile),
-             alpha = backdropAlphaState.value,
+             modifier = Modifier
+                 .fillMaxSize()
++                .heroTint(framing.profile)
+                 .graphicsLayer {
+                     alpha = backdropAlphaState.value
+                     compositingStrategy = CompositingStrategy.ModulateAlpha
+                 },
 -            onSuccess = { showHeroBackdropUnderlay = false },
 +            onSuccess = {
 +                showHeroBackdropUnderlay = false

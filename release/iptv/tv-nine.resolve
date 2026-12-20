@@ -1,0 +1,501 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 288234f..5c3b46c 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -142,15 +142,10 @@ android {
+         minSdk = 24
+         targetSdk = 36
+-<<<<<<< ours
+-        versionCode = 1087
+-        versionName = "1.2.0-beta.8"
++        versionCode = 1088
++        versionName = "1.2.0-beta.9"
+         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
+         // build; -PfastTsRewind=false turns it off.
+         buildConfigField("boolean", "FAST_TS_REWIND",
+             (providers.gradleProperty("fastTsRewind").orNull?.toBoolean() ?: true).toString())
+-=======
+-        versionCode = 1088
+-        versionName = "1.2.0-beta.9"
+->>>>>>> theirs
+ 
+         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
+diff --git a/app/src/main/java/com/nuvio/tv/MainActivity.kt b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+index 1d46b74..d0869ea 100644
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -2866,6 +2866,5 @@ private fun ModernSidebarScaffold(
+                         panelShape = panelShape,
+                         drawerItemFocusRequesters = drawerItemFocusRequesters,
+-<<<<<<< ours
+-                        onDrawerItemFocused = { focusedDrawerIndex = it },
++                        onDrawerItemFocused = { focusedDrawerIndexState.intValue = it },
+                         onDrawerItemClick = click@{ targetRoute ->
+                             // Live TV fork: Live TV opens its list; its "‹ Live TV" row goes back.
+@@ -2875,8 +2874,4 @@ private fun ModernSidebarScaffold(
+                                 return@click
+                             }
+-=======
+-                        onDrawerItemFocused = { focusedDrawerIndexState.intValue = it },
+-                        onDrawerItemClick = { targetRoute ->
+->>>>>>> theirs
+                             keyboardController?.hide()
+                             onNavigate(targetRoute)
+diff --git a/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt b/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
+index 527e545..1786745 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
+@@ -1670,5 +1670,4 @@ private fun PlaybackNavHost(
+         }
+ 
+-<<<<<<< ours
+         composable(Screen.PlaylistDownloads.route) {
+             com.nuvio.tv.livetv.ondemand.PlaylistDownloadsScreen(
+@@ -1680,19 +1679,4 @@ private fun PlaybackNavHost(
+         forkPageComposable(Screen.DownloadsPage.route) {
+             com.nuvio.tv.livetv.ondemand.PlaylistDownloadsScreen { play -> playDownload(navController, play) }
+-=======
+-        rootComposable(Screen.Calendar.route) {
+-            CalendarScreen(
+-                showBuiltInHeader = !hideBuiltInHeaders,
+-                onEpisodeClick = { info ->
+-                    navController.navigate(
+-                        Screen.Detail.createRoute(
+-                            itemId = info.contentId,
+-                            itemType = info.contentType,
+-                            entryEpisodeFocus = DetailEntryEpisodeFocus(info.videoId, info.season, info.episode)
+-                        )
+-                    )
+-                }
+-            )
+->>>>>>> theirs
+         }
+ 
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/CatalogSeeAllScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/CatalogSeeAllScreen.kt
+index 8383ffa..9be5835 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/CatalogSeeAllScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/CatalogSeeAllScreen.kt
+@@ -138,14 +138,4 @@ fun CatalogSeeAllScreen(
+     val lifecycleOwner = LocalLifecycleOwner.current
+ 
+-<<<<<<< ours
+-    // Keep the first occurrence, matching the previous indexOfFirst on duplicate IDs.
+-    val focusIndices = remember(catalogRow?.items) {
+-        buildMap<String, Int> {
+-            catalogRow?.items?.forEachIndexed { index, item ->
+-                val key = catalogItemFocusKey(item)
+-                if (!containsKey(key)) put(key, index)
+-            }
+-        }
+-=======
+     // Only observe the saved key during restoration. D-pad moves then skip the list scan.
+     val restoreKey = if (shouldRestoreFocus) focusedItemKey else null
+@@ -157,7 +147,5 @@ fun CatalogSeeAllScreen(
+         if (key.isNullOrBlank()) return@remember 0
+         items.indexOfFirst { catalogItemFocusKey(it) == key }.takeIf { it >= 0 } ?: 0
+->>>>>>> theirs
+     }
+-    val focusedItemIndex = focusedItemKey?.let { focusIndices[it] } ?: 0
+ 
+     // Load more when scrolling near the bottom
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+index 2de5937..d76ccc9 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -2992,5 +2992,4 @@ private fun MetaDetailsContent(
+ 
+ 
+-<<<<<<< ours
+             if (meta.productionCompanies.isNotEmpty()) {
+                 item(key = "production") {
+@@ -3001,5 +3000,5 @@ private fun MetaDetailsContent(
+                         restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+                         restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                        lastFocusedCompanyId = lastFocusedProductionCompanyId,
++                        lastFocusedCompanyId = { lastFocusedProductionCompanyId },
+                         onLastFocusedCompanyIdChange = { lastFocusedProductionCompanyId = it },
+                         onRestoreFocusHandled = { clearPendingRestore() },
+@@ -3029,5 +3028,5 @@ private fun MetaDetailsContent(
+                         restoreFocusToken = if (pendingRestoreType == RestoreTarget.CAST_MEMBER) restoreFocusToken else 0,
+                         blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.CAST_MEMBER,
+-                        lastFocusedPersonKey = lastFocusedCastKey,
++                        lastFocusedPersonKey = { lastFocusedCastKey },
+                         onLastFocusedPersonKeyChange = { lastFocusedCastKey = it },
+                         onRestoreFocusHandled = {
+@@ -3061,5 +3060,5 @@ private fun MetaDetailsContent(
+                             restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.ytId else null,
+                             restoreFocusToken = restoreSharedTrailerFocusToken,
+-                            lastFocusedTrailerId = lastFocusedTrailerId,
++                            lastFocusedTrailerId = { lastFocusedTrailerId },
+                             onLastFocusedTrailerIdChange = { lastFocusedTrailerId = it },
+                             onRestoreFocusHandled = onSharedTrailerFocusRestored,
+@@ -3067,143 +3066,4 @@ private fun MetaDetailsContent(
+                             onTrailerClick = { trailer ->
+                                 onSharedTrailerSelected(trailer)
+-=======
+-                item(key = "cast_or_more_like", contentType = "horizontal_row") {
+-                    val visiblePeopleTabsList = visiblePeopleTabItems.map { it.tab }
+-                    val visiblePeopleSection = if (hasVisiblePeopleTabs) {
+-                        activePeopleTab
+-                    } else {
+-                        visiblePeopleTabsList.first()
+-                    }
+-                    val hasItemsBelow = meta.networks.isNotEmpty() || meta.productionCompanies.isNotEmpty() || (shouldSplitCollection && collection.isNotEmpty())
+-                    var castSectionHeightPx by remember { mutableIntStateOf(0) }
+-                    val castSectionHeight = with(LocalDensity.current) { castSectionHeightPx.toDp() }
+-
+-                    Crossfade(
+-                        targetState = visiblePeopleSection,
+-                        animationSpec = tween(durationMillis = 160),
+-                        label = "peopleSectionSwitch"
+-                    ) { section ->
+-                        when (section) {
+-                            PeopleSectionTab.CAST -> {
+-                                CastSection(
+-                                    cast = normalCastMembers,
+-                                    listState = castRowListState,
+-                                    title = if (hasVisiblePeopleTabs) "" else strTabCast,
+-                                    leadingCast = directorWriterMembers,
+-                                    upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+-                                    downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
+-                                    sectionFocusRequester = castSectionFocusRequester,
+-                                    restorePersonId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
+-                                    restoreFocusToken = if (pendingRestoreType == RestoreTarget.CAST_MEMBER) restoreFocusToken else 0,
+-                                    blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.CAST_MEMBER,
+-                                    lastFocusedPersonKey = { lastFocusedCastKey },
+-                                    onLastFocusedPersonKeyChange = { lastFocusedCastKey = it },
+-                                    onRestoreFocusHandled = {
+-                                        clearPendingRestore()
+-                                    },
+-                                    onCastMemberFocused = {
+-                                        restorePinnedDetailPageIfNudge()
+-                                    },
+-                                    windowResetKey = meta.id,
+-                                    onCastMemberClick = { member ->
+-                                        member.tmdbId?.let { id ->
+-                                            markCastMemberRestore(id)
+-                                            val preferCrew = member.character.equals("Creator", ignoreCase = true) ||
+-                                                member.character.equals("Director", ignoreCase = true) ||
+-                                                member.character.equals("Writer", ignoreCase = true)
+-                                            onNavigateToCastDetail(id, member.name, preferCrew)
+-                                        }
+-                                    },
+-                                    modifier = Modifier.onSizeChanged { castSectionHeightPx = it.height }
+-                                )
+-                            }
+-
+-                            PeopleSectionTab.MORE_LIKE_THIS -> {
+-                                MoreLikeThisSection(
+-                                    items = moreLikeThis,
+-                                    listState = moreLikeThisListState,
+-                                    sourceLabel = moreLikeThisSourceLabel,
+-                                    posterCardCornerRadius = posterCardCornerRadiusDp.dp,
+-                                    upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+-                                    downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
+-                                    sectionFocusRequester = moreLikeSectionFocusRequester,
+-                                    restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) pendingRestoreMoreLikeItemId else null,
+-                                    restoreFocusToken = if (pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) restoreFocusToken else 0,
+-                                    blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.MORE_LIKE_THIS,
+-                                    lastFocusedItemId = { lastFocusedMoreLikeItemId },
+-                                    onLastFocusedItemIdChange = { lastFocusedMoreLikeItemId = it },
+-                                    onRestoreFocusHandled = {
+-                                        clearPendingRestore()
+-                                    },
+-                                    isItemWatched = { item -> relatedWatchedStatus["${item.id}|${item.apiType}"] == true },
+-                                    onItemFocused = {
+-                                        restorePinnedDetailPageIfNudge()
+-                                    },
+-                                    onItemClick = { item ->
+-                                        markMoreLikeThisRestore(item.id)
+-                                        onNavigateToDetail(item.id, item.apiType, null)
+-                                    },
+-                                    windowResetKey = meta.id,
+-                                    onItemLongPress = { item ->
+-                                        onPosterLongPress(item)
+-                                    }
+-                                )
+-                            }
+-
+-                            PeopleSectionTab.TRAILER -> {
+-                                TrailerSection(
+-                                    trailers = meta.trailers,
+-                                    fallbackThumbnail = meta.backdropUrl,
+-                                    listState = trailerListState,
+-                                    posterCardCornerRadius = posterCardCornerRadiusDp.dp,
+-                                    upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+-                                    downFocusRequester = when {
+-                                        shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
+-                                        shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
+-                                        else -> null
+-                                    },
+-                                    sectionFocusRequester = trailerSectionFocusRequester,
+-                                    restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.playbackKey else null,
+-                                    restoreFocusToken = restoreSharedTrailerFocusToken,
+-                                    lastFocusedTrailerId = { lastFocusedTrailerId },
+-                                    onLastFocusedTrailerIdChange = { lastFocusedTrailerId = it },
+-                                    onRestoreFocusHandled = onSharedTrailerFocusRestored,
+-                                    windowResetKey = meta.id,
+-                                    onTrailerClick = { trailer ->
+-                                        onSharedTrailerSelected(trailer)
+-                                    }
+-                                )
+-                            }
+-                            
+-                            PeopleSectionTab.COLLECTION -> {
+-                                CollectionSection(
+-                                    items = collection,
+-                                    listState = collectionListState,
+-                                    posterCardCornerRadius = posterCardCornerRadiusDp.dp,
+-                                    upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+-                                    downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
+-                                    sectionFocusRequester = collectionSectionFocusRequester,
+-                                    restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
+-                                    restoreFocusToken = if (pendingRestoreType == RestoreTarget.COLLECTION) restoreFocusToken else 0,
+-                                    blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.COLLECTION,
+-                                    lastFocusedItemId = { lastFocusedCollectionItemId },
+-                                    onLastFocusedItemIdChange = { lastFocusedCollectionItemId = it },
+-                                    onRestoreFocusHandled = {
+-                                        clearPendingRestore()
+-                                    },
+-                                    isItemWatched = { item -> relatedWatchedStatus["${item.id}|${item.apiType}"] == true },
+-                                    onItemFocused = {
+-                                        restorePinnedDetailPageIfNudge()
+-                                    },
+-                                    onItemClick = { item ->
+-                                        markCollectionRestore(item.id)
+-                                        onNavigateToDetail(item.id, item.apiType, null)
+-                                    },
+-                                    windowResetKey = meta.id,
+-                                    onItemLongPress = { item ->
+-                                        onPosterLongPress(item)
+-                                    }
+-                                )
+->>>>>>> theirs
+                             }
+                         )
+@@ -3273,5 +3133,5 @@ private fun MetaDetailsContent(
+                             restoreFocusToken = if (pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) restoreFocusToken else 0,
+                             blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.MORE_LIKE_THIS,
+-                            lastFocusedItemId = lastFocusedMoreLikeItemId,
++                            lastFocusedItemId = { lastFocusedMoreLikeItemId },
+                             onLastFocusedItemIdChange = { lastFocusedMoreLikeItemId = it },
+                             onRestoreFocusHandled = {
+@@ -3315,5 +3175,5 @@ private fun MetaDetailsContent(
+                         restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+                         restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                        lastFocusedCompanyId = lastFocusedNetworkCompanyId,
++                        lastFocusedCompanyId = { lastFocusedNetworkCompanyId },
+                         onLastFocusedCompanyIdChange = { lastFocusedNetworkCompanyId = it },
+                         onRestoreFocusHandled = { clearPendingRestore() },
+@@ -3366,128 +3226,4 @@ private fun MetaDetailsContent(
+             }
+ 
+-<<<<<<< ours
+-=======
+-            if (isTvShow) {
+-                if (meta.networks.isNotEmpty()) {
+-                    item(key = "networks", contentType = "horizontal_row") {
+-                        CompanyLogosSection(
+-                            title = stringResource(R.string.detail_section_network),
+-                            companies = meta.networks,
+-                            listState = networkLogosListState,
+-                            restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+-                            restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                            lastFocusedCompanyId = { lastFocusedNetworkCompanyId },
+-                            onLastFocusedCompanyIdChange = { lastFocusedNetworkCompanyId = it },
+-                            onRestoreFocusHandled = { clearPendingRestore() },
+-                            onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
+-                            upFocusRequester = if (shouldShowCommentsSection) {
+-                                commentsRowEntryFocusRequester
+-                            } else {
+-                                commentsUpFocusRequester
+-                            },
+-                            sectionFocusRequester = networkSectionFocusRequester,
+-                            allowPageScroll = ::allowCompanyPageScroll,
+-                            windowResetKey = meta.id,
+-                            onCompanyClick = { company ->
+-                                company.tmdbId?.let { entityId ->
+-                                    markCompanyRestore(entityId)
+-                                    onNavigateToTmdbEntityBrowse("network", entityId, company.name, meta.apiType)
+-                                }
+-                            }
+-                        )
+-                    }
+-                }
+-
+-                if (meta.productionCompanies.isNotEmpty()) {
+-                    item(key = "production", contentType = "horizontal_row") {
+-                        CompanyLogosSection(
+-                            title = stringResource(R.string.detail_section_production),
+-                            companies = meta.productionCompanies,
+-                            listState = productionLogosListState,
+-                            restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+-                            restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                            lastFocusedCompanyId = { lastFocusedProductionCompanyId },
+-                            onLastFocusedCompanyIdChange = { lastFocusedProductionCompanyId = it },
+-                            onRestoreFocusHandled = { clearPendingRestore() },
+-                            onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
+-                            upFocusRequester = when {
+-                                shouldShowCommentsSection && meta.networks.isEmpty() -> commentsRowEntryFocusRequester
+-                                meta.networks.isEmpty() -> commentsUpFocusRequester
+-                                else -> null
+-                            },
+-                            sectionFocusRequester = productionSectionFocusRequester,
+-                            allowPageScroll = ::allowCompanyPageScroll,
+-                            windowResetKey = meta.id,
+-                            onCompanyClick = { company ->
+-                                company.tmdbId?.let { entityId ->
+-                                    markCompanyRestore(entityId)
+-                                    onNavigateToTmdbEntityBrowse("company", entityId, company.name, meta.apiType)
+-                                }
+-                            }
+-                        )
+-                    }
+-                }
+-            } else {
+-                if (meta.productionCompanies.isNotEmpty()) {
+-                    item(key = "production", contentType = "horizontal_row") {
+-                        CompanyLogosSection(
+-                            title = stringResource(R.string.detail_section_production),
+-                            companies = meta.productionCompanies,
+-                            listState = productionLogosListState,
+-                            restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+-                            restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                            lastFocusedCompanyId = { lastFocusedProductionCompanyId },
+-                            onLastFocusedCompanyIdChange = { lastFocusedProductionCompanyId = it },
+-                            onRestoreFocusHandled = { clearPendingRestore() },
+-                            onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
+-                            upFocusRequester = if (shouldShowCommentsSection) {
+-                                commentsRowEntryFocusRequester
+-                            } else {
+-                                commentsUpFocusRequester
+-                            },
+-                            sectionFocusRequester = productionSectionFocusRequester,
+-                            allowPageScroll = ::allowCompanyPageScroll,
+-                            windowResetKey = meta.id,
+-                            onCompanyClick = { company ->
+-                                company.tmdbId?.let { entityId ->
+-                                    markCompanyRestore(entityId)
+-                                    onNavigateToTmdbEntityBrowse("company", entityId, company.name, meta.apiType)
+-                                }
+-                            }
+-                        )
+-                    }
+-                }
+-
+-                if (meta.networks.isNotEmpty()) {
+-                    item(key = "networks", contentType = "horizontal_row") {
+-                        CompanyLogosSection(
+-                            title = stringResource(R.string.detail_section_network),
+-                            companies = meta.networks,
+-                            listState = networkLogosListState,
+-                            restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+-                            restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                            lastFocusedCompanyId = { lastFocusedNetworkCompanyId },
+-                            onLastFocusedCompanyIdChange = { lastFocusedNetworkCompanyId = it },
+-                            onRestoreFocusHandled = { clearPendingRestore() },
+-                            onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
+-                            upFocusRequester = when {
+-                                shouldShowCommentsSection && meta.productionCompanies.isEmpty() -> commentsRowEntryFocusRequester
+-                                meta.productionCompanies.isEmpty() -> commentsUpFocusRequester
+-                                else -> null
+-                            },
+-                            sectionFocusRequester = networkSectionFocusRequester,
+-                            allowPageScroll = ::allowCompanyPageScroll,
+-                            windowResetKey = meta.id,
+-                            onCompanyClick = { company ->
+-                                company.tmdbId?.let { entityId ->
+-                                    markCompanyRestore(entityId)
+-                                    onNavigateToTmdbEntityBrowse("network", entityId, company.name, meta.apiType)
+-                                }
+-                            }
+-                        )
+-                    }
+-                }
+-            }
+->>>>>>> theirs
+         }
+         }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRowsList.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRowsList.kt
+index 46785ac..91feb36 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRowsList.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRowsList.kt
+@@ -36,10 +36,6 @@ import androidx.compose.ui.layout.positionInParent
+ import androidx.compose.ui.focus.FocusRequester
+ import androidx.compose.ui.focus.focusRequester
+-<<<<<<< ours
+ import androidx.compose.ui.focus.onFocusChanged
+-import androidx.compose.ui.focus.focusRestorer
+-=======
+ import androidx.compose.ui.focus.focusProperties
+->>>>>>> theirs
+ import androidx.compose.foundation.focusGroup
+ import androidx.compose.ui.focus.FocusDirection
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
+index ee5157e..2736d4b 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
+@@ -204,5 +204,4 @@ fun LibraryScreen(
+         }
+     }
+-<<<<<<< ours
+     val gridWidthDp = com.nuvio.tv.ui.components.gridPosterWidth(
+         uiState.posterCardWidthDp,
+@@ -210,18 +209,11 @@ fun LibraryScreen(
+         com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
+     )
+-    val posterCardStyle = PosterCardDefaults.Style.copy(
+-        width = gridWidthDp.dp,
+-        height = (gridWidthDp * 3 / 2).dp,
+-        cornerRadius = uiState.posterCardCornerRadiusDp.dp
+-    )
+-=======
+-    val posterCardStyle = remember(uiState.posterCardWidthDp, uiState.posterCardCornerRadiusDp) {
++    val posterCardStyle = remember(gridWidthDp, uiState.posterCardCornerRadiusDp) {
+         PosterCardDefaults.Style.copy(
+-            width = uiState.posterCardWidthDp.dp,
+-            height = (uiState.posterCardWidthDp * 3 / 2).dp,
++            width = gridWidthDp.dp,
++            height = (gridWidthDp * 3 / 2).dp,
+             cornerRadius = uiState.posterCardCornerRadiusDp.dp
+         )
+     }
+->>>>>>> theirs
+ 
+     val routeCloudPlayback: (CloudLibraryPlaybackInfo) -> Unit = { info ->
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+index 6f23859..079c14d 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -1600,13 +1600,7 @@ fun PlayerScreen(
+             },
+             modifier = Modifier
+-<<<<<<< ours
+                 .align(if (splitActions) Alignment.BottomStart else Alignment.BottomEnd)
+                 .padding(horizontal = NuvioTheme.spacing.xxl)
+-                .padding(bottom = skipButtonBottomPadding)
+-=======
+-                .align(Alignment.BottomStart)
+-                .padding(start = NuvioTheme.spacing.xxl)
+                 .offset { IntOffset(0, -skipButtonBottomPaddingState.value.roundToPx()) }
+->>>>>>> theirs
+                 .zIndex(2.1f)
+                 .then(playerControlsDim)
+diff --git a/app/src/main/res/values-ja/strings.xml b/app/src/main/res/values-ja/strings.xml
+index 19e75d6..455ad97 100644
+--- a/app/src/main/res/values-ja/strings.xml
++++ b/app/src/main/res/values-ja/strings.xml
+@@ -3651,8 +3651,6 @@
+     <string name="stream_resume_from_time">%1$s から再開</string>
+     <string name="stream_resume_from_percent">%1$d%% から再開</string>
+-<<<<<<< ours
+     <string name="settings_home_screen_rows">ホーム画面の行</string>
+     <string name="settings_home_screen_rows_subtitle">ホーム画面の行の並び順を選択します</string>
+-=======
+     <string name="player_disc_titles">ディスクのタイトル</string>
+     <string name="player_disc_title_feature">本編 · %1$d分</string>
+@@ -3664,4 +3662,3 @@
+         <item quantity="other">%d クリップ</item>
+     </plurals>
+->>>>>>> theirs
+ </resources>

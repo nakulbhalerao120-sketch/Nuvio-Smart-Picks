@@ -198,3 +198,5 @@ Android beta.141 adds swipe amplification with host coverage for normal volume, 
 Fire TV 1219 addresses an application startup race before MainActivity. Audio preference collection starts after Hilt injection. The TV build guard checks the final patched source. The user reported the preceding logo fix did not resolve startup. Device confirmation pending. Enhanced Glass UI remains Android mobile only.
 
 Android beta.143 adds SIMKL sign-in by code. Test cancel, approval, expiry and profile switch with a consenting account. Fire TV uses its existing remote PIN flow. Enhanced Glass UI remains Android mobile only.
+
+Official Nuvio TV 1.2.0-beta.9 integration resolves nine upstream conflicts. Preserve Live TV calendar and downloads, custom details ordering, poster sizing and split player actions. Adopt deferred focus reads and animated backdrop placement. Enhanced Glass UI remains Android mobile only.

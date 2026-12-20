@@ -41,6 +41,20 @@ if [[ "$1" == tv ]]; then
     grep -q 'FAST_TS_REWIND' app/build.gradle.kts
     git diff --binary "$seven" "$eight" -- . ':(exclude).github' ':(exclude)iosApp' ':(exclude)app/build.gradle.kts' | git apply --3way
     base=$eight
+    nine=7a344a8fba3ab136e3afb1d7795bf1bfbf189de7
+    if [[ "$target" != "$eight" ]]; then
+      bash ../release/iptv/fetch-source.sh "https://github.com/$repo.git" "$nine"
+      git add -A
+      git diff --binary "$eight" "$nine" -- . ':(exclude).github' ':(exclude)iosApp' > ../tv-nine.diff
+      if ! git apply --3way ../tv-nine.diff; then
+        test "$(git diff --name-only --diff-filter=U | wc -l)" -eq 9
+        git apply ../release/iptv/tv-nine.resolve
+        if git diff --name-only --diff-filter=U -z | xargs -0 grep -nE '^(<<<<<<< |=======|>>>>>>> )'; then exit 1; fi
+        git add -A
+      fi
+      git diff --quiet --diff-filter=U
+      base=$nine
+    fi
   else
     base=$seven
   fi
