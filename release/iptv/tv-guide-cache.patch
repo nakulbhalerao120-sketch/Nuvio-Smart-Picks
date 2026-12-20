@@ -11,7 +11,7 @@
      val use24HourClock: Boolean = false,
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/livetv/data/LiveCacheAge.kt
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,13 @@
 +package com.nuvio.tv.livetv.data
 +
 +internal fun liveCacheExpired(now: Long, modified: Long, hours: Int): Boolean {

@@ -11,7 +11,7 @@
      val use24HourClock: Boolean = false,
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveCacheAge.kt
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,13 @@
 +package com.nuvio.app.features.livetv.data
 +
 +internal fun liveCacheExpired(now: Long, modified: Long, hours: Int): Boolean {
