@@ -75,7 +75,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 ### Details & discovery
 
 - **More Like This → View All** — Grid on both platforms with TMDB paging and duplicate removal. Trakt and SIMKL show supplied entries only. Device checks pending.
-- **Episode navigator** — Enhanced e4cf7b5 search and sorting adapted as a season dialog. Android uses Find or sort episodes above multi-episode lists. Fire TV uses long-press on a season tab. Exact numeric filtering replaces jumping in the underlying list. No sticky header. Physical remote and keyboard review outstanding.
+- **Episode navigator** — Enhanced e4cf7b5 search and sorting adapted as a season dialog. Android uses Find or sort episodes above multi-episode lists. Fire TV uses long-press on a season tab. Go to lists available numbers and filters the dialog for selection, with Clear, count and Newest aired. The underlying list stays in place. No sticky header. Physical remote and keyboard review outstanding.
 - **Progress on episode cards** — Android DetailSeriesContent renders NuvioProgressBar in both layouts. Fire TV EpisodesSection checks isInProgress before drawing progress. Device review pending.
 - **Original-language titles** — Partial. Opt-in TMDB title preference in Android and TV details with localized fallback. TMDB details also prefer matching original posters, backdrops and logos independently. Android TMDB recommendations and collections now key their caches by title preference. Fire TV applies the preference to enriched Home cards outside Modern too. Android person credits and entity discovery lists respect the preference with separate caches. Fire TV player enrichment uses the detail preference. Device checks pending.
 - **Budget and revenue** — Android and TV convert positive TMDB USD figures to estimated INR crores. Frankfurter USD to INR is cached daily, with an offline estimate. Refresh TMDB enrichment on the next request after 24 hours. Revenue is not verified net. Device review pending.
@@ -200,3 +200,5 @@ Fire TV 1219 addresses an application startup race before MainActivity. Audio pr
 Android beta.143 adds SIMKL sign-in by code. Test cancel, approval, expiry and profile switch with a consenting account. Fire TV uses its existing remote PIN flow. Enhanced Glass UI remains Android mobile only.
 
 Official Nuvio TV 1.2.0-beta.9 integration resolves nine upstream conflicts. Preserve Live TV calendar and downloads, custom details ordering, poster sizing and split player actions. Adopt deferred focus reads and animated backdrop placement. Enhanced Glass UI remains Android mobile only.
+
+Android beta.145 and TV 1222 adapt Enhanced 0fd2c288 episode navigator controls. Air date ordering has host tests on both targets. Enhanced Glass UI remains Android mobile only.
