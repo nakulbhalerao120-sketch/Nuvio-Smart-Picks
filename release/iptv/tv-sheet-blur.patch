@@ -4,65 +4,7 @@
          properties = DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth)
      ) {
          AmbientDialogEffect(onDismiss)
-+        DialogBackdropBlur()
++        // Keep the native dim background on Fire TV without a blur pass.
          Box(
              modifier = Modifier
                  .width(width)
---- /dev/null
-+++ b/app/src/main/java/com/nuvio/tv/ui/components/DialogBlurRadius.kt
-@@ -0,0 +1,4 @@
-+package com.nuvio.tv.ui.components
-+
-+internal fun dialogBlurRadius(density: Float): Int =
-+    if (density.isFinite() && density > 0f) (24f * density).toInt().coerceIn(1, 96) else 0
---- /dev/null
-+++ b/app/src/main/java/com/nuvio/tv/ui/components/DialogBackdropBlur.android.kt
-@@ -0,0 +1,33 @@
-+package com.nuvio.tv.ui.components
-+
-+import android.os.Build
-+import android.view.WindowManager
-+import androidx.compose.runtime.Composable
-+import androidx.compose.runtime.DisposableEffect
-+import androidx.compose.ui.platform.LocalDensity
-+import androidx.compose.ui.platform.LocalView
-+import androidx.compose.ui.window.DialogWindowProvider
-+
-+@Composable
-+internal fun DialogBackdropBlur() {
-+    if (Build.VERSION.SDK_INT < 31) return
-+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
-+    val radius = dialogBlurRadius(LocalDensity.current.density)
-+    if (radius == 0 || !window.windowManager.isCrossWindowBlurEnabled) return
-+    DisposableEffect(window, radius) {
-+        val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-+        val previous = window.attributes
-+        val hadBlur = previous.flags and flag != 0
-+        val previousRadius = previous.blurBehindRadius
-+        window.attributes = previous.apply {
-+            flags = flags or flag
-+            blurBehindRadius = radius
-+        }
-+        onDispose {
-+            window.attributes = window.attributes.apply {
-+                if (!hadBlur) flags = flags and flag.inv()
-+                blurBehindRadius = previousRadius
-+            }
-+        }
-+    }
-+}
---- /dev/null
-+++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/DialogBlurRadiusTest.kt
-@@ -0,0 +1,12 @@
-+package com.nuvio.tv.ui.components
-+import org.junit.Test
-+
-+class DialogBlurRadiusTest {
-+    @Test fun boundsWindowBlur() {
-+        check(dialogBlurRadius(1f) == 24)
-+        check(dialogBlurRadius(2.5f) == 60)
-+        check(dialogBlurRadius(6f) == 96)
-+        check(dialogBlurRadius(Float.NaN) == 0)
-+        check(dialogBlurRadius(0f) == 0)
-+    }
-+}

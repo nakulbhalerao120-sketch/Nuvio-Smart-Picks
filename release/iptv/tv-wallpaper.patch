@@ -102,19 +102,28 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
 +++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
-@@ -528,5 +528,6 @@
+@@ -528,5 +528,9 @@
          )
          val launchContentId = intent?.getStringExtra("contentId")?.takeIf { isFreshLaunch }
 -        if (isFreshLaunch && launchContentId == null && animationRes != 0 &&
-+        if (!android.os.Build.MANUFACTURER.equals("Amazon", ignoreCase = true) &&
++        val fireDevice = android.os.Build.MANUFACTURER.equals("Amazon", ignoreCase = true) ||
++            android.os.Build.MODEL.orEmpty().startsWith("AFT", ignoreCase = true)
++        val launchPrefs = getSharedPreferences("startup_recovery_1217", 0)
++        if (!fireDevice &&
 +            isFreshLaunch && launchContentId == null && animationRes != 0 &&
              intent?.action != Intent.ACTION_VIEW && intent?.data == null
          ) {
-@@ -548,2 +548,3 @@
+@@ -548,2 +552,3 @@
          setContent {
 +            com.nuvio.tv.ui.screens.home.InstallWallpaperPicker()
              var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
-@@ -585,4 +586,8 @@
+@@ -581,3 +586,4 @@
+             val activeProfileId by profileManager.activeProfileId.collectAsState()
+-            val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
++            val splashPreference by profileManager.startupSplashEnabled.collectAsState()
++            val startupSplashEnabled = splashPreference && !fireDevice
+             val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+@@ -585,4 +591,8 @@
              LaunchedEffect(intro) {
                  if (intro == null) launchAnimation?.playing = false
 +                else {
@@ -123,7 +132,25 @@
 +                }
              }
              val startupLoadingState = remember(activeProfileId, startupSession) { StartupLoadingState() }
-@@ -1013,5 +1018,9 @@
+@@ -633,3 +643,7 @@
+             var profileSwitchedManually by remember { mutableStateOf(false) }
+-            val shouldAutoSelectProfile = rememberLastProfileEnabled &&
++            val requirePicker = remember {
++                fireDevice && launchContentId == null && intent?.action != Intent.ACTION_VIEW &&
++                    intent?.data == null && !launchPrefs.getBoolean("pickerConfirmed", false)
++            }
++            val shouldAutoSelectProfile = !requirePicker && rememberLastProfileEnabled &&
+                 hasEverSelectedProfile && !activeProfileHasPin &&
+@@ -981,3 +995,3 @@
+                     val shouldShowProfileSelection =
+-                        !hasSelectedProfileThisSession && (profiles.size > 1 || activeProfileHasPin)
++                        !hasSelectedProfileThisSession && (profiles.size > 1 || activeProfileHasPin || (requirePicker && profiles.isNotEmpty()))
+ 
+@@ -1005,2 +1019,3 @@
+                             onProfileSelected = {
++                                if (requirePicker) launchPrefs.edit().putBoolean("pickerConfirmed", true).apply()
+                                 hasSelectedProfileThisSession = true
+@@ -1013,5 +1028,9 @@
  
                      val layoutChosen = mainUiPrefs.hasChosenLayout
 -                    val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
@@ -134,25 +161,46 @@
 +                        (needsAddonDecision && installedAddons == null)
                      if (!prefsLoading) {
                      val effectiveExperienceMode = mainUiPrefs.experienceMode
-@@ -1637,4 +1646,30 @@
+@@ -1637,4 +1656,51 @@
                          destination = startupDestination
                      )
 +                    val awaitingStartup = startupDestination == StartupDestination.Loading ||
 +                        (startupDestination == StartupDestination.Home && !startupLoadingState.complete)
 +                    val stage = startupDestination
-+                    LaunchedEffect(awaitingStartup, stage, startupLoadingState) {
++                    val waitingFor = when {
++                        authState is AuthState.Loading -> "Checking your account"
++                        hasSeenAuthQrOnFirstLaunch == null -> "Reading setup preferences"
++                        !hasSelectedProfileThisSession && splashTriggered -> "Opening profile"
++                        stage == StartupDestination.Home -> "Loading Home"
++                        else -> "Reading profile settings"
++                    }
++                    if (fireDevice && stage == StartupDestination.Loading) {
++                        androidx.compose.foundation.layout.Box(
++                            modifier = Modifier.fillMaxSize(),
++                            contentAlignment = androidx.compose.ui.Alignment.Center
++                        ) {
++                            androidx.tv.material3.Text(waitingFor + "…", color = Color.White)
++                        }
++                    }
++                    LaunchedEffect(awaitingStartup, stage, waitingFor) {
 +                        if (!awaitingStartup) return@LaunchedEffect
-+                        kotlinx.coroutines.delay(7_000L)
-+                        if (stage == StartupDestination.Loading) authManager.retryPendingStartupSession()
-+                        kotlinx.coroutines.delay(8_000L)
++                        if (stage == StartupDestination.Loading) {
++                            launch {
++                                for (pause in listOf(4000L, 8000L, 16000L)) {
++                                    kotlinx.coroutines.delay(pause)
++                                    authManager.retryPendingStartupSession()
++                                }
++                            }
++                        }
++                        kotlinx.coroutines.delay(12_000L)
 +                        if (isFinishing || isDestroyed) return@LaunchedEffect
 +                        // Keep auth and profile locks intact. Dismiss automatically if loading recovers.
 +                        val recovery = android.app.AlertDialog.Builder(this@MainActivity)
 +                            .setTitle("Nuvio is taking longer than usual")
-+                            .setMessage(if (stage == StartupDestination.Home)
-+                                "Home is still loading. Check your connection or retry."
-+                                else "Waiting for your account or profile. Check your connection or retry.")
-+                            .setPositiveButton("Retry") { _, _ -> this@MainActivity.startActivity(android.content.Intent(this@MainActivity, this@MainActivity.javaClass)
++                            .setMessage("$waitingFor. Check your connection or retry.")
++                            .setPositiveButton("Retry") { _, _ ->
++                                if (fireDevice) launchPrefs.edit().remove("pickerConfirmed").apply()
++                                this@MainActivity.startActivity(android.content.Intent(this@MainActivity, this@MainActivity.javaClass)
 +                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
 +                            .setNegativeButton("Keep waiting", null)
 +                            .setNeutralButton("Exit") { _, _ -> this@MainActivity.finish() }

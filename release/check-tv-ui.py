@@ -4,7 +4,7 @@ import re
 import sys
 from zipfile import ZipFile
 
-markers = ("glassui", "liquidglass", "navigationbarglass", "nuvioglass", "userwallpaper.style")
+markers = ("glassui", "liquidglass", "navigationbarglass", "nuvioglass", "userwallpaper.style", "dialogbackdropblur", "dialogblurradius")
 patterns = [
     re.compile(b"|".join(separator.join(re.escape(char.encode(codec)) for char in marker)
                          for marker in markers), re.I)
