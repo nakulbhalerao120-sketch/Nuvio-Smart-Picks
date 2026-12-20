@@ -116,7 +116,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **AniList** — SIMKL ID mapping in mobile SimklSyncModels and TV SimklEntryIndex does not provide direct sign-in. Direct account sync remains outstanding.
 - **WeTrakr** — No dedicated WeTrakr implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
 - **PublicMetaDB** — No dedicated PublicMetaDB implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
-- **Sign in with a code** — Android has TraktDeviceCodeDialog and TraktAuthRepository. TV uses TraktAuthService and SimklAuthRepository. Android SIMKL code flow remains to be ported or verified.
+- **Sign in with a code** — Android SIMKL now offers a device code below the disconnected provider card alongside browser login. Adapted Enhanced 0fd2c288 device grant with memory-only code, expiry, slow-down and profile guard. Fire TV retains SimklAuthRepository PIN login. Live account verification pending.
 
 ### Navigation & settings
 
@@ -196,3 +196,5 @@ Build 1217 also addresses the reported 1216 startup regression. Fire devices ski
 Android beta.141 adds swipe amplification with host coverage for normal volume, boost, unsupported engines and manual gain. TV keeps remote controls. Enhanced Glass UI remains Android mobile only. Fire Stick 1217 startup confirmation still pending.
 
 Fire TV 1219 addresses an application startup race before MainActivity. Audio preference collection starts after Hilt injection. The TV build guard checks the final patched source. The user reported the preceding logo fix did not resolve startup. Device confirmation pending. Enhanced Glass UI remains Android mobile only.
+
+Android beta.143 adds SIMKL sign-in by code. Test cancel, approval, expiry and profile switch with a consenting account. Fire TV uses its existing remote PIN flow. Enhanced Glass UI remains Android mobile only.
