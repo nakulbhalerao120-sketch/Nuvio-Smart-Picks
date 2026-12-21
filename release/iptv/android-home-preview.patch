@@ -158,3 +158,196 @@
 +        assertFalse(allowHeroPreview("movie", true, true, false))
 +    }
 +}
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlaybackZoom.kt
+@@ -0,0 +1,25 @@
++package com.nuvio.app.features.player
++
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++internal object PlaybackZoom {
++    var read: (Int) -> String? = { null }
++    var write: (Int, String?) -> Unit = { _, _ -> }
++
++    fun restore(saved: String?, key: String): Float {
++        if (key.isBlank() || saved?.substringBefore(':') != key) return 1f
++        val percent = saved.substringAfter(':', "").toIntOrNull() ?: return 1f
++        return if (percent in 80..200) percent / 100f else 1f
++    }
++
++    fun snap(raw: Float): Float = when {
++        !raw.isFinite() || abs(raw - 1f) < 0.04f -> 1f
++        else -> raw.coerceIn(0.8f, 2f)
++    }
++
++    fun save(profile: Int, key: String, scale: Float) {
++        if (key.isBlank()) return
++        write(profile, if (scale == 1f) null else "$key:${(scale * 100).roundToInt()}")
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -260,4 +260,9 @@
+             sourcePins.edit().putStringSet("profile_$id",pins).apply()
+         }
++        val zoomPrefs = applicationContext.getSharedPreferences("last_zoom", 0)
++        com.nuvio.app.features.player.PlaybackZoom.read = { zoomPrefs.getString(it.toString(), null) }
++        com.nuvio.app.features.player.PlaybackZoom.write = { id, value ->
++            zoomPrefs.edit().putString(id.toString(), value).apply()
++        }
+         val animePrefs = applicationContext.getSharedPreferences("anime_video", 0)
+         com.nuvio.app.features.player.QuickPrefs.load(animePrefs.getBoolean("speech", false), animePrefs.getBoolean("enhance", false)) { voice, picture ->
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt
+@@ -18,4 +18,5 @@
+     fun seekBy(offsetMs: Long)
+     fun retry()
++    fun setVideoZoom(scale: Float) {}
+     fun setPlaybackSpeed(speed: Float)
+     /** The speed chosen by the viewer, excluding temporary buffer recovery. */
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+@@ -1386,4 +1386,13 @@
+                 }
+ 
++                override fun setVideoZoom(scale: Float) {
++                    val view = playerViewRef ?: return
++                    val target = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
++                        ?: view.videoSurfaceView ?: return
++                    target.scaleX = scale
++                    target.scaleY = scale
++                    view.syncLibassOverlayGeometry()
++                }
++
+                 override fun setPlaybackSpeed(speed: Float) {
+                     liveBuffer?.selectUserSpeed()
+@@ -2803,4 +2812,9 @@
+             override suspend fun getMediaInfo(): PlayerMediaInfo = mediaInfo()
+ 
++            override fun setVideoZoom(scale: Float) {
++                val zoom = kotlin.math.log2(scale.toDouble())
++                executeMpv { mpv.setPropertyDouble("video-zoom", zoom) }
++            }
++
+             override fun setPlaybackSpeed(speed: Float) {
+                 executeMpv {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSurfaceGestures.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSurfaceGestures.kt
+@@ -1,4 +1,5 @@
+ package com.nuvio.app.features.player
+ 
++import androidx.compose.foundation.gestures.calculateZoom
+ import androidx.compose.foundation.gestures.awaitEachGesture
+ import androidx.compose.foundation.gestures.awaitFirstDown
+@@ -63,4 +64,6 @@
+     commitHorizontalSeekState: State<(Long) -> Unit>,
+     swipeToSeekEnabled: Boolean = true,
++    pinch: State<((Float) -> Unit)?>? = null,
++    finishPinch: State<() -> Unit>? = null,
+ ): Modifier =
+     pointerInput(
+@@ -124,6 +127,22 @@
+             var horizontalSeekPreviewMs = horizontalSeekBaselineMs
+ 
++            var pinching = false
+             while (true) {
+                 val event = awaitPointerEvent()
++                val zoom = pinch?.value
++                if (!pinching && zoom != null && event.changes.count { it.pressed } >= 2) {
++                    pinching = true
++                    if (isHoldToSpeedGestureActiveState.value) deactivateHoldToSpeedState.value()
++                    clearLiveGestureFeedbackState.value()
++                }
++                if (pinching) {
++                    if (!playerControlsLockedState.value && touchGesturesEnabledState.value) {
++                        val factor = event.calculateZoom()
++                        if (factor.isFinite() && factor > 0f && factor != 1f) zoom?.invoke(factor)
++                    }
++                    event.changes.forEach { it.consume() }
++                    if (event.changes.none { it.pressed }) break
++                    continue
++                }
+                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                 if (!change.pressed) break
+@@ -228,4 +247,8 @@
+             }
+ 
++            if (pinching) {
++                finishPinch?.value?.invoke()
++                return@awaitEachGesture
++            }
+             if (gestureMode == PlayerGestureMode.ChannelSwipe && abs(totalDy) > height * 0.1f) {
+                 channelSwipe?.invoke(totalDy < 0f)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -148,4 +148,44 @@
+     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
+     val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null
++    val allowZoom = !isLiveTv && !playerSettingsUiState.useLegacyPlayerLayout
++    val zoomKey = remember(allowZoom, profileId, activeVideoId, activeSourceIdentityKey, activeSourceUrl,
++        activeSourceFilename, activeSeasonNumber, activeEpisodeNumber) {
++        if (!allowZoom) "" else {
++            val release = activeSourceIdentityKey?.takeIf { it.startsWith("torrent:") }
++                ?: activeSourceFilename?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
++                ?: activeSourceUrl.substringBefore('?').substringBefore('#')
++            com.nuvio.resume.ResumeIdentity.digest("$profileId|$parentMetaId|$activeVideoId|$activeSeasonNumber|$activeEpisodeNumber|$release")
++        }
++    }
++    val rawZoom = remember(zoomKey) {
++        androidx.compose.runtime.mutableStateOf(PlaybackZoom.restore(PlaybackZoom.read(profileId), zoomKey))
++    }
++    var lastFit by remember(zoomKey) { androidx.compose.runtime.mutableStateOf(resizeMode) }
++    val zoomController = playerController
++    LaunchedEffect(zoomController, zoomKey, initialLoadCompleted, resizeMode, isInPip) {
++        if (lastFit != resizeMode) {
++            lastFit = resizeMode
++            rawZoom.value = 1f
++            PlaybackZoom.save(profileId, zoomKey, 1f)
++        }
++        if (initialLoadCompleted && allowZoom) {
++            zoomController?.setVideoZoom(if (isInPip) 1f else PlaybackZoom.snap(rawZoom.value))
++        }
++    }
++    val finishZoom = androidx.compose.runtime.rememberUpdatedState<() -> Unit> {
++        rawZoom.value = PlaybackZoom.snap(rawZoom.value)
++        PlaybackZoom.save(profileId, zoomKey, rawZoom.value)
++    }
++    val onPinch = androidx.compose.runtime.rememberUpdatedState<((Float) -> Unit)?>(
++        if (!allowZoom || isInPip) null else { factor ->
++            val previous = PlaybackZoom.snap(rawZoom.value)
++            rawZoom.value = (rawZoom.value * factor).coerceIn(0.8f, 2f)
++            val scale = PlaybackZoom.snap(rawZoom.value)
++            if (scale != previous) {
++                playerController?.setVideoZoom(scale)
++                showGestureMessage("${kotlin.math.round(scale * 100).toInt()}%")
++            }
++        }
++    )
+     val keyFocusRequester = remember { FocusRequester() }
+     LaunchedEffect(keyFocusRequester) {
+@@ -193,4 +233,6 @@
+             )
+             .playerSurfaceDragGestures(
++                pinch = onPinch,
++                finishPinch = finishZoom,
+                 gestureController = gestureController,
+                 layoutSize = layoutSize,
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
+@@ -5,4 +5,15 @@
+ 
+ class ButtonOrderTest {
++    @Test fun zoomBoundsAndStreamIsolation() {
++        assertEquals(0.8f, PlaybackZoom.snap(0.2f), 0f)
++        assertEquals(2f, PlaybackZoom.snap(3f), 0f)
++        assertEquals(1f, PlaybackZoom.snap(0.99f), 0f)
++        assertEquals(1f, PlaybackZoom.snap(Float.NaN), 0f)
++        assertEquals(1.25f, PlaybackZoom.restore("one:125", "one"), 0f)
++        assertEquals(1f, PlaybackZoom.restore("one:125", "two"), 0f)
++        assertEquals(1f, PlaybackZoom.restore("one:999", "one"), 0f)
++        assertEquals(1f, PlaybackZoom.restore(null, "one"), 0f)
++    }
++
+     @Test fun shortcutCyclesAndMigration() {
+         assertEquals(listOf(3,6,9,0), listOf(0,3,6,9).map(::nextBoost))
