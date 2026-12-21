@@ -219,10 +219,11 @@
 +}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,95 @@
+@@ -115,6 +115,96 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
++            androidx.compose.runtime.key(profile.profileIndex) { AnimeBrowser() }
 +            val library by com.nuvio.app.features.library.LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
 +            if (library.hasLoaded && library.token.profileId == profile.profileIndex) {
 +                Text(remember(library.items) { librarySummary(library.items.map { it.type to it.id }) })
@@ -317,13 +318,24 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,126 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun publicAnimePageHandlesMissingTitlesAndTotals() {
++        val page = parseAnimePage("""{"data":{"Page":{"pageInfo":{"hasNextPage":true},"mediaList":[null,
++            {"progress":3,"status":"CURRENT","score":0,"media":{"episodes":null,"title":{"english":null,"romaji":"Test"}}}]}}}""")
++        assertEquals(listOf("Test · current · 3/?"), page.rows)
++        assertEquals(true, page.more)
++    }
++    @Test fun publicAnimeErrorIsNotAnEmptyList() {
++        check(runCatching { parseAnimePage("""{"errors":[{"message":"private"}]}""") }.isFailure)
++        val empty = parseAnimePage("""{"data":{"Page":{"mediaList":[]}}}""")
++        assertEquals(AnimePage(emptyList(), false), empty)
++    }
 +    @Test fun balanceUsesTwoDistinctEpisodesOrCompletedTitles() {
 +        val balance = ProfileBalance()
 +        balance.record("movie", "m", null, null, false)
@@ -449,3 +461,135 @@
 +    internal fun ownsProgressSummary(id: Int, state: WatchProgressUiState): Boolean =
 +        hasLoaded && currentProfileId == id && state === _uiState.value
      private var profileGeneration: Long = 0L
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/settings/AnimeFetch.android.kt
+@@ -0,0 +1,27 @@
++package com.nuvio.app.features.settings
++
++import kotlinx.serialization.json.*
++
++internal actual suspend fun fetchAnimePage(user: String, page: Int): AnimePage =
++    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++        val query = "query(\$u:String!,\$p:Int!){Page(page:\$p,perPage:20){pageInfo{hasNextPage} mediaList(userName:\$u,type:ANIME,sort:[UPDATED_TIME_DESC]){status progress score media{episodes title{english romaji native}}}}}"
++        val body = buildJsonObject {
++            put("query", query)
++            putJsonObject("variables") { put("u", user); put("p", page) }
++        }.toString()
++        val connection = java.net.URL("https://graphql.anilist.co").openConnection() as java.net.HttpURLConnection
++        try {
++            connection.instanceFollowRedirects = false
++            connection.connectTimeout = 10000
++            connection.readTimeout = 15000
++            connection.requestMethod = "POST"
++            connection.setRequestProperty("Content-Type", "application/json")
++            connection.setRequestProperty("Accept", "application/json")
++            connection.doOutput = true
++            connection.outputStream.use { it.write(body.encodeToByteArray()) }
++            check(connection.responseCode == 200)
++            parseAnimePage(connection.inputStream.bufferedReader().use { it.readText() })
++        } finally {
++            connection.disconnect()
++        }
++    }
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AnimeBrowser.kt
+@@ -0,0 +1,99 @@
++package com.nuvio.app.features.settings
++
++import androidx.compose.runtime.*
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.material3.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.window.Dialog
++import kotlinx.serialization.json.*
++
++internal data class AnimePage(val rows: List<String>, val more: Boolean)
++
++internal fun parseAnimePage(body: String): AnimePage {
++    val root = Json.parseToJsonElement(body).jsonObject
++    require(root["errors"]?.jsonArray.isNullOrEmpty())
++    val page = root.getValue("data").jsonObject.getValue("Page").jsonObject
++    val rows = page.getValue("mediaList").jsonArray.mapNotNull { item ->
++        val entry = item as? JsonObject ?: return@mapNotNull null
++        val media = entry["media"] as? JsonObject ?: return@mapNotNull null
++        val title = media["title"] as? JsonObject ?: return@mapNotNull null
++        fun name(field: String) = title[field]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
++        val label = name("english") ?: name("romaji") ?: name("native") ?: return@mapNotNull null
++        val total = media["episodes"]?.jsonPrimitive?.intOrNull?.toString() ?: "?"
++        val progress = entry["progress"]?.jsonPrimitive?.intOrNull ?: 0
++        val status = entry["status"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "unknown"
++        val score = entry["score"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }
++        "$label · $status · $progress/$total" + (score?.let { " · ★ $it" } ?: "")
++    }
++    return AnimePage(rows, page["pageInfo"]?.jsonObject?.get("hasNextPage")?.jsonPrimitive?.booleanOrNull == true)
++}
++
++@Composable
++private fun AnimeAction(label: String, action: () -> Unit) {
++    TextButton(onClick = action) { Text(label) }
++}
++
++@Composable
++internal fun AnimeBrowser() {
++    var visible by remember { mutableStateOf(false) }
++    AnimeAction("Browse public AniList library") { visible = true }
++    if (!visible) return
++    var name by remember { mutableStateOf("") }
++    var request by remember { mutableStateOf<Pair<String, Int>?>(null) }
++    var result by remember { mutableStateOf<AnimePage?>(null) }
++    var error by remember { mutableStateOf(false) }
++    fun load(page: Int) {
++        error = false
++        result = null
++        request = name.trim() to page
++    }
++    LaunchedEffect(request) {
++        val (user, page) = request ?: return@LaunchedEffect
++        try {
++            result = fetchAnimePage(user, page)
++        } catch (cancel: kotlinx.coroutines.CancellationException) {
++            throw cancel
++        } catch (_: Exception) {
++            error = true
++            request = null
++        }
++    }
++    Dialog(onDismissRequest = { visible = false }) {
++        Surface(shape = MaterialTheme.shapes.large) {
++            Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(14.dp)) {
++                OutlinedTextField(name, {
++                    name = it.take(64)
++                    request = null
++                    result = null
++                    error = false
++                }, singleLine = true, label = { Text("Public AniList username") })
++                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                    if (name.isNotBlank()) AnimeAction("Load") { if (request?.second != 1) load(1) }
++                    AnimeAction("Close") { visible = false }
++                }
++                if (error) Text("Could not load this list. Check the public username or retry later.")
++                else if (request == null) Text("Load sends the username to AniList. Nothing is saved.")
++                else if (result == null) Text("Loading…")
++                result?.let { data ->
++                    val page = request?.second ?: 1
++                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                        if (page > 1) AnimeAction("Back") { load(page - 1) }
++                        Text("Page $page")
++                        if (data.more) AnimeAction("Next") { load(page + 1) }
++                    }
++                    if (data.rows.isEmpty()) Text("No public anime on this page.")
++                    key(page) {
++                        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                            items(data.rows) { row -> Text(row) }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++internal expect suspend fun fetchAnimePage(user: String, page: Int): AnimePage

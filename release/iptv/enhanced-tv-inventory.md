@@ -101,7 +101,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **Library Calendar** — Android LibraryScreen already routes to CalendarRepository with library items. TV Library opens Calendar with a Library filter for saved series episodes. Check remote focus and release date coverage on devices.
 - **WeTrakr Library** — No dedicated WeTrakr Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
-- **AniList Library** — Both native trees have anime identifiers through SIMKL. Direct library browsing still requires the AniList account integration.
+- **AniList Library** — Partial. Watch Stats on both platforms offers public anime lists by username, 20 per page, with progress, status and score. No stored username, private lists, sign-in or write sync. Live service and hardware verification pending.
 - **PublicMetaDB Library** — No dedicated PublicMetaDB Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
 
 ### Downloads
@@ -206,3 +206,5 @@ Android beta.145 and TV 1222 adapt Enhanced 0fd2c288 episode navigator controls.
 Android beta.146 adapts Enhanced ProfileBiometricAuth from 0fd2c288. Test cancellation, account switch, enrollment changes, changed PIN and Disable on a supported phone. Enhanced Glass UI remains Android mobile only.
 
 Android beta.147 and TV 1224 align Watch Stats title balance with Enhanced 0fd2c288. Count completed movies, completed series and series with two different episodes played. Include percentages for the active profile. Enhanced Glass UI remains Android mobile only.
+
+Android beta.148 and Fire TV 1225 adapt public AniList browsing with on-demand loading and response fixtures. Enhanced Glass UI remains Android mobile only.
