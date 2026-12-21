@@ -1521,9 +1521,12 @@
 +SOFTWARE.
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
-@@ -235,2 +235,6 @@
+@@ -235,2 +235,9 @@
          }
 +        val animePrefs = applicationContext.getSharedPreferences("anime_video", 0)
++        com.nuvio.app.features.player.QuickPrefs.load(animePrefs.getBoolean("speech", false), animePrefs.getBoolean("enhance", false)) { voice, picture ->
++            animePrefs.edit().putBoolean("speech", voice).putBoolean("enhance", picture).apply()
++        }
 +        com.nuvio.app.features.player.AnimeOptions.initialize(animePrefs.getBoolean("upscale", false), animePrefs.getInt("sharpness", 0)) { on, level ->
 +            animePrefs.edit().putBoolean("upscale", on).putInt("sharpness", level).apply()
 +        }
@@ -1572,8 +1575,11 @@
 -                            )
 +                            combinedEffects.add(com.nuvio.tv.libass.media.effect.AssVideoEffectAsync(handler))
                          }
-@@ -780,2 +786,3 @@
+@@ -780,2 +786,6 @@
  
++        if (!playerSettings.tunnelingEnabled && !continuousLive && clearKeys.isNullOrBlank()) {
++            ShortcutEffects.register(player, animeContent && AnimeOptions.enabled, combinedEffects.filterIsInstance<com.nuvio.tv.libass.media.effect.AssVideoEffectAsync>())
++        }
 +        if (combinedEffects.isNotEmpty()) player.setVideoEffects(combinedEffects)
          if (liveCaptions) liveCaptionPlayers[player] = true
 @@ -1721,2 +1728,3 @@
@@ -1588,10 +1594,12 @@
      suspend fun loadSource(
 +        animeContent: Boolean,
          vpnProxy: String?,
-@@ -2383,2 +2393,6 @@
+@@ -2383,2 +2393,8 @@
              if (!released.get()) {
++                quickUpscale = animeContent && AnimeOptions.enabled
++                quickSharp = -1
 +                if (AnimeOptions.enabled || AnimeOptions.sharpness > 0) {
-+                    val paths = AnimeShaders.mpvShaderPaths(context, animeContent && AnimeOptions.enabled, animeContent && AnimeOptions.sharpness > 0)
++                    val paths = AnimeShaders.mpvShaderPaths(context, animeContent && AnimeOptions.enabled, AnimeOptions.sharpness > 0)
 +                    runCatching { mpv.setPropertyString("glsl-shaders", paths.joinToString(":")) }
 +                }
                  val sameSource =
@@ -1637,4 +1645,154 @@
 +        assertFalse(AnimeOptions.matches(null, listOf("Animation"), "US"))
 +        assertFalse(AnimeOptions.matches(null, listOf("Drama"), "Japan"))
 +    }
++}
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt
+@@ -0,0 +1,73 @@
++@file:Suppress("UnsafeOptInUsageError")
++package com.nuvio.app.features.player
++
++import android.media.audiofx.Equalizer
++import androidx.compose.runtime.*
++import androidx.compose.ui.platform.LocalContext
++import androidx.media3.common.Effect
++import androidx.media3.common.Player
++import androidx.media3.exoplayer.ExoPlayer
++import java.util.WeakHashMap
++
++internal object ShortcutEffects {
++    private data class Pipeline(val upscale: Boolean, val subtitles: List<java.lang.ref.WeakReference<Effect>>)
++    private val pipelines = WeakHashMap<ExoPlayer, Pipeline>()
++    fun register(player: ExoPlayer, upscale: Boolean, subtitles: List<Effect>) {
++        pipelines[player] = Pipeline(upscale, subtitles.map { java.lang.ref.WeakReference(it) })
++    }
++
++    @Composable
++    fun Bind(player: ExoPlayer) {
++        val context = LocalContext.current
++        DisposableEffect(player, QuickPrefs.voice) {
++            var equalizer: Equalizer? = null
++            fun clear() {
++                runCatching { equalizer?.release() }
++                equalizer = null
++            }
++            fun attach(session: Int) {
++                clear()
++                if (session <= 0 || !QuickPrefs.voice) return
++                runCatching {
++                    val eq = Equalizer(0, session)
++                    equalizer = eq
++                    val range = eq.bandLevelRange
++                    for (i in 0 until eq.numberOfBands.toInt()) {
++                        val hz = eq.getCenterFreq(i.toShort()) / 1000
++                        val gain = when (hz) {
++                            in 500..4000 -> 300
++                            in 0..250 -> -200
++                            else -> 0
++                        }
++                        eq.setBandLevel(i.toShort(), gain.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
++                    }
++                    eq.enabled = true
++                }.onFailure {
++                    clear()
++                    android.widget.Toast.makeText(context, "Dialogue boost unavailable on this audio output", android.widget.Toast.LENGTH_SHORT).show()
++                    QuickPrefs.toggleVoice()
++                }
++            }
++            val listener = object : Player.Listener {
++                override fun onAudioSessionIdChanged(audioSessionId: Int) = attach(audioSessionId)
++            }
++            if (QuickPrefs.voice) {
++                player.addListener(listener)
++                attach(player.audioSessionId)
++            }
++            onDispose { player.removeListener(listener); clear() }
++        }
++        val pipeline = pipelines[player] ?: return
++        var changed by remember(player) { mutableStateOf(false) }
++        LaunchedEffect(player, QuickPrefs.picture, AnimeOptions.sharpness) {
++            if (!changed && !QuickPrefs.picture && AnimeOptions.sharpness == 0) return@LaunchedEffect
++            val list = mutableListOf<Effect>()
++            list.addAll(AnimeShaders.exoVideoEffects(context, pipeline.upscale, AnimeOptions.sharpness > 0))
++            if (QuickPrefs.picture) list.add(androidx.media3.effect.Contrast(0.15f))
++            list.addAll(pipeline.subtitles.mapNotNull { it.get() })
++            runCatching { player.setVideoEffects(list) }.onSuccess { changed = true }.onFailure {
++                android.widget.Toast.makeText(context, "Video effects unavailable for this stream", android.widget.Toast.LENGTH_SHORT).show()
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+@@ -0,0 +1,71 @@
++package com.nuvio.app.features.player
++
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.graphics.vector.ImageVector
++import kotlinx.coroutines.delay
++
++internal data class QuickKey(val icon: ImageVector, val name: String, val level: String,
++    val active: Boolean, val press: () -> Unit)
++
++internal fun nextBoost(db: Int) = when {
++    db < 3 -> 3
++    db < 6 -> 6
++    db < 9 -> 9
++    else -> 0
++}
++
++internal fun nextSleep(minutes: Int) = when (minutes) {
++    0 -> 15
++    15 -> 30
++    30 -> 45
++    45 -> 60
++    else -> 0
++}
++
++@Composable
++internal fun quickKeys(
++    night: String, nightClick: () -> Unit, db: Int, boost: (Int) -> Unit,
++    intro: Boolean, introClick: () -> Unit, next: Boolean, nextClick: () -> Unit,
++    pause: () -> Unit, pictureAvailable: Boolean
++): List<QuickKey> {
++    var sleep by remember { mutableStateOf(0) }
++    val currentPause by rememberUpdatedState(pause)
++    LaunchedEffect(sleep) {
++        if (sleep > 0) {
++            delay(sleep * 60000L)
++            sleep = 0
++            currentPause()
++        }
++    }
++    fun state(on: Boolean) = if (on) "On" else "Off"
++    return listOf(
++        QuickKey(Icons.Rounded.NightsStay, "Night mode", night.lowercase().replaceFirstChar { it.uppercase() }, night != "OFF", nightClick),
++        QuickKey(Icons.Rounded.VolumeUp, "Volume boost", if (db > 0) "+$db dB" else "Off", db > 0) { boost(nextBoost(db)) },
++        QuickKey(Icons.Rounded.RecordVoiceOver, "Dialogue boost", state(QuickPrefs.voice), QuickPrefs.voice) { QuickPrefs.toggleVoice() },
++        QuickKey(Icons.Rounded.Timer, "Sleep timer", if (sleep == 0) "Off" else "$sleep min", sleep > 0) { sleep = nextSleep(sleep) },
++        QuickKey(Icons.Rounded.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
++            if (pictureAvailable) QuickPrefs.togglePicture()
++        },
++        QuickKey(Icons.Rounded.AutoAwesome, "Anime4K", if (pictureAvailable) AnimeOptions.labels[AnimeOptions.sharpness] else "Unavailable",
++            pictureAvailable && AnimeOptions.sharpness > 0) { if (pictureAvailable) AnimeOptions.cycle() },
++        QuickKey(Icons.Rounded.SkipNext, "Skip intro", state(intro), intro, introClick),
++        QuickKey(Icons.Rounded.PlaylistPlay, "Auto next", state(next), next, nextClick)
++    ).filterNot { it.name in ButtonOrder.hidden }.sortedBy { ButtonOrder.order.indexOf(it.name) }
++}
++
++internal object QuickPrefs {
++    var voice by mutableStateOf(false)
++        private set
++    var picture by mutableStateOf(false)
++        private set
++    private var save: (Boolean, Boolean) -> Unit = { _, _ -> }
++    fun load(v: Boolean, p: Boolean, persist: (Boolean, Boolean) -> Unit) {
++        voice = v
++        picture = p
++        save = persist
++    }
++    fun toggleVoice() { voice = !voice; save(voice, picture) }
++    fun togglePicture() { picture = !picture; save(voice, picture) }
 +}

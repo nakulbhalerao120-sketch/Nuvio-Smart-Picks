@@ -1,28 +1,53 @@
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt
-@@ -7,6 +7,7 @@
+@@ -7,6 +7,8 @@
  data class LiveTimeshiftState(val starting: Boolean, val canSeek: Boolean, val canGoLive: Boolean)
  
  interface PlayerEngineController {
++    @Composable fun BindQuickEffects() {}
 +    @Composable fun VideoQualityMenu() {}
      val playbackEngine: AndroidPlaybackEngine? get() = null
      fun play()
      fun pause()
 --- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
-@@ -1410,6 +1410,9 @@
+@@ -1410,6 +1410,11 @@
                      return tracks
                  }
  
++                @Composable
++                override fun BindQuickEffects() { ShortcutEffects.Bind(exoPlayer) }
 +                @Composable
 +                override fun VideoQualityMenu() { AdaptiveQualityMenu(exoPlayer) }
 +
                  override fun selectAudioTrack(index: Int) {
                      exoPlayer.selectTrackByIndex(C.TRACK_TYPE_AUDIO, index)
                  }
-@@ -2460,4 +2460,13 @@
+@@ -2460,4 +2460,35 @@
      private var initialStartFraction: Float? = null
  
++    private var quickVoice = false
++    private var quickPicture = false
++    private var quickSharp = -1
++    private fun quickFilters(voice: Boolean, picture: Boolean, sharp: Int) {
++        if (quickVoice != voice) runCatching {
++            if (voice) mpv.command("af", "add", "@nuvioSpeech:lavfi=[equalizer=f=1800:t=q:w=0.7:g=3]")
++            else mpv.command("af", "remove", "@nuvioSpeech")
++            quickVoice = voice
++        }
++        if (quickPicture != picture) runCatching {
++            mpv.setPropertyDouble("contrast", if (picture) 15.0 else 0.0)
++            quickPicture = picture
++        }
++        if (quickSharp != sharp) runCatching {
++            if (sharp > 0 || quickSharp > 0) {
++                val paths = AnimeShaders.mpvShaderPaths(context, quickUpscale, sharp > 0)
++                mpv.setPropertyString("glsl-shaders", paths.joinToString(":"))
++            }
++            quickSharp = sharp
++        }
++    }
++    private var quickUpscale = false
 +    private var appliedNight = "OFF"
 +    private fun updateNight(level: String) {
 +        if (level == appliedNight) return
@@ -34,10 +59,11 @@
 +
      private fun loadCurrentSourceNow(
          playWhenReady: Boolean,
-@@ -2473,4 +2482,5 @@
+@@ -2473,4 +2482,6 @@
          mpv.setPropertyString("aid", "auto")
          fileLoaded = false
 +        updateNight(PlayerSettingsRepository.uiState.value.nightMode.name)
++        quickFilters(QuickPrefs.voice, QuickPrefs.picture, AnimeOptions.sharpness)
          val useInitial = useInitialStart && resumePositionMs <= 0L
          val startPositionMs = if (useInitial) initialStartPositionMs else resumePositionMs
 @@ -2626,4 +2636,5 @@
@@ -46,9 +72,18 @@
 +            transferRate = if (isLoading) mpvSpeed(mpv.getPropertyString("cache-speed")?.toLongOrNull()) else null,
              isOpening = !fileLoaded,
              isPlaying = !paused && !isLoading && !idle && !ended,
-@@ -2673,4 +2684,14 @@
+@@ -2673,4 +2684,23 @@
          object : PlayerEngineController {
              override val playbackEngine = AndroidPlaybackEngine.Libmpv
++            @Composable
++            override fun BindQuickEffects() {
++                val voice = QuickPrefs.voice
++                val picture = QuickPrefs.picture
++                val sharp = AnimeOptions.sharpness
++                LaunchedEffect(voice, picture, sharp) {
++                    executeMpv { quickFilters(voice, picture, sharp) }
++                }
++            }
 +            override val supportsNightMode = true
 +            override fun setNightMode(mode: NightMode) {
 +                executeMpv { updateNight(mode.name) }

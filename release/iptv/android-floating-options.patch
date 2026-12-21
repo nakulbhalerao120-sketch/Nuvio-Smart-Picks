@@ -406,97 +406,46 @@
 @@ -87,4 +87,5 @@
  @Composable
  internal fun PlayerControlsShell(
-+    onPlayerOptions: () -> Unit,
++    shortcuts: List<QuickKey>,
      title: String,
      streamTitle: String,
 @@ -363,4 +364,5 @@
                      )
                      PlayerControlActions(
-+                        onPlayerOptions = onPlayerOptions,
++                        shortcuts = shortcuts,
                          playbackSnapshot = playbackSnapshot,
                          displayedPositionMs = displayedPositionMs,
---- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
-+++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
-@@ -15,5 +15,6 @@
- import androidx.compose.foundation.rememberScrollState
- import androidx.compose.material.icons.Icons
-+import androidx.compose.material.icons.rounded.Settings
- import androidx.compose.material.icons.filled.PictureInPictureAlt
- import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
- import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-@@ -104,4 +105,5 @@
- @Composable
- internal fun PlayerControlActions(
-+    onPlayerOptions: () -> Unit,
-     playbackSnapshot: PlayerPlaybackSnapshot,
-     displayedPositionMs: Long,
-@@ -157,4 +159,5 @@
-                 verticalAlignment = Alignment.CenterVertically,
-             ) {
-+                PlayerAction("Player settings", { onInteraction(); onPlayerOptions() }, Icons.Rounded.Settings)
-                 actions.take(if (expanded) actions.size else ButtonOrder.limit).forEach { action ->
-                     PlayerAction(
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
-@@ -425,4 +425,12 @@
+@@ -425,4 +425,23 @@
      val partyActive = partyState.party != null
      val playerBadges = rememberPlayerBadges()
-+    val options = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-+    if (options.value && !isInPip) {
-+        val night = playerSettingsUiState.nightMode
-+        com.nuvio.app.features.settings.InPlayerSettings(night.name, {
-+            val modes = NightMode.entries
-+            setNightMode(modes[(night.ordinal + 1) % modes.size])
-+        }) { options.value = false; controlsVisible = true }
++    val shortcuts = if (playerSettingsUiState.useLegacyPlayerLayout) emptyList() else {
++        playerController?.BindQuickEffects()
++        val settings = playerSettingsUiState
++        val night = settings.nightMode
++        val intro = com.nuvio.app.features.player.skip.AutoSkipSegmentType.INTRO
++        val skip = settings.skipIntroEnabled && intro in settings.autoSkipSegmentTypes
++        quickKeys(
++            night.name, { setNightMode(NightMode.entries[(night.ordinal + 1) % NightMode.entries.size]) },
++            audioAmplificationDb, { setAudioAmplification(it) },
++            skip, {
++                if (!skip) PlayerSettingsRepository.setSkipIntroEnabled(true)
++                PlayerSettingsRepository.setAutoSkipSegmentTypeEnabled(intro, !skip)
++            },
++            settings.streamAutoPlayNextEpisodeEnabled,
++            { PlayerSettingsRepository.setStreamAutoPlayNextEpisodeEnabled(!settings.streamAutoPlayNextEpisodeEnabled) },
++            { playerController?.pause() },
++            playerController?.playbackEngine == AndroidPlaybackEngine.Libmpv || (!settings.tunnelingEnabled && !isLiveTv)
++        )
 +    }
      LaunchedEffect(folded) {
          if (folded) {
---- /dev/null
-+++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/InPlayerSettings.kt
-@@ -0,0 +1,38 @@
-+package com.nuvio.app.features.settings
-+
-+import androidx.compose.foundation.layout.*
-+import androidx.compose.foundation.lazy.LazyColumn
-+import androidx.compose.material3.*
-+import androidx.compose.runtime.*
-+import androidx.compose.ui.Alignment
-+import androidx.compose.ui.Modifier
-+import androidx.compose.ui.unit.dp
-+import androidx.compose.ui.window.Dialog
-+import org.jetbrains.compose.resources.stringResource
-+
-+@Composable
-+internal fun InPlayerSettings(night: String, cycle: () -> Unit, close: () -> Unit) {
-+    var page by remember { mutableStateOf(SettingsPage.Playback) }
-+    val back = { if (page == SettingsPage.Playback) close() else page = SettingsPage.Playback }
-+    Dialog(onDismissRequest = back) {
-+        Surface(shape = MaterialTheme.shapes.large) {
-+            Column(Modifier.fillMaxWidth().fillMaxHeight(.92f)) {
-+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-+                    if (page != SettingsPage.Playback) TextButton(onClick = back) { Text("Back") }
-+                    Text(stringResource(page.titleRes), Modifier.weight(1f).padding(start = 12.dp), maxLines = 1)
-+                    TextButton(onClick = close) { Text("Done") }
-+                }
-+                if (page == SettingsPage.Playback) {
-+                    TextButton(onClick = cycle, modifier = Modifier.fillMaxWidth()) {
-+                        Text("Night mode · $night")
-+                    }
-+                }
-+                key(page) {
-+                    LazyColumn(Modifier.weight(1f)) {
-+                        playbackSettingsContent(false, page) { page = it }
-+                    }
-+                }
-+            }
-+        }
-+    }
-+}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 @@ -439,4 +439,5 @@
          PlayerControlsShell(
-+            onPlayerOptions = { options.value = true },
++            shortcuts = shortcuts,
              title = title,
              streamTitle = activeStreamTitle,
              providerName = activeProviderName,
@@ -553,3 +502,99 @@
 +        }
  
          Row(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
+@@ -104,4 +104,5 @@
+ @Composable
+ internal fun PlayerControlActions(
++    shortcuts: List<QuickKey>,
+     playbackSnapshot: PlayerPlaybackSnapshot,
+     displayedPositionMs: Long,
+@@ -140,10 +141,10 @@
+         onSubmitIntroClick = onSubmitIntroClick,
+     )
+-    val hasOverflow = actions.size > ButtonOrder.limit
++    val hasOverflow = actions.size > ButtonOrder.limit || shortcuts.size > 2
+     var expanded by remember(hasOverflow) { mutableStateOf(false) }
+     val scrollState = rememberScrollState()
+-    val startOffset = if (onNextEpisodeClick != null) (-13).dp else (-12).dp
++    val startOffset = 0.dp
+     LaunchedEffect(expanded, scrollState.maxValue) {
+-        if (expanded) scrollState.animateScrollTo(scrollState.maxValue) else scrollState.scrollTo(0)
++        if (!expanded) scrollState.scrollTo(0)
+     }
+     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+@@ -157,27 +158,28 @@
+                 verticalAlignment = Alignment.CenterVertically,
+             ) {
+-                actions.take(if (expanded) actions.size else ButtonOrder.limit).forEach { action ->
+-                    PlayerAction(
+-                        description = action.description,
+-                        onClick = {
+-                            onInteraction()
+-                            action.onClick()
+-                        },
+-                        icon = action.icon,
+-                        painter = action.painter,
+-                        iconSize = action.iconSize,
+-                    )
++                val visible = actions.take(if (expanded) actions.size else ButtonOrder.limit)
++                @Composable fun standard(action: PlayerControlAction) {
++                    LabeledAction(action.description, "", false, action.icon, action.painter, action.iconSize) {
++                        onInteraction()
++                        action.onClick()
++                    }
+                 }
+-                if (hasOverflow) {
+-                    PlayerAction(
+-                        description = stringResource(
+-                            if (expanded) Res.string.compose_player_fewer_actions else Res.string.compose_player_more_actions,
+-                        ),
+-                        onClick = {
+-                            expanded = !expanded
+-                            onInteraction()
+-                        },
+-                        icon = if (expanded) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+-                    )
++                @Composable fun shortcut(key: QuickKey) {
++                    LabeledAction(key.name, key.level, key.active, key.icon, null, 24.dp) {
++                        onInteraction()
++                        key.press()
++                    }
++                }
++                visible.take(3).forEach { standard(it) }
++                shortcuts.take(2).forEach { shortcut(it) }
++                if (expanded) shortcuts.drop(2).forEach { shortcut(it) }
++                visible.drop(3).forEach { standard(it) }
++            }
++            if (hasOverflow) {
++                LabeledAction(if (expanded) "Less" else "More", "", false,
++                    if (expanded) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
++                    null, 24.dp) {
++                    expanded = !expanded
++                    onInteraction()
+                 }
+             }
+@@ -207,4 +209,22 @@
+ 
+ @Composable
++private fun LabeledAction(
++    name: String, level: String, active: Boolean, icon: ImageVector?, painter: Painter?, size: Dp, click: () -> Unit
++) {
++    val color = if (active) Color(0xFF70C5FF) else Color.White
++    androidx.compose.foundation.layout.Column(
++        modifier = Modifier.size(82.dp, 62.dp).clickable(role = Role.Button, onClick = click),
++        horizontalAlignment = Alignment.CenterHorizontally,
++        verticalArrangement = Arrangement.Center
++    ) {
++        if (painter != null) Icon(painter, null, Modifier.size(size), tint = color)
++        else if (icon != null) Icon(icon, null, Modifier.size(size), tint = color)
++        Text(name, color = color, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1,
++            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
++        Text(level, color = color, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
++    }
++}
++
++@Composable
+ private fun PlayerAction(
+     description: String,

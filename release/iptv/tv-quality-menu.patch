@@ -206,10 +206,32 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
-@@ -359,4 +359,18 @@
+@@ -359,4 +359,41 @@
          mpv.setPropertyDouble("speed", speed.toDouble())
      }
 +
++    private var quickVoice = false
++    private var quickPicture = false
++    private var quickSharp = -1
++    private fun quickFilters(voice: Boolean, picture: Boolean, sharp: Int) {
++        if (quickVoice != voice) runCatching {
++            if (voice) mpv.command("af", "add", "@nuvioSpeech:lavfi=[equalizer=f=1800:t=q:w=0.7:g=3]")
++            else mpv.command("af", "remove", "@nuvioSpeech")
++            quickVoice = voice
++        }
++        if (quickPicture != picture) runCatching {
++            mpv.setPropertyDouble("contrast", if (picture) 15.0 else 0.0)
++            quickPicture = picture
++        }
++        if (quickSharp != sharp) runCatching {
++            if (sharp > 0 || quickSharp > 0) {
++                val paths = AnimeShaders.mpvShaderPaths(context, quickUpscale, sharp > 0)
++                mpv.setPropertyString("glsl-shaders", paths.joinToString(":"))
++            }
++            quickSharp = sharp
++        }
++    }
++    private var quickUpscale = false
 +    private var appliedNight = "OFF"
 +    private fun updateNight(level: String) {
 +        if (level == appliedNight) return
@@ -220,6 +242,7 @@
 +    }
 +
 +    fun applyMpvNight(level: String) { if (initialized) updateNight(level) }
++    fun applyQuick() { if (initialized) quickFilters(QuickPrefs.voice, QuickPrefs.picture, AnimeOptions.sharpness) }
 +    fun readQualityProperty(key: String): String? = if (initialized) mpv.getPropertyString(key) else null
 +    fun chooseVideo(id: String) { if (initialized) mpv.setPropertyString("vid", id) }
 +    fun loadingRate(): String? = runCatching { mpvSpeed(readQualityProperty("cache-speed")?.toLongOrNull()) }.getOrNull()
@@ -227,16 +250,18 @@
      fun applyAudioAmplificationDb(db: Int) {
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
-@@ -38,4 +38,5 @@
+@@ -38,4 +38,6 @@
          watchStatsMpvMediaRequested = true
          view.setPlaybackSpeed(_uiState.value.playbackSpeed)
 +        view.applyMpvNight(_uiState.value.nightMode.name)
++        view.applyQuick()
          view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb)
          view.applyAudioLanguagePreferences(mpvPreferredAudioLanguages)
-@@ -167,4 +168,5 @@
+@@ -167,4 +168,6 @@
          }
          view.setPlaybackSpeed(_uiState.value.playbackSpeed)
 +        view.applyMpvNight(_uiState.value.nightMode.name)
++        view.applyQuick()
          view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb)
          view.applyAudioLanguagePreferences(mpvPreferredAudioLanguages)
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt

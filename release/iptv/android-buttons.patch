@@ -14,7 +14,7 @@
 +
 +internal object ButtonOrder {
 +    var edit: () -> Unit = {}
-+    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Episodes", "Speed", "Aspect ratio", "External player", "Stream info", "Video settings", "Submit intro")
++    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Episodes", "Speed", "Aspect ratio", "External player", "Stream info", "Video settings", "Submit intro", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Anime4K", "Skip intro", "Auto next")
 +    var order by mutableStateOf(defaults)
 +    var hidden by mutableStateOf(emptySet<String>())
 +    var limit by mutableStateOf(5)
@@ -416,13 +416,24 @@
 +}
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,43 @@
 +package com.nuvio.app.features.player
 +
 +import org.junit.Assert.*
 +import org.junit.Test
 +
 +class ButtonOrderTest {
++    @Test fun shortcutCyclesAndMigration() {
++        assertEquals(listOf(3,6,9,0), listOf(0,3,6,9).map(::nextBoost))
++        assertEquals(listOf(15,30,45,60,0), listOf(0,15,30,45,60).map(::nextSleep))
++        try {
++            ButtonOrder.initialize("Audio,Sources|Sources|5|0") {}
++            assertTrue("Sources" in ButtonOrder.hidden)
++            assertEquals(1, ButtonOrder.order.count { it == "Night mode" })
++            ButtonOrder.toggle("Sleep timer")
++            assertTrue("Sleep timer" in ButtonOrder.hidden)
++        } finally { ButtonOrder.initialize("") {} }
++    }
 +    @Test fun moveWithinVisibilityGroup() {
 +        val order = listOf("Audio", "Sources", "Chapters", "Subtitles")
 +        val hidden = setOf("Sources", "Subtitles")
