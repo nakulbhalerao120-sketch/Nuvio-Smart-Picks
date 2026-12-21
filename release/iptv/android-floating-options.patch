@@ -401,3 +401,101 @@
 +            },
 +    )
 +}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt
+@@ -87,4 +87,5 @@
+ @Composable
+ internal fun PlayerControlsShell(
++    onPlayerOptions: () -> Unit,
+     title: String,
+     streamTitle: String,
+@@ -363,4 +364,5 @@
+                     )
+                     PlayerControlActions(
++                        onPlayerOptions = onPlayerOptions,
+                         playbackSnapshot = playbackSnapshot,
+                         displayedPositionMs = displayedPositionMs,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
+@@ -15,4 +15,5 @@
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Settings
+ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+@@ -104,4 +105,5 @@
+ @Composable
+ internal fun PlayerControlActions(
++    onPlayerOptions: () -> Unit,
+     playbackSnapshot: PlayerPlaybackSnapshot,
+     displayedPositionMs: Long,
+@@ -157,4 +159,5 @@
+                 verticalAlignment = Alignment.CenterVertically,
+             ) {
++                PlayerAction("Player settings", { onInteraction(); onPlayerOptions() }, Icons.Rounded.Settings)
+                 actions.take(if (expanded) actions.size else ButtonOrder.limit).forEach { action ->
+                     PlayerAction(
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -425,4 +425,12 @@
+     val partyActive = partyState.party != null
+     val playerBadges = rememberPlayerBadges()
++    val options = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
++    if (options.value && !isInPip) {
++        val night = playerSettingsUiState.nightMode
++        com.nuvio.app.features.settings.InPlayerSettings(night.name, {
++            val modes = NightMode.entries
++            setNightMode(modes[(night.ordinal + 1) % modes.size])
++        }) { options.value = false; controlsVisible = true }
++    }
+     LaunchedEffect(folded) {
+         if (folded) {
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/InPlayerSettings.kt
+@@ -0,0 +1,38 @@
++package com.nuvio.app.features.settings
++
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.window.Dialog
++import org.jetbrains.compose.resources.stringResource
++
++@Composable
++internal fun InPlayerSettings(night: String, cycle: () -> Unit, close: () -> Unit) {
++    var page by remember { mutableStateOf(SettingsPage.Playback) }
++    val back = { if (page == SettingsPage.Playback) close() else page = SettingsPage.Playback }
++    Dialog(onDismissRequest = back) {
++        Surface(shape = MaterialTheme.shapes.large) {
++            Column(Modifier.fillMaxWidth().fillMaxHeight(.92f)) {
++                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                    if (page != SettingsPage.Playback) TextButton(onClick = back) { Text("Back") }
++                    Text(stringResource(page.titleRes), Modifier.weight(1f).padding(start = 12.dp), maxLines = 1)
++                    TextButton(onClick = close) { Text("Done") }
++                }
++                if (page == SettingsPage.Playback) {
++                    TextButton(onClick = cycle, modifier = Modifier.fillMaxWidth()) {
++                        Text("Night mode · $night")
++                    }
++                }
++                key(page) {
++                    LazyColumn(Modifier.weight(1f)) {
++                        playbackSettingsContent(false, page) { page = it }
++                    }
++                }
++            }
++        }
++    }
++}
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
+@@ -439,4 +439,5 @@
+         androidx.compose.runtime.CompositionLocalProvider(LocalPlaybackLogo provides artwork) {
+             PlayerControlsShell(
++                onPlayerOptions = { options.value = true },
+                 title = liveTitleOr(title),
+                 streamTitle = activeStreamTitle,

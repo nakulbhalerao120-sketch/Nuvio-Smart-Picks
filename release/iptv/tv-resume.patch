@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/resume/ResumeCore.kt
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,72 @@
 +package com.nuvio.resume
 +
 +// The only values sent to the sync service are scoped SHA-256 fingerprints.
@@ -42,7 +42,7 @@
 +        return marks.joinToString(",").takeIf { marks.any { it.isNotEmpty() } }
 +    }
 +
-+    fun <T> choose(key: String, saved: String, candidates: List<T>, describe: (T) -> PlayedSource): T? {
++    fun <T> choose(key: String, saved: String, candidates: List<T>, exactOnly: Boolean = false, describe: (T) -> PlayedSource): T? {
 +        val wanted = saved.split(',')
 +        if (wanted.size != 5) return null
 +        var best: T? = null
@@ -53,6 +53,10 @@
 +            if (fields[1].isNotEmpty() && wanted[1].isNotEmpty() && fields[1] != wanted[1]) continue
 +            if (fields[0].isNotEmpty() && fields[0] == wanted[0]) return candidate
 +            if (fields[2].isNotEmpty() && wanted[2].isNotEmpty() && fields[2] != wanted[2]) continue
++            if (exactOnly) {
++                if (fields[1].isNotEmpty() && fields[1] == wanted[1] && describe(candidate).index != null) return candidate
++                continue
++            }
 +            var rank = 0
 +            for (i in 1..4) if (fields[i].isNotEmpty() && fields[i] == wanted[i]) rank += 1 shl (5-i)
 +            if (rank > score) {
@@ -140,7 +144,7 @@
 +}
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/resume/ResumeIdentityTest.kt
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,27 @@
 +package com.nuvio.resume
 +
 +import org.junit.Test
@@ -158,7 +162,8 @@
 +            val a = PlayedSource("https://example.org/play?a","A","episode02.mkv",null,null,null,null)
 +            val b = a.copy(url="https://example.org/play?b")
 +            val saved = ResumeIdentity.encode(key,a)!!
-+            assertEquals(a, ResumeIdentity.choose(key,saved,listOf(b,a)){it})
++            assertEquals(a, ResumeIdentity.choose(key,saved,listOf(b,a), exactOnly=true){it})
++            assertNull(ResumeIdentity.choose(key,saved,listOf(b), exactOnly=true){it})
 +            assertEquals(b, ResumeIdentity.choose(key,saved,listOf(b)){it})
 +            assertNull(ResumeIdentity.choose(key,saved,listOf(b,b.copy(url="https://example.org/c"))){it})
 +            assertNull(ResumeIdentity.choose(key,saved,listOf(b.copy(filename="episode03.mkv"))){it})
