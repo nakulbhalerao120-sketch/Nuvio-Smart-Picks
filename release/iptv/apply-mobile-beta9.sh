@@ -16,6 +16,18 @@ paths=(composeApp androidApp gradle build.gradle.kts settings.gradle.kts)
 git diff --binary "$base" "$merged" -- "${paths[@]}" "${skip[@]}" > "$delta"
 git apply --3way "$delta"
 git apply --index "$patch"
+ten=94be015af2a91823c277a7ead3ff294dbad1d4f3
+if [[ "$official" != "$merged" ]]; then
+  git cat-file -e "$ten^{commit}" 2>/dev/null || bash ../release/iptv/fetch-source.sh https://github.com/NuvioMedia/NuvioMobile.git "$ten"
+  # Beta 10 and Live TV both appended translations before the closing tag.
+  resources=composeApp/src/commonMain/composeResources
+  git diff --binary "$merged" "$ten" -- "${paths[@]}" \
+    ":(exclude,literal)$resources/values-it/strings.xml" \
+    ":(exclude,literal)$resources/values-vi/strings.xml" > "$delta"
+  git apply --3way "$delta"
+  git apply --index ../release/iptv/android-beta10-strings.patch
+  merged=$ten
+fi
 if [[ "$official" != "$merged" ]]; then
   git diff --binary "$merged" "$official" -- "${paths[@]}" > "$delta"
   if [[ -s "$delta" ]]; then git apply --3way "$delta"; fi

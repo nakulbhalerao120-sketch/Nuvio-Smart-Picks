@@ -524,7 +524,7 @@
 +        if (!expanded) scrollState.scrollTo(0)
      }
      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-@@ -157,27 +158,28 @@
+@@ -157,33 +158,29 @@
                  verticalAlignment = Alignment.CenterVertically,
              ) {
 -                actions.take(if (expanded) actions.size else ButtonOrder.limit).forEach { action ->
@@ -537,10 +537,17 @@
 -                        icon = action.icon,
 -                        painter = action.painter,
 -                        iconSize = action.iconSize,
+-                        onLongClick = action.onLongClick?.let { longClick ->
+-                            {
+-                                onInteraction()
+-                                longClick()
+-                            }
+-                        },
 -                    )
 +                val visible = actions.take(if (expanded) actions.size else ButtonOrder.limit)
 +                @Composable fun standard(action: PlayerControlAction) {
-+                    LabeledAction(action.description, "", false, action.icon, action.painter, action.iconSize) {
++                    LabeledAction(action.description, "", false, action.icon, action.painter, action.iconSize,
++                        action.onLongClick?.let { hold -> { onInteraction(); hold() } }) {
 +                        onInteraction()
 +                        action.onClick()
 +                    }
@@ -579,11 +586,11 @@
  
  @Composable
 +private fun LabeledAction(
-+    name: String, level: String, active: Boolean, icon: ImageVector?, painter: Painter?, size: Dp, click: () -> Unit
++    name: String, level: String, active: Boolean, icon: ImageVector?, painter: Painter?, size: Dp, hold: (() -> Unit)? = null, click: () -> Unit
 +) {
 +    val color = if (active) Color(0xFF70C5FF) else Color.White
 +    androidx.compose.foundation.layout.Column(
-+        modifier = Modifier.size(82.dp, 62.dp).clickable(role = Role.Button, onClick = click),
++        modifier = Modifier.size(82.dp, 62.dp).combinedClickable(role = Role.Button, onLongClick = hold, onClick = click),
 +        horizontalAlignment = Alignment.CenterHorizontally,
 +        verticalArrangement = Arrangement.Center
 +    ) {
