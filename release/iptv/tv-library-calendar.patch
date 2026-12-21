@@ -82,99 +82,6 @@
 +        assertFalse(isSavedEpisode(CalendarKind.EPISODE, setOf(CalendarReason.WATCHING)))
 +    }
 +}
---- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-+++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-@@ -81,4 +81,5 @@
- import androidx.compose.material.icons.filled.Pause
- import androidx.compose.material.icons.filled.PlayArrow
-+import androidx.compose.material.icons.filled.Settings
- import androidx.compose.material.icons.filled.SkipNext
- import androidx.compose.material.icons.filled.Speed
-@@ -1681,4 +1682,30 @@
-         }
- 
-+        val optionsOpen = remember { mutableStateOf(false) }
-+        if (optionsOpen.value) {
-+            val first = remember { FocusRequester() }
-+            androidx.compose.ui.window.Dialog(
-+                onDismissRequest = { optionsOpen.value = false },
-+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-+            ) {
-+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-+                    Column(Modifier.fillMaxWidth(.64f).fillMaxHeight().background(Color(0xFF121419)).padding(16.dp)) {
-+                        val night = uiState.nightMode
-+                        androidx.tv.material3.Button(
-+                            modifier = Modifier.focusRequester(first),
-+                            onClick = {
-+                                val modes = com.nuvio.tv.data.local.NightMode.values()
-+                                viewModel.onEvent(PlayerEvent.OnSetNightMode(modes[(night.ordinal + 1) % modes.size]))
-+                            }
-+                        ) { Text("Night mode · " + night.name) }
-+                        Box(Modifier.weight(1f).padding(top = 12.dp)) {
-+                            com.nuvio.tv.ui.screens.settings.PlaybackSettingsContent()
-+                        }
-+                    }
-+                }
-+                LaunchedEffect(first) { first.requestFocus() }
-+            }
-+        }
-+
-         // Controls overlay
-         AnimatedVisibility(
-@@ -1690,4 +1717,5 @@
-             val context = LocalContext.current
-             PlayerControlsOverlay(
-+                onPlayerOptions = { optionsOpen.value = true },
-                 uiState = uiState,
-                 playerBadges = playerBadges,
-@@ -3032,4 +3060,5 @@
- @Composable
- private fun PlayerControlsOverlay(
-+    onPlayerOptions: () -> Unit,
-     uiState: PlayerUiState,
-     playerBadges: List<StreamBadge>,
-@@ -3288,4 +3317,13 @@
-                         onClick = onPlayPause,
-                         focusRequester = playPauseFocusRequester,
-+                        upFocusRequester = progressUpTarget,
-+                        onDownKey = onHideControls,
-+                        onFocused = onResetHideTimer
-+                    )
-+
-+                    ControlButton(
-+                        icon = Icons.Default.Settings,
-+                        contentDescription = "Player settings",
-+                        onClick = onPlayerOptions,
-                         upFocusRequester = progressUpTarget,
-                         onDownKey = onHideControls,
-@@ -3672,4 +3710,5 @@
-     contentColor: Color = Color.White
- ) {
-+    val focused = remember { mutableStateOf(false) }
-     IconButton(
-         onClick = onClick,
-@@ -3711,4 +3750,5 @@
-             }
-             .onFocusChanged {
-+                focused.value = it.isFocused
-                 if (it.isFocused) onFocused?.invoke()
-             },
-@@ -3721,4 +3761,15 @@
-         shape = IconButtonDefaults.shape(shape = CircleShape)
-     ) {
-+        if (focused.value) {
-+            val shift = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.roundToPx() }
-+            androidx.compose.ui.window.Popup(
-+                alignment = Alignment.TopCenter,
-+                offset = androidx.compose.ui.unit.IntOffset(0, -shift),
-+                properties = androidx.compose.ui.window.PopupProperties(focusable = false)
-+            ) {
-+                Text(contentDescription, color = Color.White, maxLines = 1,
-+                    modifier = Modifier.background(Color.Black).padding(horizontal = 10.dp, vertical = 4.dp))
-+            }
-+        }
-         if (iconPainter != null) {
-             Icon(
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
 @@ -604,9 +604,13 @@
@@ -268,3 +175,131 @@
 +                    },
                      onClick = { onStreamSelected(stream) },
                      focusRequester = when {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -40,4 +40,6 @@
+ import androidx.compose.foundation.BorderStroke
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.focusGroup
+@@ -1681,4 +1683,26 @@
+         }
+ 
++        val introOn by viewModel.quickIntro.collectAsState(initial = false)
++        val quickMpv = viewModel.controller.mpvView
++        if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) {
++            LaunchedEffect(quickMpv, QuickPrefs.voice, QuickPrefs.picture, AnimeOptions.sharpness) {
++                quickMpv?.applyQuick()
++            }
++        } else {
++            viewModel.exoPlayer?.let { ShortcutEffects.Bind(it) }
++        }
++        val shortcuts = quickKeys(
++            uiState.nightMode.name, {
++                val modes = com.nuvio.tv.data.local.NightMode.values()
++                viewModel.onEvent(PlayerEvent.OnSetNightMode(modes[(uiState.nightMode.ordinal + 1) % modes.size]))
++            },
++            uiState.audioAmplificationDb, { viewModel.onEvent(PlayerEvent.OnSetAudioAmplificationDb(it)) },
++            introOn, { viewModel.quickSkip(!introOn) },
++            uiState.streamAutoPlayNextEpisodeEnabled,
++            { viewModel.quickNext(!uiState.streamAutoPlayNextEpisodeEnabled) },
++            { viewModel.onEvent(PlayerEvent.OnSetPlaybackPaused(true)) },
++            !uiState.tunnelingEnabled || uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER
++        )
++
+         // Controls overlay
+         AnimatedVisibility(
+@@ -1690,4 +1714,5 @@
+             val context = LocalContext.current
+             PlayerControlsOverlay(
++                shortcuts = shortcuts,
+                 uiState = uiState,
+                 playerBadges = playerBadges,
+@@ -3032,4 +3057,5 @@
+ @Composable
+ private fun PlayerControlsOverlay(
++    shortcuts: List<QuickKey>,
+     uiState: PlayerUiState,
+     playerBadges: List<StreamBadge>,
+@@ -3270,4 +3296,5 @@
+             ) {
+                 Row(
++                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                     horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
+                     verticalAlignment = Alignment.CenterVertically
+@@ -3293,4 +3320,16 @@
+                     )
+ 
++                    @Composable fun shortcut(key: QuickKey) {
++                        ControlButton(
++                            icon = key.icon,
++                            contentDescription = key.name + " · " + key.level,
++                            onClick = { onResetHideTimer(); key.press() },
++                            upFocusRequester = progressUpTarget,
++                            onDownKey = onHideControls,
++                            onFocused = onResetHideTimer,
++                            contentColor = if (key.active) Color(0xFF70C5FF) else Color.White
++                        )
++                    }
++                    shortcuts.take(2).forEach { shortcut(it) }
+                     ButtonOrder.order.forEach { button ->
+                         if (button !in ButtonOrder.hidden) androidx.compose.runtime.key(button) {
+@@ -3418,4 +3457,5 @@
+                             verticalAlignment = Alignment.CenterVertically
+                         ) {
++                            shortcuts.drop(2).forEach { shortcut(it) }
+                             ControlButton(
+                                 icon = Icons.Default.Speed,
+@@ -3672,4 +3710,5 @@
+     contentColor: Color = Color.White
+ ) {
++    val focused = remember { mutableStateOf(false) }
+     IconButton(
+         onClick = onClick,
+@@ -3711,4 +3750,5 @@
+             }
+             .onFocusChanged {
++                focused.value = it.isFocused
+                 if (it.isFocused) onFocused?.invoke()
+             },
+@@ -3721,4 +3761,15 @@
+         shape = IconButtonDefaults.shape(shape = CircleShape)
+     ) {
++        if (focused.value) {
++            val shift = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.roundToPx() }
++            androidx.compose.ui.window.Popup(
++                alignment = Alignment.TopCenter,
++                offset = androidx.compose.ui.unit.IntOffset(0, -shift),
++                properties = androidx.compose.ui.window.PopupProperties(focusable = false)
++            ) {
++                Text(contentDescription, color = Color.White, maxLines = 1,
++                    modifier = Modifier.background(Color.Black).padding(horizontal = 10.dp, vertical = 4.dp))
++            }
++        }
+         if (iconPainter != null) {
+             Icon(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerViewModel.kt
+@@ -220,4 +220,20 @@
+         get() = postPlayRecommendationController.uiState
+ 
++    private val introType = com.nuvio.tv.data.local.AutoSkipSegmentType.INTRO
++    internal val quickIntro = playerSettingsDataStore.playerSettings.map {
++        it.skipIntroEnabled && introType in it.autoSkipSegmentTypes
++    }.distinctUntilChanged()
++
++    internal fun quickSkip(enabled: Boolean) {
++        viewModelScope.launch {
++            if (enabled) playerSettingsDataStore.setSkipIntroEnabled(true)
++            playerSettingsDataStore.setAutoSkipSegmentTypeEnabled(introType, enabled)
++        }
++    }
++
++    internal fun quickNext(enabled: Boolean) {
++        viewModelScope.launch { playerSettingsDataStore.setStreamAutoPlayNextEpisodeEnabled(enabled) }
++    }
++
+     val effectiveAutoplayEnabled = playerSettingsDataStore.playerSettings
+         .map(StreamAutoPlayPolicy::isEffectivelyEnabled)
