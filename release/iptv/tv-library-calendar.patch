@@ -685,3 +685,71 @@
 -                            text = stringResource(R.string.cloud_library_search_label),
 +                            text = stringResource(R.string.cloud_library_search_label) + " · #movie · #genre:action · #year:2024",
                              style = MaterialTheme.typography.bodyMedium,
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
+@@ -576,2 +576,65 @@
+             item(span = { GridItemSpan(maxLineSpan) }) {
++                val cloudTitles = uiState.allItems
++                val currentQuery = uiState.cloudSearchQuery
++                val changeQuery: (String) -> Unit = viewModel::onCloudSearchQueryChange
++                var picker by remember { mutableStateOf<Int?>(null) }
++                val labels = listOf("Type", "Genre", "Year", "Watched")
++                val tokens = currentQuery.split(Regex("""\s+""")).filter { it.isNotEmpty() }
++                fun group(token: String): Int = when (token.lowercase()) {
++                    "#movie", "#series" -> 0
++                    "#watched", "#unwatched" -> 3
++                    else -> when {
++                        token.startsWith("#genre:", true) -> 1
++                        token.startsWith("#year:", true) -> 2
++                        else -> -1
++                    }
++                }
++                androidx.compose.foundation.lazy.LazyRow(
++                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
++                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
++                ) {
++                    items(labels.size) { index ->
++                        val active = tokens.firstOrNull { group(it) == index }
++                        Button(onClick = { picker = index }) {
++                            Text(active?.substringAfter(':')?.removePrefix("#")?.replace('-', ' ') ?: labels[index])
++                        }
++                    }
++                }
++                picker?.let { index ->
++                    val options = remember(index, cloudTitles) {
++                        listOf("All" to "") + when (index) {
++                            0 -> listOf("Movies" to "#movie", "Series" to "#series")
++                            1 -> cloudTitles.flatMap { it.genres }.map { it.trim() }.filter { it.isNotBlank() }
++                                .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
++                                .map { it to ("#genre:" + it.lowercase().replace(Regex("""\s+"""), "-")) }
++                            2 -> {
++                                val year = Regex("""(?:19|20)[0-9]{2}""")
++                                cloudTitles.mapNotNull { year.find(it.releaseInfo.orEmpty())?.value }
++                                    .distinct().sortedDescending().map { it to "#year:$it" }
++                            }
++                            else -> listOf("Watched" to "#watched", "Unwatched" to "#unwatched")
++                        }
++                    }
++                    androidx.compose.ui.window.Dialog(onDismissRequest = { picker = null }) {
++                        val initialFocus = remember { FocusRequester() }
++                        LaunchedEffect(Unit) { initialFocus.requestFocus() }
++                        androidx.compose.foundation.lazy.LazyColumn(
++                            modifier = Modifier.fillMaxWidth().heightIn(max = 350.dp).background(androidx.compose.ui.graphics.Color(0xFF191B22)),
++                            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
++                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
++                        ) {
++                            item { Text(labels[index] + " · Saved titles", color = androidx.compose.ui.graphics.Color.White) }
++                            items(options.size) { position ->
++                                val (label, tag) = options[position]
++                                Button(modifier = if (position == 0) Modifier.fillMaxWidth().focusRequester(initialFocus) else Modifier.fillMaxWidth(), onClick = {
++                                    picker = null
++                                    changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
++                                }) { Text(label) }
++                            }
++                        }
++                    }
++                }
++            }
++
++            item(span = { GridItemSpan(maxLineSpan) }) {
+                 CloudLibrarySearchRow(
