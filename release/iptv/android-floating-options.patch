@@ -495,8 +495,8 @@
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 @@ -439,4 +439,5 @@
-         androidx.compose.runtime.CompositionLocalProvider(LocalPlaybackLogo provides artwork) {
-             PlayerControlsShell(
-+                onPlayerOptions = { options.value = true },
-                 title = liveTitleOr(title),
-                 streamTitle = activeStreamTitle,
+         PlayerControlsShell(
++            onPlayerOptions = { options.value = true },
+             title = title,
+             streamTitle = activeStreamTitle,
+             providerName = activeProviderName,
