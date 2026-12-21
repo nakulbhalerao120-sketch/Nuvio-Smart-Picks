@@ -210,3 +210,7 @@ Android beta.147 and TV 1224 align Watch Stats title balance with Enhanced 0fd2c
 Android beta.148 and Fire TV 1225 adapt public AniList browsing with on-demand loading and response fixtures. Enhanced Glass UI remains Android mobile only.
 
 Android beta.149 and Fire TV 1226 adapt Enhanced 0fd2c288 PublicMetaDbApiClient and SyncRepository read paths. Test list and history pagination with an authorized account. Enhanced Glass UI remains Android mobile only.
+
+Android beta.149 and TV 1226 also shipped modern player settings, Night mode shortcuts, TV focus names and exact-match TV resume. Check both engines with real streams and measure Fire Stick time to first frame.
+
+Android beta.150 and TV 1227 adapt Enhanced 293a5a1. Last used reads the existing local account and profile fingerprint for a movie or episode without a network call. Android keeps Best match alongside it. TV preserves party labels and uses its native list. Test source switching, ambiguous matches, changing profiles and reopening a different episode. Enhanced Glass UI stays Android mobile only. No TV Glass settings, code or effects.

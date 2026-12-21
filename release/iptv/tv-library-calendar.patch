@@ -202,3 +202,69 @@
 +                    ResumeIdentity.choose(resumeKey,savedSource,allStreams, exactOnly = !isAllLoaded) {
                          PlayedSource(it.url,it.addonName,it.behaviorHints?.filename,it.description,it.infoHash,it.fileIdx,it.name)
                      } else null
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
+@@ -505,4 +505,16 @@
+         }
+     }
++
++    internal suspend fun lastPlayback(candidates: List<Stream>): Stream? =
++        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++            if (candidates.isEmpty()) return@withContext null
++            val key = ResumeIdentity.key(playbackProfileId,contentId ?: videoId,season,episode,contentType)
++                ?: return@withContext null
++            val hint = streamLinkCacheDataStore.resumeVault.localHint(playbackProfileId,key)
++                ?: return@withContext null
++            ResumeIdentity.choose(key,hint,candidates) {
++                PlayedSource(it.url,it.addonName,it.behaviorHints?.filename,it.description,it.infoHash,it.fileIdx,it.name)
++            }
++        }
+ 
+     private fun loadStreams(forceRefresh: Boolean = false, recovering: Boolean = false) {
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+@@ -155,4 +155,8 @@
+     }
+     val sharedStream = if (downloadMode) null else viewModel.sharedStream.collectAsStateWithLifecycle().value
++    val lastPlayback by androidx.compose.runtime.produceState<Stream?>(null, viewModel, uiState.allStreams, downloadMode) {
++        value = null
++        if (!downloadMode) value = viewModel.lastPlayback(uiState.allStreams)
++    }
+     val partySource = if (downloadMode) null else viewModel.partySource.collectAsStateWithLifecycle().value
+     val playerPreference by viewModel.playerPreference.collectAsStateWithLifecycle(
+@@ -528,4 +532,5 @@
+                     sharedStream = sharedStream,
+                     partySource = partySource,
++                    lastPlayback = lastPlayback,
+                     onSharedStreamSelected = { stream ->
+                         scope.coroutineLaunch {
+@@ -851,4 +856,5 @@
+     onRefresh: () -> Unit,
+     sharedStream: SharedStream?,
++    lastPlayback: Stream?,
+     partySource: PartySource?,
+     onSharedStreamSelected: (Stream) -> Unit,
+@@ -1078,4 +1084,5 @@
+                                 sharedStream = sharedStream,
+                                 partySource = partySource,
++                                lastPlayback = lastPlayback,
+                                 onSharedStreamSelected = onSharedStreamSelected,
+                                 onStreamSelected = onStreamSelected,
+@@ -1204,4 +1211,5 @@
+     streams: List<Stream>,
+     sharedStream: SharedStream?,
++    lastPlayback: Stream?,
+     partySource: PartySource?,
+     onSharedStreamSelected: (Stream) -> Unit,
+@@ -1420,5 +1428,10 @@
+                     badgePlacement = badgePlacement,
+                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
+-                    label = partySourceLabel.takeIf { isPartySource },
++                    label = when {
++                        stream == lastPlayback && isPartySource -> "$partySourceLabel · Last used"
++                        stream == lastPlayback -> "Last used"
++                        isPartySource -> partySourceLabel
++                        else -> null
++                    },
+                     onClick = { onStreamSelected(stream) },
+                     focusRequester = when {
