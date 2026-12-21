@@ -303,3 +303,192 @@
 +
      val effectiveAutoplayEnabled = playerSettingsDataStore.playerSettings
          .map(StreamAutoPlayPolicy::isEffectivelyEnabled)
+--- a/app/src/main/java/com/nuvio/tv/core/player/BestFilters.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/BestFilters.kt
+@@ -112,5 +112,8 @@
+     private val size = Regex("""(?i)(\d+(?:[.,]\d+)?)\s*(GB|GiB|MB|MiB)\b""")
+     private data class Candidate(val stream: Stream, val rank: Int, val imax: Boolean, val hdr: Boolean, val bytes: Long, val resolutionPreference: Int)
+-    fun choose(streams: List<Stream>, rank: (Stream) -> Int): Stream? {
++    fun choose(streams: List<Stream>, rank: (Stream) -> Int): Stream? =
++        ranked(streams, rank, true).firstOrNull()
++
++    internal fun ranked(streams: List<Stream>, rank: (Stream) -> Int, single: Boolean = false): List<Stream> {
+         val resolution = index("Resolution")
+         val limits = if (resolution == 0) playbackLimits() else null
+@@ -141,8 +144,11 @@
+             else Candidate(s,r,imax,isHdr,bytes, if (limits != null) devicePreference(text, limits) else 0)
+         }
+-        val largest = if (sizeMode == 2) candidates.maxOfOrNull { it.bytes } else null
+-        return candidates.asSequence().filter { largest == null || it.bytes == largest }
+-            .minWithOrNull(compareBy<Candidate> { it.rank }.thenBy { range == 1 && it.hdr }
+-                .thenBy { imaxMode == 1 && !it.imax }.thenByDescending { if (sizeMode == 1) it.bytes else 0L }.thenBy { it.resolutionPreference })?.stream
++        val comparison = compareByDescending<Candidate> { if (sizeMode == 2) it.bytes else 0L }
++            .thenBy { it.rank }.thenBy { range == 1 && it.hdr }
++            .thenBy { imaxMode == 1 && !it.imax }
++            .thenByDescending { if (sizeMode == 1) it.bytes else 0L }
++            .thenBy { it.resolutionPreference }
++        if (single) return listOfNotNull(candidates.minWithOrNull(comparison)?.stream)
++        return candidates.sortedWith(comparison).map { it.stream }
+     }
+ }
+--- a/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
+@@ -91,4 +91,9 @@
+         if (selection.url != url || System.nanoTime() - selection.startedAt > 120_000_000_000L) return null
+         return playBest(selection.remaining,selection.audio)
++    }
++
++    internal fun listMatches(streams: List<Stream>): List<Stream> {
++        val languages = audioOrder
++        return BestFilters.ranked(streams.filter(::isPlayable), { bestRank(it, languages) })
+     }
+ 
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/SourcePins.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/SourcePins.kt
+@@ -22,4 +22,39 @@
+ import androidx.compose.ui.focus.focusRequester
+ import androidx.compose.ui.window.Dialog
++
++internal enum class SourceSort(val label: String) {
++    DEFAULT("Settings"), BEST("Best match"), QUALITY("Highest quality"),
++    SMALL("Smallest file"), LARGE("Largest file"), ADDON("Add-on order");
++
++    fun next() = entries[(ordinal + 1) % entries.size]
++    companion object {
++        fun restore(raw: String?) = entries.firstOrNull { it.name == raw } ?: DEFAULT
++    }
++}
++
++private val sizePattern = Regex("""(?i)\b(\d+(?:[.,]\d+)?)\s*([kmgt]i?b)\b""")
++internal fun sourceBytes(hint: Long?, label: String): Long? {
++    if (hint != null && hint > 0) return hint
++    val size = sizePattern.find(label) ?: return null
++    val amount = size.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
++    val unit = size.groupValues[2].lowercase()
++    val base = if ('i' in unit) 1024L else 1000L
++    val scale = when (unit.first()) {
++        't' -> base * base * base * base
++        'g' -> base * base * base
++        'm' -> base * base
++        else -> base
++    }
++    return (amount * scale).toLong().takeIf { it > 0 }
++}
++
++internal fun <T> sizeOrder(items: List<T>, descending: Boolean, bytes: (T) -> Long?): List<T> =
++    items.map { it to bytes(it) }.sortedBy { (_, n) ->
++        when {
++            n == null || n <= 0 -> Long.MAX_VALUE
++            descending -> -n
++            else -> n
++        }
++    }.map { it.first }
+ 
+ internal data class PinTarget(val addon: String, val scraper: String? = null) {
+@@ -52,6 +87,7 @@
+ 
+ @Composable
+-internal fun PinMenu(items: List<com.nuvio.tv.domain.model.Stream>, pins: Set<String>, save: (Set<String>) -> Unit) {
++internal fun PinMenu(sort: SourceSort, onSort: (SourceSort) -> Unit, items: List<com.nuvio.tv.domain.model.Stream>, pins: Set<String>, save: (Set<String>) -> Unit) {
+     var open by remember { mutableStateOf(false) }
++    PinAction("Sort · " + sort.label) { onSort(sort.next()) }
+     PinAction(if (pins.isEmpty()) "Pin sources" else "Pinned (${pins.size})") { open = true }
+     if (!open) return
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+@@ -505,5 +505,8 @@
+                 // Right side - Streams container
+                 RightStreamSection(
+-                    pinsMenu = { PinMenu(uiState.allStreams,viewModel.sourcePins.value,viewModel::updateSourcePins) },
++                    pinsMenu = {
++                        PinMenu(viewModel.sourceSort.value, viewModel::changeSort, uiState.allStreams,
++                            viewModel.sourcePins.value, viewModel::updateSourcePins)
++                    },
+                     query = viewModel.sourceQuery.value,
+                     onQuery = viewModel::updateSourceQuery,
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
+@@ -321,4 +321,16 @@
+     private val pinKey = "profile_$playbackProfileId"
+     internal val sourcePins = androidx.compose.runtime.mutableStateOf(pinsStore.getStringSet(pinKey,null).orEmpty().toSet())
++    private val sortKey = "sort_$playbackProfileId"
++    internal val sourceSort = androidx.compose.runtime.mutableStateOf(SourceSort.restore(pinsStore.getString(sortKey, null)))
++    private data class SortedSources(val mode: SourceSort, val input: List<Stream>, val positions: Map<String, Int>)
++    @Volatile private var sortedSources: SortedSources? = null
++    internal fun changeSort(mode: SourceSort) {
++        if (playbackProfileId != currentProfileId.value) return
++        pinsStore.edit().putString(sortKey, mode.name).apply()
++        sourceSort.value = mode
++        sortedSources = null
++        filterByAddon(_uiState.value.selectedAddonFilter, force = true)
++    }
++
+     internal fun updateSourcePins(pins: Set<String>) {
+         if (playbackProfileId != currentProfileId.value) return
+@@ -1598,5 +1610,16 @@
+     private fun viewOf(all: List<Stream>, addonName: String?): List<Stream> {
+         val chosen = matchingSources(all, addonName)
+-        if (!listSortBestFirst || all.isEmpty()) return pinFirst(groupStreamsByProvider(chosen),sourcePins.value,::pinTarget)
++        val mode = sourceSort.value
++        if (all.isEmpty() || mode == SourceSort.ADDON || (mode == SourceSort.DEFAULT && !listSortBestFirst))
++            return pinFirst(groupStreamsByProvider(chosen),sourcePins.value,::pinTarget)
++        if (mode == SourceSort.SMALL || mode == SourceSort.LARGE || mode == SourceSort.BEST) {
++            val cached = sortedSources
++            if (cached == null || cached.mode != mode || cached.input != all) {
++                scheduleListOrder(all)
++                return pinFirst(groupStreamsByProvider(chosen),sourcePins.value,::pinTarget)
++            }
++            val ordered = chosen.sortedBy { cached.positions[it.badgeMergeKey()] ?: Int.MAX_VALUE }
++            return pinFirst(ordered, sourcePins.value, ::pinTarget)
++        }
+         val order = listOrder
+         if (order == null || !order.covers(all)) scheduleListOrder(all)
+@@ -1609,9 +1632,24 @@
+             listOrderJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                 delay(150) // links arrive in bursts: rank once they settle
+-                val order = com.nuvio.tv.core.player.StreamListOrder.of(all, listQualityRules, listLowQuality) { it.badgeMergeKey() }
+-                ensureActive()
+-                listOrder = order
++                val mode = sourceSort.value
++                val sorted = when (mode) {
++                    SourceSort.BEST -> StreamAutoPlaySelector.listMatches(all)
++                    SourceSort.SMALL, SourceSort.LARGE -> sizeOrder(all, mode == SourceSort.LARGE) {
++                        sourceBytes(it.behaviorHints?.videoSize, listOfNotNull(it.title, it.description, it.name).joinToString(" "))
++                    }
++                    else -> null
++                }
++                if (sorted != null) {
++                    val positions = HashMap<String, Int>()
++                    sorted.forEachIndexed { i, item -> positions.getOrPut(item.badgeMergeKey()) { i } }
++                    ensureActive()
++                    sortedSources = SortedSources(mode, all, positions)
++                } else {
++                    val order = com.nuvio.tv.core.player.StreamListOrder.of(all, listQualityRules, listLowQuality) { it.badgeMergeKey() }
++                    ensureActive()
++                    listOrder = order
++                }
+                 updateUiStateIfChanged { state ->
+-                    if (!order.covers(state.allStreams)) return@updateUiStateIfChanged state
++                    if (mode != sourceSort.value || state.allStreams != all) return@updateUiStateIfChanged state
+                     val full = viewOf(state.allStreams, state.selectedAddonFilter)
+                     streamFilterFullList = full
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/stream/SourcePinsTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/stream/SourcePinsTest.kt
+@@ -3,4 +3,17 @@
+ 
+ class SourcePinsTest {
++    @Test fun stableSizesAndPreferences() {
++        assertEquals(9L, sourceBytes(9L, "4 GB"))
++        assertEquals(1500000000L, sourceBytes(null, "File 1,5 GB"))
++        assertEquals(1048576L, sourceBytes(0, "1 MiB"))
++        assertNull(sourceBytes(null, "English 1080p"))
++        val sizes = listOf(null, 3L, 1L, 3L, 0L)
++        assertEquals(listOf(2,1,3,0,4),sizeOrder(sizes.indices.toList(),false){sizes[it]})
++        assertEquals(listOf(1,3,2,0,4),sizeOrder(sizes.indices.toList(),true){sizes[it]})
++        assertEquals(SourceSort.DEFAULT,SourceSort.restore("bad"))
++        assertEquals(SourceSort.DEFAULT,SourceSort.ADDON.next())
++        SourceSort.entries.forEach { assertEquals(it,SourceSort.restore(it.name)) }
++    }
++
+     @Test fun stableOrderAndIsolation() {
+         val a = PinTarget("A","One")
