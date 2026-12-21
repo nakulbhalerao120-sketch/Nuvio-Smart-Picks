@@ -610,17 +610,17 @@
                              LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
-@@ -209,3 +209,3 @@
-                     _uiState.update { current ->
--                        current.copy(watchedMovieIds = ids).withVisibleItems()
-+                        current.copy(watchedMovieIds = ids).withVisibleItems().withVisibleCloudItems()
-                     }
-@@ -217,3 +217,3 @@
-                     _uiState.update { current ->
--                        current.copy(watchedSeriesIds = ids).withVisibleItems()
-+                        current.copy(watchedSeriesIds = ids).withVisibleItems().withVisibleCloudItems()
-                     }
-@@ -1079,5 +1079,55 @@
+@@ -212,2 +212,4 @@
+                         val updated = current.copy(watchedMovieIds = ids)
++                            .let { if (it.cloudSearchQuery.contains("#watched", true) ||
++                                it.cloudSearchQuery.contains("#unwatched", true)) it.withVisibleCloudItems() else it }
+                         if (updated.selectedWatchedFilter == LibraryWatchedFilter.ALL) {
+@@ -226,2 +228,4 @@
+                         val updated = current.copy(watchedSeriesIds = ids)
++                            .let { if (it.cloudSearchQuery.contains("#watched", true) ||
++                                it.cloudSearchQuery.contains("#unwatched", true)) it.withVisibleCloudItems() else it }
+                         if (updated.selectedWatchedFilter == LibraryWatchedFilter.ALL) {
+@@ -1108,5 +1112,55 @@
          } else {
 +            val tokens = query.split(Regex("""\s+""")).distinct()
 +            val tags = tokens.map { it.lowercase() }.filter {
