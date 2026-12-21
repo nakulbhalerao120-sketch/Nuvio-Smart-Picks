@@ -610,32 +610,78 @@
                              LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
-@@ -1078,7 +1078,17 @@
-             typeFiltered
+@@ -209,3 +209,3 @@
+                     _uiState.update { current ->
+-                        current.copy(watchedMovieIds = ids).withVisibleItems()
++                        current.copy(watchedMovieIds = ids).withVisibleItems().withVisibleCloudItems()
+                     }
+@@ -217,3 +217,3 @@
+                     _uiState.update { current ->
+-                        current.copy(watchedSeriesIds = ids).withVisibleItems()
++                        current.copy(watchedSeriesIds = ids).withVisibleItems().withVisibleCloudItems()
+                     }
+@@ -1079,5 +1079,55 @@
          } else {
-+            val terms = query.split(Regex("""\s+""")).distinct()
++            val tokens = query.split(Regex("""\s+""")).distinct()
++            val tags = tokens.map { it.lowercase() }.filter {
++                it in listOf("#movie", "#series", "#watched", "#unwatched") ||
++                    it.startsWith("#genre:") || it.startsWith("#year:")
++            }
++            val terms = tokens.filterNot { it.lowercase() in tags }
 +            val yearToken = Regex("""(?:19|20)[0-9]{2}""")
 +            val years = terms.filter { yearToken.matches(it) }
 +            val words = terms - years.toSet()
 +            val yearPatterns = years.map { Regex("""(?<![0-9])$it(?![0-9])""") }
++            val separators = Regex("""[^\p{L}\p{N}]+""")
++            fun normalizeCloudName(value: String) = value.lowercase().replace(separators, " ").trim()
++            val savedByFirstWord = if (tags.isEmpty()) emptyMap() else allItems.groupBy {
++                normalizeCloudName(it.name).substringBefore(' ')
++            }
++            fun matchesCloudTags(name: String): Boolean {
++                if (tags.isEmpty()) return true
++                val normalized = normalizeCloudName(name)
++                val candidates = savedByFirstWord[normalized.substringBefore(' ')] ?: return false
++                val matches = candidates.filter { entry ->
++                    val title = normalizeCloudName(entry.name)
++                    if (title.isBlank() || !(normalized == title || normalized.startsWith("$title "))) return@filter false
++                    val suffix = normalized.removePrefix(title).trim()
++                    val fileYear = suffix.split(' ').firstOrNull { yearToken.matches(it) }
++                    val release = yearToken.find(entry.releaseInfo.orEmpty())?.value
++                    fileYear == null || release == fileYear
++                }
++                val entry = matches.maxByOrNull { normalizeCloudName(it.name).length } ?: return false
++                if (matches.any { it.id != entry.id && normalizeCloudName(it.name) == normalizeCloudName(entry.name) }) return false
++                val movie = entry.type.equals("movie", true)
++                return tags.all { tag ->
++                    when (tag) {
++                        "#movie" -> movie
++                        "#series" -> entry.type.equals("series", true)
++                        "#watched", "#unwatched" -> (if (movie) entry.id in watchedMovieIds else entry.id in watchedSeriesIds) == (tag == "#watched")
++                        else -> if (tag.startsWith("#genre:")) {
++                            entry.genres.any { normalizeCloudName(it) == normalizeCloudName(tag.substringAfter(':')) }
++                        } else {
++                            yearToken.find(entry.releaseInfo.orEmpty())?.value == tag.substringAfter(':')
++                        }
++                    }
++                }
++            }
              typeFiltered.filter { item ->
 -                item.name.contains(query, ignoreCase = true) ||
 -                    item.files.any { file -> file.name.contains(query, ignoreCase = true) }
 +                val missingWords = words.filterNot { item.name.contains(it, ignoreCase = true) }
 +                val missingYears = yearPatterns.filterNot { it.containsMatchIn(item.name) }
-+                (missingWords.isEmpty() && missingYears.isEmpty()) ||
++                val parentMatches = matchesCloudTags(item.name)
++                (missingWords.isEmpty() && missingYears.isEmpty() && parentMatches) ||
 +                    item.files.any { file ->
 +                        missingWords.all { file.name.contains(it, ignoreCase = true) } &&
-+                            missingYears.all { it.containsMatchIn(file.name) }
++                            missingYears.all { it.containsMatchIn(file.name) } &&
++                            (parentMatches || matchesCloudTags(file.name))
 +                    }
              }
-         }
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
-@@ -954,5 +954,5 @@
-                     if (query.isEmpty()) {
+@@ -955,3 +955,3 @@
                          Text(
 -                            text = stringResource(R.string.cloud_library_search_label),
-+                            text = stringResource(R.string.cloud_library_search_label) + " · 2024",
++                            text = stringResource(R.string.cloud_library_search_label) + " · #movie · #genre:action · #year:2024",
                              style = MaterialTheme.typography.bodyMedium,
-                             color = NuvioTheme.colors.TextTertiary
