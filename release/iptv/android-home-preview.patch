@@ -331,8 +331,8 @@
              .playerSurfaceDragGestures(
 +                pinch = onPinch,
 +                finishPinch = finishZoom,
-                 gestureController = gestureController,
-                 layoutSize = layoutSize,
+                 gestureController = remember(runtime, gestureController) {
+                     gestureController?.let { device ->
 --- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
 @@ -5,4 +5,15 @@
