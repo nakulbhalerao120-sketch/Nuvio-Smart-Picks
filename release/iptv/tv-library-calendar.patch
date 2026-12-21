@@ -608,3 +608,34 @@
 +                            LibraryViewMode.Saved -> stringResource(R.string.library_source_saved) + if (selected) " ▾" else ""
                              LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud)
                              LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
+@@ -1078,7 +1078,17 @@
+             typeFiltered
+         } else {
++            val terms = query.split(Regex("""\s+""")).distinct()
++            val yearToken = Regex("""(?:19|20)[0-9]{2}""")
++            val years = terms.filter { yearToken.matches(it) }
++            val words = terms - years.toSet()
++            val yearPatterns = years.map { Regex("""(?<![0-9])$it(?![0-9])""") }
+             typeFiltered.filter { item ->
+-                item.name.contains(query, ignoreCase = true) ||
+-                    item.files.any { file -> file.name.contains(query, ignoreCase = true) }
++                val missingWords = words.filterNot { item.name.contains(it, ignoreCase = true) }
++                val missingYears = yearPatterns.filterNot { it.containsMatchIn(item.name) }
++                (missingWords.isEmpty() && missingYears.isEmpty()) ||
++                    item.files.any { file ->
++                        missingWords.all { file.name.contains(it, ignoreCase = true) } &&
++                            missingYears.all { it.containsMatchIn(file.name) }
++                    }
+             }
+         }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
+@@ -954,5 +954,5 @@
+                     if (query.isEmpty()) {
+                         Text(
+-                            text = stringResource(R.string.cloud_library_search_label),
++                            text = stringResource(R.string.cloud_library_search_label) + " · 2024",
+                             style = MaterialTheme.typography.bodyMedium,
+                             color = NuvioTheme.colors.TextTertiary

@@ -406,3 +406,32 @@
 +            label = stringResource(Res.string.library_source_saved) + if (selectedMode == LibraryViewMode.Saved) " ▾" else "",
              selected = selectedMode == LibraryViewMode.Saved,
              onClick = { onModeSelected(LibraryViewMode.Saved) },
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+@@ -624,7 +624,17 @@
+                 typeFilteredItems
+             } else {
++                val terms = trimmedQuery.split(Regex("""\s+""")).distinct()
++                val yearToken = Regex("""(?:19|20)[0-9]{2}""")
++                val years = terms.filter { yearToken.matches(it) }
++                val words = terms - years.toSet()
++                val yearPatterns = years.map { Regex("""(?<![0-9])$it(?![0-9])""") }
+                 typeFilteredItems.filter { item ->
+-                    item.name.contains(trimmedQuery, ignoreCase = true) ||
+-                        item.files.any { file -> file.name.contains(trimmedQuery, ignoreCase = true) }
++                    val missingWords = words.filterNot { item.name.contains(it, ignoreCase = true) }
++                    val missingYears = yearPatterns.filterNot { it.containsMatchIn(item.name) }
++                    (missingWords.isEmpty() && missingYears.isEmpty()) ||
++                        item.files.any { file ->
++                            missingWords.all { file.name.contains(it, ignoreCase = true) } &&
++                                missingYears.all { it.containsMatchIn(file.name) }
++                        }
+                 }
+             }
+@@ -731,5 +741,5 @@
+         singleLine = true,
+         shape = RoundedCornerShape(12.dp),
+-        placeholder = { Text(stringResource(Res.string.cloud_library_search_label)) },
++        placeholder = { Text(stringResource(Res.string.cloud_library_search_label) + " · 2024") },
+         leadingIcon = {
+             Icon(
