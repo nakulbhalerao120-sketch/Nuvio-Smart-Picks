@@ -102,7 +102,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Library Calendar** — Android LibraryScreen already routes to CalendarRepository with library items. TV Library opens Calendar with a Library filter for saved series episodes. Check remote focus and release date coverage on devices.
 - **WeTrakr Library** — No dedicated WeTrakr Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
 - **AniList Library** — Partial. Watch Stats on both platforms offers public anime lists by username, 20 per page, with progress, status and score. No stored username, private lists, sign-in or write sync. Live service and hardware verification pending.
-- **PublicMetaDB Library** — No dedicated PublicMetaDB Library implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
+- **PublicMetaDB Library** — Android and Fire TV Watch Stats open a read-only list browser with paged list items and viewing history. Account testing pending.
 
 ### Downloads
 
@@ -115,7 +115,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 
 - **AniList** — SIMKL ID mapping in mobile SimklSyncModels and TV SimklEntryIndex does not provide direct sign-in. Direct account sync remains outstanding.
 - **WeTrakr** — No dedicated WeTrakr implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
-- **PublicMetaDB** — No dedicated PublicMetaDB implementation found in either native Kotlin tree. Account integration and library UI remain outstanding.
+- **PublicMetaDB** — Session-only API key entered in the browser dialog. No persistent account, progress sync or writes yet.
 - **Sign in with a code** — Android SIMKL now offers a device code below the disconnected provider card alongside browser login. Adapted Enhanced 0fd2c288 device grant with memory-only code, expiry, slow-down and profile guard. Fire TV retains SimklAuthRepository PIN login. Live account verification pending.
 
 ### Navigation & settings
@@ -208,3 +208,5 @@ Android beta.146 adapts Enhanced ProfileBiometricAuth from 0fd2c288. Test cancel
 Android beta.147 and TV 1224 align Watch Stats title balance with Enhanced 0fd2c288. Count completed movies, completed series and series with two different episodes played. Include percentages for the active profile. Enhanced Glass UI remains Android mobile only.
 
 Android beta.148 and Fire TV 1225 adapt public AniList browsing with on-demand loading and response fixtures. Enhanced Glass UI remains Android mobile only.
+
+Android beta.149 and Fire TV 1226 adapt Enhanced 0fd2c288 PublicMetaDbApiClient and SyncRepository read paths. Test list and history pagination with an authorized account. Enhanced Glass UI remains Android mobile only.

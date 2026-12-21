@@ -286,7 +286,7 @@
      val profileReady = profileManager.activeProfileReady
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
-@@ -187,6 +187,22 @@
+@@ -187,6 +187,23 @@
          if (profile == null) {
              StatsNote(stringResource(R.string.watch_stats_loading))
          } else {
@@ -294,6 +294,7 @@
 +                androidx.compose.runtime.key(profile.id) {
 +                val episodes by viewModel.upcoming.collectAsStateWithLifecycle(initialValue = emptyList())
 +                AnimeBrowser()
++                PublicMetaBrowser()
 +                InsightPages("upcoming episodes", episodes)
 +                val libraryText by androidx.compose.runtime.remember(viewModel, profile.id) { viewModel.currentLibrarySummary(profile.id) }.collectAsStateWithLifecycle(initialValue = null)
 +                libraryText?.let { (summary, rows) ->
@@ -311,13 +312,25 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,138 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun listAndHistoryResponses() {
++        val page = parseMetaPage("""{"lists":[{"id":5,"name":"Films","item_count":2}],"total_pages":2}""", MetaTarget())
++        assertEquals(MetaPage(listOf(MetaEntry("Films (2)", "5")), true), page)
++        val history = parseMetaPage("""{"watched_history":[{"media":{"title":"Test"},"season":1,"episode":2}]}""", MetaTarget(watched = true))
++        assertEquals("Test · S1 E2", history.entries.single().label)
++        assertEquals(false, history.more)
++    }
++    @Test fun safeListPaths() {
++        assertEquals("/api/external/lists/a-1/items?page=2&perPage=25", MetaTarget("a-1", page = 2).path())
++        check(runCatching { MetaTarget("../other").path() }.isFailure)
++        check(runCatching { parseMetaPage("""{"error":"denied"}""", MetaTarget()) }.isFailure)
++    }
 +    @Test fun publicAnimePageHandlesMissingTitlesAndTotals() {
 +        val page = parseAnimePage("""{"data":{"Page":{"pageInfo":{"hasNextPage":true},"mediaList":[null,
 +            {"progress":3,"status":"CURRENT","score":0,"media":{"episodes":null,"title":{"english":null,"romaji":"Test"}}}]}}}""")
@@ -558,6 +571,163 @@
 +            connection.outputStream.use { it.write(body.encodeToByteArray()) }
 +            check(connection.responseCode == 200)
 +            parseAnimePage(connection.inputStream.bufferedReader().use { it.readText() })
++        } finally {
++            connection.disconnect()
++        }
++    }
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/PublicMetaBrowser.kt
+@@ -0,0 +1,154 @@
++package com.nuvio.tv.ui.screens.account
++
++import androidx.compose.runtime.*
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.material3.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.window.Dialog
++import kotlinx.serialization.json.*
++
++internal data class MetaEntry(val label: String, val id: String?)
++internal data class MetaPage(val entries: List<MetaEntry>, val more: Boolean)
++internal data class MetaTarget(val listId: String? = null, val watched: Boolean = false, val page: Int = 1) {
++    fun path(): String {
++        require(page in 1..1000)
++        val section = when {
++            watched -> "watched"
++            listId == null -> "lists"
++            else -> {
++                require(listId.matches(Regex("[A-Za-z0-9_-]{1,128}")))
++                "lists/$listId/items"
++            }
++        }
++        return "/api/external/$section?page=$page&perPage=25"
++    }
++}
++
++internal fun parseMetaPage(body: String, target: MetaTarget): MetaPage {
++    val root = Json.parseToJsonElement(body)
++    val obj = root as? JsonObject
++    val items = root as? JsonArray ?: listOf("items","results","data","watched_history","lists")
++        .firstNotNullOfOrNull { obj?.get(it) as? JsonArray } ?: error("Invalid list")
++    fun JsonObject.field(vararg names: String) = names.firstNotNullOfOrNull {
++        (get(it) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
++    }
++    val pages = obj?.field("totalPages","total_pages")?.toIntOrNull()
++    val entries = items.mapNotNull { raw ->
++        val row = raw as? JsonObject ?: return@mapNotNull null
++        val media = row["media"] as? JsonObject
++        val title = row.field("name","title") ?: media?.field("title","name")
++        if (target.listId == null && !target.watched) {
++            val id = row.field("id") ?: return@mapNotNull null
++            val count = row.field("item_count","items_count","itemCount")
++            MetaEntry((title ?: "Watchlist") + (count?.let { " ($it)" } ?: ""), id)
++        } else {
++            val name = title ?: row.field("tmdb_id","tmdbId")?.let { "TMDB $it" } ?: return@mapNotNull null
++            val season = row.field("season","season_number")
++            val episode = row.field("episode","episode_number")
++            val detail = if (season != null && episode != null) "S$season E$episode" else row.field("year")
++            MetaEntry(listOfNotNull(name, detail).joinToString(" · "), null)
++        }
++    }
++    return MetaPage(entries, target.page < 1000 && items.isNotEmpty() && (pages?.let { target.page < it } ?: (items.size >= 25)))
++}
++
++@Composable
++private fun MetaButton(label: String, click: () -> Unit) {
++    androidx.tv.material3.Button(onClick = click) { androidx.tv.material3.Text(label) }
++}
++
++@Composable
++internal fun PublicMetaBrowser() {
++    var open by remember { mutableStateOf(false) }
++    MetaButton("PublicMetaDB library") { open = true }
++    if (!open) return
++    var credential by remember { mutableStateOf("") }
++    var target by remember { mutableStateOf<MetaTarget?>(null) }
++    var result by remember { mutableStateOf<MetaPage?>(null) }
++    var error by remember { mutableStateOf(false) }
++    var listPage by remember { mutableStateOf(1) }
++    fun load(next: MetaTarget?) {
++        if (next == target) return
++        error = false
++        result = null
++        target = next
++    }
++    LaunchedEffect(target) {
++        val request = target ?: return@LaunchedEffect
++        try {
++            result = fetchMetaPage(credential.trim(), request)
++        } catch (cancel: kotlinx.coroutines.CancellationException) {
++            throw cancel
++        } catch (_: Exception) {
++            error = true
++            target = null
++        }
++    }
++    Dialog(onDismissRequest = { open = false }) {
++        Surface(shape = MaterialTheme.shapes.large) {
++            Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(16.dp)) {
++                val current = target
++                if (current == null) {
++                    OutlinedTextField(value = credential, onValueChange = { credential = it.take(1024) },
++                        label = { Text("PublicMetaDB API key") }, singleLine = true,
++                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
++                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
++                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
++                    Text("Read only. Closing clears the key.")
++                    if (error) Text("Could not load the library. Check your key or retry later.")
++                }
++                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                    if (credential.isNotBlank() && (current == null || current.watched || current.listId != null))
++                        MetaButton("Lists") { load(MetaTarget(page = listPage)) }
++                    if (credential.isNotBlank() && current?.watched != true)
++                        MetaButton("History") { load(MetaTarget(watched = true)) }
++                    MetaButton("Close") { open = false }
++                }
++                val data = result
++                if (current != null && data == null) Text("Loading…")
++                if (current != null && data != null) {
++                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                        if (current.page > 1) MetaButton("Previous") { load(current.copy(page = current.page - 1)) }
++                        Text("Page ${current.page}")
++                        if (data.more) MetaButton("Next") { load(current.copy(page = current.page + 1)) }
++                    }
++                    if (data.entries.isEmpty()) Text("No entries on this page.")
++                    LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                        items(data.entries) { entry ->
++                            if (entry.id != null) MetaButton(entry.label) {
++                                listPage = current.page
++                                load(MetaTarget(listId = entry.id))
++                            } else {
++                                var expanded by remember(entry) { mutableStateOf(false) }
++                                androidx.tv.material3.Button(onClick = { expanded = !expanded }) {
++                                    androidx.tv.material3.Text(entry.label, maxLines = if (expanded) Int.MAX_VALUE else 1)
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++internal suspend fun fetchMetaPage(apiKey: String, target: MetaTarget): MetaPage =
++    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++        require(apiKey.isNotEmpty() && apiKey.all { it.code in 33..126 })
++        val connection = java.net.URL("https://publicmetadb.com" + target.path()).openConnection() as java.net.HttpURLConnection
++        try {
++            connection.instanceFollowRedirects = false
++            connection.useCaches = false
++            connection.connectTimeout = 10000
++            connection.readTimeout = 15000
++            connection.setRequestProperty("Accept", "application/json")
++            connection.setRequestProperty("Authorization", "Bearer $apiKey")
++            check(connection.responseCode == 200)
++            parseMetaPage(connection.inputStream.bufferedReader().use { it.readText() }, target)
 +        } finally {
 +            connection.disconnect()
 +        }

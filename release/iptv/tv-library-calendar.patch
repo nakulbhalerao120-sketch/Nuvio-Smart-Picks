@@ -82,3 +82,123 @@
 +        assertFalse(isSavedEpisode(CalendarKind.EPISODE, setOf(CalendarReason.WATCHING)))
 +    }
 +}
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -81,4 +81,5 @@
+ import androidx.compose.material.icons.filled.Pause
+ import androidx.compose.material.icons.filled.PlayArrow
++import androidx.compose.material.icons.filled.Settings
+ import androidx.compose.material.icons.filled.SkipNext
+ import androidx.compose.material.icons.filled.Speed
+@@ -1681,4 +1682,30 @@
+         }
+ 
++        val optionsOpen = remember { mutableStateOf(false) }
++        if (optionsOpen.value) {
++            val first = remember { FocusRequester() }
++            androidx.compose.ui.window.Dialog(
++                onDismissRequest = { optionsOpen.value = false },
++                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
++            ) {
++                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
++                    Column(Modifier.fillMaxWidth(.64f).fillMaxHeight().background(Color(0xFF121419)).padding(16.dp)) {
++                        val night = uiState.nightMode
++                        androidx.tv.material3.Button(
++                            modifier = Modifier.focusRequester(first),
++                            onClick = {
++                                val modes = com.nuvio.tv.data.local.NightMode.values()
++                                viewModel.onEvent(PlayerEvent.OnSetNightMode(modes[(night.ordinal + 1) % modes.size]))
++                            }
++                        ) { Text("Night mode · " + night.name) }
++                        Box(Modifier.weight(1f).padding(top = 12.dp)) {
++                            com.nuvio.tv.ui.screens.settings.PlaybackSettingsContent()
++                        }
++                    }
++                }
++                LaunchedEffect(first) { first.requestFocus() }
++            }
++        }
++
+         // Controls overlay
+         AnimatedVisibility(
+@@ -1690,4 +1717,5 @@
+             val context = LocalContext.current
+             PlayerControlsOverlay(
++                onPlayerOptions = { optionsOpen.value = true },
+                 uiState = uiState,
+                 playerBadges = playerBadges,
+@@ -3032,4 +3060,5 @@
+ @Composable
+ private fun PlayerControlsOverlay(
++    onPlayerOptions: () -> Unit,
+     uiState: PlayerUiState,
+     playerBadges: List<StreamBadge>,
+@@ -3288,4 +3317,13 @@
+                         onClick = onPlayPause,
+                         focusRequester = playPauseFocusRequester,
++                        upFocusRequester = progressUpTarget,
++                        onDownKey = onHideControls,
++                        onFocused = onResetHideTimer
++                    )
++
++                    ControlButton(
++                        icon = Icons.Default.Settings,
++                        contentDescription = "Player settings",
++                        onClick = onPlayerOptions,
+                         upFocusRequester = progressUpTarget,
+                         onDownKey = onHideControls,
+@@ -3672,4 +3710,5 @@
+     contentColor: Color = Color.White
+ ) {
++    val focused = remember { mutableStateOf(false) }
+     IconButton(
+         onClick = onClick,
+@@ -3711,4 +3750,5 @@
+             }
+             .onFocusChanged {
++                focused.value = it.isFocused
+                 if (it.isFocused) onFocused?.invoke()
+             },
+@@ -3721,4 +3761,15 @@
+         shape = IconButtonDefaults.shape(shape = CircleShape)
+     ) {
++        if (focused.value) {
++            val shift = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.roundToPx() }
++            androidx.compose.ui.window.Popup(
++                alignment = Alignment.TopCenter,
++                offset = androidx.compose.ui.unit.IntOffset(0, -shift),
++                properties = androidx.compose.ui.window.PopupProperties(focusable = false)
++            ) {
++                Text(contentDescription, color = Color.White, maxLines = 1,
++                    modifier = Modifier.background(Color.Black).padding(horizontal = 10.dp, vertical = 4.dp))
++            }
++        }
+         if (iconPainter != null) {
+             Icon(
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt
+@@ -604,9 +604,13 @@
+             }
+ 
+-            if (savedSource == null && !autoPlayHandledForSession && playerSettings.streamReuseLastLinkEnabled) {
++            if (!autoPlayHandledForSession && playerSettings.streamReuseLastLinkEnabled) {
+                 val cached = streamLinkCacheDataStore.getValid(
+                     contentKey = streamCacheKey,
+                     maxAgeMs = playerSettings.streamReuseLastLinkCacheHours * 60L * 60L * 1000L
+-                )
++                )?.takeIf { link ->
++                    savedSource == null || (resumeKey != null && ResumeIdentity.choose(
++                        resumeKey, savedSource, listOf(link), exactOnly = true
++                    ) { PlayedSource(it.url,it.addonName,null,it.streamDescription,it.infoHash,it.fileIdx,it.streamName) } != null)
++                }
+                 // A Usenet release opens again like a chosen result, with today's providers, unless
+                 // it has failed since or no provider is enabled; the list then shows as usual.
+@@ -836,6 +840,6 @@
+                 // picks from whatever is available.
+                 val shouldAutoSelect = !autoPlayHandledForSession && !resolvedAutoPlayTarget && isAllLoaded
+-                val previous = if (shouldAutoSelect && savedSource != null && resumeKey != null)
+-                    ResumeIdentity.choose(resumeKey,savedSource,allStreams) {
++                val previous = if (!autoPlayHandledForSession && !resolvedAutoPlayTarget && savedSource != null && resumeKey != null)
++                    ResumeIdentity.choose(resumeKey,savedSource,allStreams, exactOnly = !isAllLoaded) {
+                         PlayedSource(it.url,it.addonName,it.behaviorHints?.filename,it.description,it.infoHash,it.fileIdx,it.name)
+                     } else null
