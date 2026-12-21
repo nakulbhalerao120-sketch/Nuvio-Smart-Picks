@@ -492,3 +492,62 @@
 +
      @Test fun stableOrderAndIsolation() {
          val a = PinTarget("A","One")
+--- a/app/src/main/java/com/nuvio/tv/ui/components/NuvioDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/NuvioDialog.kt
+@@ -6,4 +6,6 @@
+ import android.os.SystemClock
+ import android.view.KeyEvent as AndroidKeyEvent
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+@@ -57,4 +59,5 @@
+     contentSpacing: Dp = NuvioTheme.spacing.lg,
+     backgroundContent: @Composable BoxScope.() -> Unit = {},
++    scrollContent: Boolean = false,
+     content: @Composable ColumnScope.() -> Unit
+ ) {
+@@ -102,4 +105,5 @@
+                 modifier = Modifier
+                     .fillMaxWidth()
++                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                     .padding(contentPadding),
+                 verticalArrangement = Arrangement.spacedBy(contentSpacing)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt
+@@ -658,4 +658,5 @@
+             }
+             NuvioDialog(
++                scrollContent = true,
+                 onDismiss = { longPressedProfile = null },
+                 title = stringResource(R.string.profile_selection_options_title),
+@@ -845,4 +846,5 @@
+             }
+             NuvioDialog(
++                scrollContent = true,
+                 onDismiss = { profileToDelete = null },
+                 title = stringResource(R.string.profile_delete_confirm_title),
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ServerSignInDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ServerSignInDialog.kt
+@@ -63,4 +63,5 @@
+ 
+     NuvioDialog(
++        scrollContent = true,
+         onDismiss = { if (!state.connecting) onDismiss() },
+         title = stringResource(R.string.servers_sign_in_title, provider.displayName),
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ExperienceModeConfirmationDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ExperienceModeConfirmationDialog.kt
+@@ -35,4 +35,5 @@
+ 
+     NuvioDialog(
++        scrollContent = true,
+         onDismiss = onDismiss,
+         title = stringResource(
+--- a/app/src/main/java/com/nuvio/tv/ui/components/PlayManualOverrideDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/PlayManualOverrideDialog.kt
+@@ -34,4 +34,5 @@
+ 
+     NuvioDialog(
++        scrollContent = true,
+         onDismiss = onDismiss,
+         title = title,

@@ -598,3 +598,275 @@
 +@Composable
  private fun PlayerAction(
      description: String,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Dialog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Dialog.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.app.core.ui
+ 
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.BorderStroke
+ import androidx.compose.foundation.background
+@@ -51,4 +53,5 @@
+     message: String? = null,
+     properties: DialogProperties = DialogProperties(),
++    scrollContent: Boolean = false,
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
+@@ -65,5 +68,7 @@
+         ) {
+             Column(
+-                modifier = Modifier.padding(tokens.spacing.dialogPadding),
++                modifier = Modifier
++                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
++                    .padding(tokens.spacing.dialogPadding),
+                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
+             ) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/BottomSheet.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/BottomSheet.kt
+@@ -1,4 +1,6 @@
+ package com.nuvio.app.core.ui
+ 
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+@@ -45,4 +47,5 @@
+     showDragHandle: Boolean = true,
+     fullHeight: Boolean = false,
++    scrollContent: Boolean = false,
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
+@@ -80,5 +83,9 @@
+                         NuvioBottomSheetDragHandle(Modifier.align(Alignment.CenterHorizontally))
+                     }
+-                    content()
++                    if (scrollContent && !fullHeight) {
++                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
++                    } else {
++                        content()
++                    }
+                 }
+             }
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileSwitcherTab.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/ProfileSwitcherTab.kt
+@@ -31,4 +31,5 @@
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.verticalScroll
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.material.icons.Icons
+@@ -437,5 +438,8 @@
+                             .padding(tokens.spacing.sheetPadding),
+                     ) {
+-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
++                        Column(
++                            modifier = Modifier.verticalScroll(rememberScrollState()),
++                            horizontalAlignment = Alignment.CenterHorizontally,
++                        ) {
+                             Row(
+                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/EpisodeWatchedActionSheet.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/EpisodeWatchedActionSheet.kt
+@@ -225,4 +225,5 @@
+ 
+     NuvioModalBottomSheet(
++        scrollContent = true,
+         onDismissRequest = {
+             coroutineScope.launch {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadActionSheet.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadActionSheet.kt
+@@ -64,4 +64,5 @@
+ 
+     NuvioModalBottomSheet(
++        scrollContent = true,
+         onDismissRequest = {
+             coroutineScope.launch {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/PinEntryDialog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/profiles/PinEntryDialog.kt
+@@ -68,4 +68,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+     ) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AudioSyncPlaybackSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AudioSyncPlaybackSettings.kt
+@@ -130,4 +130,5 @@
+ ) {
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.audio_sync_sampling_title),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ContinueWatchingSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ContinueWatchingSettingsPage.kt
+@@ -399,4 +399,5 @@
+ ) {
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_continue_watching_click_action_title),
+@@ -444,4 +445,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_continue_watching_sort_mode_title),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt
+@@ -194,4 +194,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_hold_speed),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackPlayerSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackPlayerSettings.kt
+@@ -169,4 +169,5 @@
+ ) {
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_player_preference),
+@@ -213,4 +214,5 @@
+ ) {
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_external_player_app),
+@@ -266,4 +268,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_engine),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackSkipSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackSkipSettings.kt
+@@ -156,4 +156,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_anime_skip_client_id),
+@@ -210,4 +211,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = { if (!isVerifying) onDismiss() },
+         title = stringResource(Res.string.settings_playback_introdb_api_key),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamDialogs.kt
+@@ -72,4 +72,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_stream_selection_mode),
+@@ -150,4 +151,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_source_scope),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackStreamSettings.kt
+@@ -416,4 +416,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_last_link_cache_duration),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackSubtitleSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackSubtitleSettings.kt
+@@ -277,4 +277,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_render_scale),
+@@ -322,4 +323,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_render_mode),
+@@ -358,4 +360,5 @@
+ ) {
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = title,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackUpNextSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackUpNextSettings.kt
+@@ -263,4 +263,5 @@
+     if (showDialog) {
+         DialogSurface(
++            scrollContent = true,
+             onDismissRequest = { showDialog = false },
+             title = stringResource(Res.string.settings_watched_threshold_title),
+@@ -304,4 +305,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_threshold_mode),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackVideoSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PlaybackVideoSettings.kt
+@@ -236,4 +236,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_playback_decoder_priority),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SimklSyncInfoDialog.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SimklSyncInfoDialog.kt
+@@ -33,4 +33,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_simkl_sync_info_title),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/StreamsSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/StreamsSettingsPage.kt
+@@ -257,4 +257,5 @@
+     val tokens = MaterialTheme.nuvio
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_stream_background_title),
+@@ -307,4 +308,5 @@
+     val selected = imports.firstOrNull { it.sourceUrl.equals(selectedSource, ignoreCase = true) }?.sourceUrl.orEmpty()
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_stream_player_badges_title),
+@@ -356,4 +358,5 @@
+     val tokens = MaterialTheme.nuvio
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.settings_stream_badge_position_dialog_title),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -1120,4 +1120,5 @@
+ 
+     NuvioModalBottomSheet(
++        scrollContent = true,
+         onDismissRequest = {
+             coroutineScope.launch {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tracking/RewatchPromptHost.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tracking/RewatchPromptHost.kt
+@@ -27,4 +27,5 @@
+ 
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = SimklRewatchConsentRepository::dismiss,
+         title = stringResource(Res.string.rewatch_prompt_title),
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterBanner.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/updater/AppUpdaterBanner.kt
+@@ -367,4 +367,5 @@
+ ) {
+     DialogSurface(
++        scrollContent = true,
+         onDismissRequest = onDismiss,
+         title = stringResource(Res.string.updates_title_allow_installs),
