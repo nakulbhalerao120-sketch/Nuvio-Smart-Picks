@@ -551,3 +551,60 @@
 +        scrollContent = true,
          onDismiss = onDismiss,
          title = title,
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/TrackingSettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/TrackingSettingsScreen.kt
+@@ -879,4 +879,25 @@
+ 
+ @Composable
++internal fun SavedLibraryPicker(
++    dismiss: () -> Unit,
++    tracking: TrackingSettingsViewModel = hiltViewModel()
++) {
++    val state by tracking.uiState.collectAsStateWithLifecycle()
++    SettingsSingleChoiceDialog(
++        title = stringResource(R.string.trakt_library_source_dialog_title),
++        subtitle = stringResource(R.string.tracking_library_source_dialog_subtitle),
++        options = state.availableLibrarySourceModes.map { SettingsPickerOption(it, librarySourceLabel(it)) },
++        selectedValue = state.librarySourceMode,
++        onOptionSelected = {
++            tracking.selectLibrarySourceMode(it)
++            dismiss()
++        },
++        onDismiss = dismiss,
++        width = 620.dp,
++        maxHeight = 340.dp
++    )
++}
++
++@Composable
+ private fun librarySourceLabel(mode: LibrarySourceMode): String = when (mode) {
+     LibrarySourceMode.TRAKT -> stringResource(R.string.trakt_name)
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
+@@ -149,4 +149,8 @@
+     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
+     var expandedPicker by remember { mutableStateOf<String?>(null) }
++    var choosingSavedSource by remember { mutableStateOf(false) }
++    if (choosingSavedSource) {
++        com.nuvio.tv.ui.screens.settings.SavedLibraryPicker(dismiss = { choosingSavedSource = false })
++    }
+     var selectedViewMode by rememberSaveable { mutableStateOf(LibraryViewMode.Saved) }
+     val servers by serversViewModel.servers.collectAsState()
+@@ -378,5 +382,9 @@
+                 primaryFocusRequester = primaryFocusRequester,
+                 onSelected = { mode ->
+-                    selectedViewMode = mode
++                    if (mode == LibraryViewMode.Saved && viewMode == mode) {
++                        choosingSavedSource = true
++                    } else {
++                        selectedViewMode = mode
++                    }
+                     expandedPicker = null
+                 },
+@@ -777,5 +785,5 @@
+                     Text(
+                         text = when (mode) {
+-                            LibraryViewMode.Saved -> stringResource(R.string.library_source_saved)
++                            LibraryViewMode.Saved -> stringResource(R.string.library_source_saved) + if (selected) " ▾" else ""
+                             LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud)
+                             LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)

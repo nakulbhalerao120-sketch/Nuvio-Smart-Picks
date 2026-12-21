@@ -351,3 +351,58 @@
 +
      @Test fun shortcutCyclesAndMigration() {
          assertEquals(listOf(3,6,9,0), listOf(0,3,6,9).map(::nextBoost))
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingSettingsPage.kt
+@@ -540,4 +540,23 @@
+ 
+ @Composable
++internal fun SavedLibraryPicker(selected: LibrarySourceMode, dismiss: () -> Unit) {
++    val trakt by com.nuvio.app.features.trakt.TraktAuthRepository.uiState.collectAsStateWithLifecycle()
++    val simkl by SimklAuthRepository.uiState.collectAsStateWithLifecycle()
++    val mdb by remember { MdbListTracker.ensureLoaded(); MdbListTracker.isAuthenticated }.collectAsStateWithLifecycle()
++    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
++        TrackingAdaptivePicker(
++            isTablet = maxWidth >= 600.dp,
++            title = stringResource(Res.string.trakt_library_source_dialog_title),
++            subtitle = stringResource(Res.string.trakt_library_source_dialog_subtitle),
++            selectedValue = selected,
++            options = librarySourceOptions(trakt.mode == TraktConnectionMode.CONNECTED,
++                simkl.mode == SimklConnectionMode.CONNECTED, mdb),
++            onSelected = TrackingSettingsRepository::setLibrarySourceMode,
++            onDismiss = dismiss,
++        )
++    }
++}
++
++@Composable
+ private fun librarySourceOptions(
+     traktConnected: Boolean,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+@@ -152,4 +152,8 @@
+     }.collectAsStateWithLifecycle()
+     val hasServers = serversUiState.connections.any { it.enabled }
++    var choosingSavedSource by remember { mutableStateOf(false) }
++    if (choosingSavedSource) {
++        com.nuvio.app.features.settings.SavedLibraryPicker(uiState.sourceMode) { choosingSavedSource = false }
++    }
+     var sourceModeName by rememberSaveable { mutableStateOf(LibraryViewMode.Saved.name) }
+     val sourceMode = remember(sourceModeName, hasServers) {
+@@ -403,5 +407,9 @@
+                             showServers = hasServers,
+                             onModeSelected = { mode ->
+-                                sourceModeName = mode.name
++                                if (mode == LibraryViewMode.Saved && sourceMode == mode) {
++                                    choosingSavedSource = true
++                                } else {
++                                    sourceModeName = mode.name
++                                }
+                             },
+                             modifier = Modifier.padding(horizontal = 16.dp),
+@@ -774,5 +782,5 @@
+     ) {
+         LibraryChip(
+-            label = stringResource(Res.string.library_source_saved),
++            label = stringResource(Res.string.library_source_saved) + if (selectedMode == LibraryViewMode.Saved) " ▾" else "",
+             selected = selectedMode == LibraryViewMode.Saved,
+             onClick = { onModeSelected(LibraryViewMode.Saved) },
