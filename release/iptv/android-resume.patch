@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/resume/ResumeCore.kt
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,70 @@
 +package com.nuvio.resume
 +
 +// The only values sent to the sync service are scoped SHA-256 fingerprints.
@@ -66,13 +66,14 @@
 +}
 +
 +internal interface ResumeStore {
++    fun localHint(profile: Int, key: String): String? = null
 +    fun played(profile: Int, key: String, source: PlayedSource)
 +    suspend fun get(profile: Int, key: String): String?
 +}
 +internal object ResumeBridge { var store: ResumeStore? = null }
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/resume/ResumeVault.kt
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,71 @@
 +package com.nuvio.resume
 +
 +import kotlinx.coroutines.*
@@ -128,6 +129,11 @@
 +        }
 +    }
 +
++    override fun localHint(profile: Int, key: String): String? {
++        if (profile != currentProfile()) return null
++        val account = runCatching { login() }.getOrElse { return null }
++        return prefs.getString(ResumeIdentity.digest(account?.first ?: "local") + key,null)
++    }
 +    override suspend fun get(profile: Int, key: String): String? = withContext(Dispatchers.IO) {
 +        if (profile != currentProfile()) return@withContext null
 +        val account = runCatching { login() }.getOrNull()
@@ -141,7 +147,7 @@
 +}
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/resume/ResumeIdentityTest.kt
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,27 @@
 +package com.nuvio.resume
 +
 +import kotlin.test.*
@@ -158,6 +164,8 @@
 +            val a = PlayedSource("https://example.org/play?a","A","episode02.mkv",null,null,null,null)
 +            val b = a.copy(url="https://example.org/play?b")
 +            val saved = ResumeIdentity.encode(key,a)!!
++            assertNull(ResumeIdentity.choose(key,"",listOf(a)){it})
++            assertNull(ResumeIdentity.choose(ResumeIdentity.key(2,"tt1",1,2,"series")!!,saved,listOf(a)){it})
 +            assertEquals(a, ResumeIdentity.choose(key,saved,listOf(b,a)){it})
 +            assertEquals(b, ResumeIdentity.choose(key,saved,listOf(b)){it})
 +            assertNull(ResumeIdentity.choose(key,saved,listOf(b,b.copy(url="https://example.org/c"))){it})

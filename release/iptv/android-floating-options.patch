@@ -500,3 +500,56 @@
              title = title,
              streamTitle = activeStreamTitle,
              providerName = activeProviderName,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamCard.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamCard.kt
+@@ -46,4 +46,5 @@
+ import com.nuvio.app.features.usenet.isLabelBadge
+ 
++internal val LocalLastPlayback = androidx.compose.runtime.compositionLocalOf<StreamItem?> { null }
+ internal val LocalStreamHighlight = staticCompositionLocalOf<(StreamItem) -> String?> { { null } }
+ 
+@@ -70,4 +71,5 @@
+     outlined: Boolean = false,
+ ) {
++    val lastPlayback = LocalLastPlayback.current == stream
+     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
+     val cardShape = RoundedCornerShape(12.dp)
+@@ -131,4 +133,8 @@
+                     Spacer(modifier = Modifier.width(8.dp))
+                     CurrentStreamBadge(label = currentLabel)
++                }
++                if (lastPlayback) {
++                    Spacer(modifier = Modifier.width(8.dp))
++                    CurrentStreamBadge(label = "Last used")
+                 }
+                 if (partyLabel != null) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -336,4 +336,21 @@
+         val isTabletLayout = maxWidth >= 768.dp
+ 
++        val candidates = uiState.allStreams
++        val previous by androidx.compose.runtime.produceState<StreamItem?>(
++            null, downloadProfileId, parentMetaId, videoId, seasonNumber, episodeNumber, type, downloadMode, candidates
++        ) {
++            value = null
++            if (!downloadMode && candidates.isNotEmpty()) {
++                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
++                    val key = com.nuvio.resume.ResumeIdentity.key(downloadProfileId, parentMetaId.ifBlank { videoId },
++                        seasonNumber, episodeNumber, type) ?: return@withContext null
++                    val hint = com.nuvio.resume.ResumeBridge.store?.localHint(downloadProfileId, key) ?: return@withContext null
++                    com.nuvio.resume.ResumeIdentity.choose(key, hint, candidates) {
++                        com.nuvio.resume.PlayedSource(it.url,it.addonName,it.behaviorHints.filename,it.description,it.infoHash,it.fileIdx,it.name)
++                    }
++                }
++            }
++        }
++        CompositionLocalProvider(LocalLastPlayback provides previous) {
+         if (isTabletLayout) {
+             TabletStreamsLayout(
+@@ -379,4 +396,5 @@
+             )
+         }
++        }
+ 
+         Row(
