@@ -417,10 +417,11 @@
                          displayedPositionMs = displayedPositionMs,
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
-@@ -15,4 +15,5 @@
+@@ -15,5 +15,6 @@
  import androidx.compose.foundation.rememberScrollState
  import androidx.compose.material.icons.Icons
 +import androidx.compose.material.icons.rounded.Settings
+ import androidx.compose.material.icons.filled.PictureInPictureAlt
  import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
  import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 @@ -104,4 +105,5 @@
