@@ -1214,3 +1214,117 @@
 +    return candidates.filter { year == null || yearRegex.find(release(it).orEmpty())?.value == year }
 +        .distinctBy(identity).singleOrNull()
 +}
+--- a/app/src/main/java/com/nuvio/tv/core/streams/StreamBadgeRules.kt
++++ b/app/src/main/java/com/nuvio/tv/core/streams/StreamBadgeRules.kt
+@@ -313,6 +313,8 @@
+         return matched.values.toList()
+     }
+ 
++    private val matchCache = BadgeMatchCache<StreamBadge>()
++
+     fun matchedBadgesPooled(
+         stream: Stream,
+         filters: List<CompiledStreamBadgeFilter>,
+@@ -322,6 +324,16 @@
+         val candidates = badgeMatchCandidates(stream)
+         if (candidates.isEmpty()) return emptyList()
+ 
++        return matchCache.match(filters, candidates) {
++            matchPooledCandidates(candidates, filters, pool)
++        }
++    }
++
++    private fun matchPooledCandidates(
++        candidates: List<String>,
++        filters: List<CompiledStreamBadgeFilter>,
++        pool: HashMap<String, StreamBadge>
++    ): List<StreamBadge> {
+         // Fast path: collect matches without allocating a map when possible.
+         var firstMatch: StreamBadge? = null
+         var matched: LinkedHashMap<String, StreamBadge>? = null
+@@ -329,7 +341,7 @@
+         filters.forEach { filter ->
+             if (matchesAnyCandidateReusable(filter, candidates)) {
+                 val key = filter.badge.dedupeKey()
+-                val pooled = pool.getOrPut(key) { filter.badge }
++                val pooled = pool[key] ?: filter.badge
+                 when {
+                     firstMatch == null && matched == null -> {
+                         firstMatch = pooled
+@@ -490,3 +502,28 @@
+     val color: String? = null,
+     val isExpanded: Boolean? = null
+ )
++
++internal class BadgeMatchCache<T> {
++    private var current: Any? = null
++    private val entries = java.util.LinkedHashMap<List<String>, List<T>>(32, 0.75f, true)
++
++    fun match(rules: Any, key: List<String>, compute: () -> List<T>): List<T> {
++        synchronized(entries) {
++            if (current !== rules) {
++                entries.clear()
++                current = rules
++            }
++            entries[key]?.let { return it }
++        }
++        val result = compute()
++        if (key.sumOf { it.length.toLong() } <= 4096L && result.size <= 64) {
++            synchronized(entries) {
++                if (current === rules) {
++                    entries[key] = result
++                    if (entries.size > 128) entries.remove(entries.keys.first())
++                }
++            }
++        }
++        return result
++    }
++}
+--- a/app/src/main/java/com/nuvio/tv/core/streams/StreamBadgePresentation.kt
++++ b/app/src/main/java/com/nuvio/tv/core/streams/StreamBadgePresentation.kt
+@@ -33,9 +33,8 @@
+         }
+ 
+     fun apply(groups: List<AddonStreams>, rules: StreamBadgeRules): List<AddonStreams> {
+-        val filters = getBadgeFilters(rules)
++        val (filters, pool) = synchronized(this) { getBadgeFilters(rules) to badgeInstancePool.get() }
+         if (filters.isEmpty()) return groups
+-        val pool = badgeInstancePool.get()
+         return groups.map { group ->
+             group.copy(
+                 streams = group.streams.map { stream ->
+@@ -43,13 +42,14 @@
+                     if (matchedBadges.isEmpty()) {
+                         stream
+                     } else {
+-                        stream.copy(badges = mergeBadges(stream.badges, matchedBadges, pool))
++                        stream.copy(badges = mergeBadges(stream.badges, matchedBadges))
+                     }
+                 }
+             )
+         }
+     }
+ 
++    @Synchronized
+     private fun getBadgeFilters(rules: StreamBadgeRules): List<CompiledStreamBadgeFilter> {
+         // The settings flow hands out one rules instance per change, so the same
+         // instance arrives for every batch: skip normalizing and deep-comparing it.
+@@ -78,8 +78,7 @@
+ 
+     private fun mergeBadges(
+         existing: List<StreamBadge>,
+-        matched: List<StreamBadge>,
+-        pool: HashMap<String, StreamBadge>
++        matched: List<StreamBadge>
+     ): List<StreamBadge> {
+         // Fast path: no existing badges, just return matched (already pooled).
+         if (existing.isEmpty()) return matched
+@@ -88,7 +87,7 @@
+         val merged = LinkedHashMap<String, StreamBadge>(capacity)
+         existing.forEach { badge ->
+             val key = badge.dedupeKey()
+-            if (key !in merged) merged[key] = pool.getOrPut(key) { badge }
++            if (key !in merged) merged[key] = badge
+         }
+         matched.forEach { badge ->
+             val key = badge.dedupeKey()
