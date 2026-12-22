@@ -496,9 +496,9 @@
 @@ -163,2 +164,7 @@
      var selectedTypeName by rememberSaveable { mutableStateOf<String?>(null) }
 +    val cloudOrder = displaySettings.cloudSortOrder
-+    val showCloudGrid = rememberSaveable { mutableStateOf(false) }
-+    val cloudArtwork = remember(showCloudGrid.value, uiState.items, uiState.sections) {
-+        if (showCloudGrid.value) CloudArtwork((uiState.items + uiState.sections.flatMap { it.items }).map { Triple(it.name, it.releaseInfo, it.poster) }) else null
++    val showCloudGrid = displaySettings.cloudPosters
++    val cloudArtwork = remember(showCloudGrid, uiState.items, uiState.sections) {
++        if (showCloudGrid) CloudArtwork((uiState.items + uiState.sections.flatMap { it.items }).map { Triple(it.name, it.releaseInfo, it.poster) }) else null
 +    }
      var cloudSearchQuery by rememberSaveable { mutableStateOf("") }
 @@ -419,2 +421,6 @@
@@ -511,7 +511,7 @@
 @@ -569,2 +572,6 @@
      selectedCloudItemKey: String?,
 +    cloudOrder: String,
-+    showCloudGrid: androidx.compose.runtime.MutableState<Boolean>,
++    showCloudGrid: Boolean,
 +    posterColumns: Int,
 +    cloudArtwork: CloudArtwork?,
      searchQuery: String,
@@ -556,8 +556,8 @@
 +                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
 +                    ) {
 +                        item {
-+                            androidx.compose.material3.Button(onClick = { showCloudGrid.value = !showCloudGrid.value }) {
-+                                Text(if (showCloudGrid.value) "List" else "Posters")
++                            androidx.compose.material3.Button(onClick = { LibraryDisplaySettingsRepository.setCloudPosters(!showCloudGrid) }) {
++                                Text(if (showCloudGrid) "List" else "Posters")
 +                            }
 +                        }
 +                        items(labels.size) { index ->
@@ -720,15 +720,22 @@
                      withTimeout(PLUGIN_TIMEOUT_MS) {
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDisplaySettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDisplaySettings.kt
-@@ -34,4 +34,5 @@
+@@ -34,4 +34,6 @@
      val layoutMode: LibraryLayoutMode = LibraryLayoutMode.HORIZONTAL,
      val sortOption: LibrarySortOption = LibrarySortOption.DEFAULT,
 +    val cloudSortOrder: String = "",
++    val cloudPosters: Boolean = false,
      val selectedSectionKey: String? = null,
      val selectedType: String? = null,
-@@ -62,4 +63,11 @@
+@@ -62,4 +63,17 @@
          if (_uiState.value.layoutMode == layoutMode) return
          _uiState.value = _uiState.value.copy(layoutMode = layoutMode)
++        persist()
++    }
++
++    fun setCloudPosters(enabled: Boolean) {
++        ensureLoaded()
++        _uiState.value = _uiState.value.copy(cloudPosters = enabled)
 +        persist()
 +    }
 +
@@ -738,22 +745,25 @@
 +        _uiState.value = _uiState.value.copy(cloudSortOrder = order)
          persist()
      }
-@@ -315,4 +323,5 @@
+@@ -315,4 +323,6 @@
              layoutMode = state.layoutMode.name,
              sortOption = state.sortOption.name,
 +            cloudSortOrder = state.cloudSortOrder,
++            cloudPosters = state.cloudPosters,
              selectedSectionKey = state.selectedSectionKey,
              selectedType = state.selectedType,
-@@ -335,4 +344,5 @@
+@@ -335,4 +344,6 @@
              ?.let { value -> LibrarySortOption.entries.firstOrNull { it.name == value } }
              ?: LibrarySortOption.DEFAULT,
 +        cloudSortOrder = stored?.cloudSortOrder.orEmpty(),
++        cloudPosters = stored?.cloudPosters ?: false,
          selectedSectionKey = stored?.selectedSectionKey,
          selectedType = stored?.selectedType,
-@@ -374,4 +384,5 @@
+@@ -374,4 +384,6 @@
      @SerialName("layout_mode") val layoutMode: String = LibraryLayoutMode.HORIZONTAL.name,
      @SerialName("sort_option") val sortOption: String = LibrarySortOption.DEFAULT.name,
 +    @SerialName("cloud_sort_order") val cloudSortOrder: String = "",
++    @SerialName("cloud_posters") val cloudPosters: Boolean = false,
      @SerialName("selected_section_key") val selectedSectionKey: String? = null,
      @SerialName("selected_type") val selectedType: String? = null,
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
