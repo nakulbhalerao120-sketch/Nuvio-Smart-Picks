@@ -687,12 +687,13 @@
                              style = MaterialTheme.typography.bodyMedium,
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
-@@ -149,2 +149,16 @@
+@@ -149,2 +149,17 @@
      var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
 +    val cloudOrder by viewModel.cloudSortOrder.collectAsState(initial = -1 to "")
-+    val showCloudGrid = rememberSaveable { mutableStateOf(false) }
-+    val cloudArtwork = remember(showCloudGrid.value, uiState.allItems) {
-+        if (showCloudGrid.value) CloudArtwork(uiState.allItems.map { Triple(it.name, it.releaseInfo, it.poster) }) else null
++    val cloudLayout by viewModel.cloudLayout.collectAsState(initial = -1 to "")
++    val showCloudGrid = cloudLayout.second == "poster"
++    val cloudArtwork = remember(showCloudGrid, uiState.allItems) {
++        if (showCloudGrid) CloudArtwork(uiState.allItems.map { Triple(it.name, it.releaseInfo, it.poster) }) else null
 +    }
 +    val sortedCloud = remember(uiState.visibleCloudItems, cloudOrder.second) {
 +        when (cloudOrder.second) {
@@ -726,8 +727,8 @@
 +                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
 +                ) {
 +                    item {
-+                        Button(onClick = { showCloudGrid.value = !showCloudGrid.value }) {
-+                            Text(if (showCloudGrid.value) "List" else "Posters")
++                        Button(onClick = { viewModel.setCloudLayout(cloudLayout.first, if (showCloudGrid) "list" else "poster") }) {
++                            Text(if (showCloudGrid) "List" else "Posters")
 +                        }
 +                    }
 +                    items(labels.size) { index ->
@@ -782,7 +783,7 @@
 +                items = sortedCloud,
                  key = { it.stableKey },
 -                span = { GridItemSpan(maxLineSpan) }
-+                span = { GridItemSpan(if (showCloudGrid.value) 1 else maxLineSpan) }
++                span = { GridItemSpan(if (showCloudGrid) 1 else maxLineSpan) }
              ) { item ->
 --- a/app/src/main/java/com/nuvio/tv/core/cloud/CloudLibraryModels.kt
 +++ b/app/src/main/java/com/nuvio/tv/core/cloud/CloudLibraryModels.kt
@@ -900,7 +901,7 @@
                      val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
 --- a/app/src/main/java/com/nuvio/tv/data/local/LibraryPreferences.kt
 +++ b/app/src/main/java/com/nuvio/tv/data/local/LibraryPreferences.kt
-@@ -38,4 +38,13 @@
+@@ -38,4 +38,22 @@
      private val libraryItemsKey = stringSetPreferencesKey("library_items")
      private val sortOptionKey = stringPreferencesKey("library_sort_option")
 +    private val cloudSortKey = stringPreferencesKey("cloud_sort_order")
@@ -912,17 +913,32 @@
 +        if (id != profileManager.activeProfileId.value) return
 +        factory.get(id, FEATURE).edit { it[cloudSortKey] = order }
 +    }
++    private val cloudLayoutKey = stringPreferencesKey("cloud_layout")
++    val cloudLayout: Flow<Pair<Int, String>> = profileManager.activeProfileId.flatMapLatest { id ->
++        factory.get(id, FEATURE).data.map { id to it[cloudLayoutKey].orEmpty() }
++    }
++
++    suspend fun setCloudLayout(id: Int, layout: String) {
++        if (id != profileManager.activeProfileId.value) return
++        factory.get(id, FEATURE).edit { it[cloudLayoutKey] = layout }
++    }
      private val lastSelectedListKey = stringPreferencesKey("library_last_selected_list")
      private val lastSelectedTypeKey = stringPreferencesKey("library_last_selected_type")
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
-@@ -390,4 +390,10 @@
+@@ -390,4 +390,16 @@
      }
  
 +    val cloudSortOrder = libraryPreferences.cloudSortOrder
 +
 +    fun setCloudSortOrder(id: Int, order: String) {
 +        viewModelScope.launch { libraryPreferences.setCloudSortOrder(id, order) }
++    }
++
++    val cloudLayout = libraryPreferences.cloudLayout
++
++    fun setCloudLayout(id: Int, layout: String) {
++        viewModelScope.launch { libraryPreferences.setCloudLayout(id, layout) }
 +    }
 +
      fun onCloudSearchQueryChange(query: String) {
@@ -1066,7 +1082,7 @@
 @@ -621,4 +621,6 @@
                  CloudLibraryCard(
                      item = item,
-+                    grid = showCloudGrid.value,
++                    grid = showCloudGrid,
 +                    poster = remember(item.name, cloudArtwork) { cloudArtwork?.poster(item.name) },
                      isResolving = uiState.resolvingCloudFileKey?.startsWith(item.stableKey) == true,
                      onClick = {
