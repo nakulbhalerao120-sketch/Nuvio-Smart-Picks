@@ -12,7 +12,10 @@ if [[ "$1" == android ]]; then
   # Enhanced beta 9 merged official cmp-rewrite again. Apply reviewed ports
   # against our existing official merge. Track unported features separately.
   git apply ../release/iptv/android-enhanced-nine.patch
-  base=0fd2c2881f4bcd0fbe666003ec098cbf54ed5a68
+  # Enhanced beta 10 merges official beta 10, already applied above.
+  # Keep the reviewed ports separate from the delta for subsequent tags.
+  git apply ../release/iptv/android-enhanced-ten.patch
+  base=a798470469fdc1c2ab495d8d07891ca4ee6a8a70
 fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
 if [[ "$1" == tv ]]; then
