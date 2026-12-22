@@ -1,0 +1,58 @@
+--- a/composeApp/src/fullCommonMain/kotlin/com/nuvio/app/features/plugins/runtime/js/JsBindings.kt
++++ b/composeApp/src/fullCommonMain/kotlin/com/nuvio/app/features/plugins/runtime/js/JsBindings.kt
+@@ -165,6 +165,13 @@ internal object JsBindings {
+             return bytes;
+         }
+ 
++        function __fetch_text_to_bytes(value) {
++            var hex = __crypto_utf8_to_hex(value || '');
++            var bytes = new Uint8Array(hex.length / 2);
++            for (var i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
++            return bytes;
++        }
++
+         function __normalize_fetch_body(body) {
+             if (body === undefined || body === null) return { kind: 'none', value: '' };
+             if (typeof body === 'string') return { kind: 'text', value: body };
+@@ -190,7 +197,6 @@ internal object JsBindings {
+             var followRedirects = options.redirect !== 'manual';
+             var result = await __native_fetch(url, method, JSON.stringify(headers), body.kind, body.value, followRedirects);
+             var parsed = JSON.parse(result);
+-            var responseBytes = __fetch_base64_to_bytes(parsed.bodyBase64);
+             return {
+                 ok: parsed.ok,
+                 status: parsed.status,
+@@ -202,9 +208,10 @@ internal object JsBindings {
+                     }
+                 },
+                 arrayBuffer: function() {
+-                    var copy = new Uint8Array(responseBytes.length);
+-                    copy.set(responseBytes);
+-                    return Promise.resolve(copy.buffer);
++                    var responseBytes = typeof parsed.bodyBase64 === 'string'
++                        ? __fetch_base64_to_bytes(parsed.bodyBase64)
++                        : __fetch_text_to_bytes(parsed.body);
++                    return Promise.resolve(responseBytes.buffer);
+                 },
+                 text: function() { return Promise.resolve(parsed.body); },
+                 json: function() {
+--- a/composeApp/src/fullCommonMain/kotlin/com/nuvio/app/features/plugins/runtime/network/FetchBridge.kt
++++ b/composeApp/src/fullCommonMain/kotlin/com/nuvio/app/features/plugins/runtime/network/FetchBridge.kt
+@@ -75,6 +75,8 @@
+ 
+         val responseHeaders = response.headers.mapKeys { (key, _) -> key.lowercase() }
+             .mapValues { (_, value) -> truncateString(value, MAX_FETCH_HEADER_VALUE_CHARS) }
++        val plainText = '\u0000' !in response.body && response.body.encodeToByteArray().contentEquals(response.bodyBytes)
++        val bodyBase64: String? = if (plainText) null else encodeBase64(response.bodyBytes)
+         val result = JsonObject(
+             mapOf(
+                 "ok" to JsonPrimitive(response.status in 200..299),
+@@ -82,7 +84,7 @@
+                 "url" to JsonPrimitive(response.url),
+                 "statusText" to JsonPrimitive(response.statusText),
+                 "body" to JsonPrimitive(response.body),
+-                "bodyBase64" to JsonPrimitive(encodeBase64(response.bodyBytes)),
++                "bodyBase64" to JsonPrimitive(bodyBase64),
+                 "headers" to JsonObject(responseHeaders.mapValues { JsonPrimitive(it.value) }),
+             ),
+         )
