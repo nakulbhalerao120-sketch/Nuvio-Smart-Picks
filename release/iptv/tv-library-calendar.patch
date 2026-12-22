@@ -689,9 +689,9 @@
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
 @@ -149,2 +149,12 @@
      var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
-+    val cloudOrder = rememberSaveable { mutableStateOf("") }
-+    val sortedCloud = remember(uiState.visibleCloudItems, cloudOrder.value) {
-+        when (cloudOrder.value) {
++    val cloudOrder by viewModel.cloudSortOrder.collectAsState(initial = -1 to "")
++    val sortedCloud = remember(uiState.visibleCloudItems, cloudOrder.second) {
++        when (cloudOrder.second) {
 +            "Newest" -> uiState.visibleCloudItems.sortedByDescending { it.cloudAddedMs }
 +            "Oldest" -> uiState.visibleCloudItems.sortedBy { it.cloudAddedMs ?: Long.MAX_VALUE }
 +            "Title A–Z" -> uiState.visibleCloudItems.sortedBy { it.name.lowercase() }
@@ -722,7 +722,7 @@
 +                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
 +                ) {
 +                    items(labels.size) { index ->
-+                        val active = if (index == 4) cloudOrder.value.ifBlank { null } else tokens.firstOrNull { group(it) == index }
++                        val active = if (index == 4) cloudOrder.second.ifBlank { null } else tokens.firstOrNull { group(it) == index }
 +                        Button(onClick = { picker = index }) {
 +                            Text(active?.substringAfter(':')?.removePrefix("#")?.replace('-', ' ') ?: labels[index])
 +                        }
@@ -757,7 +757,7 @@
 +                                val (label, tag) = options[position]
 +                                Button(modifier = if (position == 0) Modifier.fillMaxWidth().focusRequester(initialFocus) else Modifier.fillMaxWidth(), onClick = {
 +                                    picker = null
-+                                    if (index == 4) cloudOrder.value = tag else changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
++                                    if (index == 4) viewModel.setCloudSortOrder(cloudOrder.first, tag) else changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
 +                                }) { Text(label) }
 +                            }
 +                        }
@@ -886,3 +886,32 @@
 +                if (check?.skip?.invoke() == true) return@launch
                  try {
                      val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
+--- a/app/src/main/java/com/nuvio/tv/data/local/LibraryPreferences.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/LibraryPreferences.kt
+@@ -38,4 +38,13 @@
+     private val libraryItemsKey = stringSetPreferencesKey("library_items")
+     private val sortOptionKey = stringPreferencesKey("library_sort_option")
++    private val cloudSortKey = stringPreferencesKey("cloud_sort_order")
++    val cloudSortOrder: Flow<Pair<Int, String>> = profileManager.activeProfileId.flatMapLatest { id ->
++        factory.get(id, FEATURE).data.map { id to it[cloudSortKey].orEmpty() }
++    }
++
++    suspend fun setCloudSortOrder(id: Int, order: String) {
++        if (id != profileManager.activeProfileId.value) return
++        factory.get(id, FEATURE).edit { it[cloudSortKey] = order }
++    }
+     private val lastSelectedListKey = stringPreferencesKey("library_last_selected_list")
+     private val lastSelectedTypeKey = stringPreferencesKey("library_last_selected_type")
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryViewModel.kt
+@@ -390,4 +390,10 @@
+     }
+ 
++    val cloudSortOrder = libraryPreferences.cloudSortOrder
++
++    fun setCloudSortOrder(id: Int, order: String) {
++        viewModelScope.launch { libraryPreferences.setCloudSortOrder(id, order) }
++    }
++
+     fun onCloudSearchQueryChange(query: String) {
+         _uiState.update { current ->
