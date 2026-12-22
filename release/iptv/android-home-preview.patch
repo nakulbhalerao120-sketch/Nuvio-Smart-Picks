@@ -741,3 +741,74 @@
 +    @SerialName("cloud_sort_order") val cloudSortOrder: String = "",
      @SerialName("selected_section_key") val selectedSectionKey: String? = null,
      @SerialName("selected_type") val selectedType: String? = null,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
+@@ -112,10 +112,31 @@
+     }
+ 
+-    private fun liveCatalogs(a: ManagedAddon, ev: SportsEvent): List<AddonCatalog> {
++    private val excludedSports = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
++    private var saveSports: (Set<String>) -> Unit = {}
++    fun configureSportsSources(disabled: Set<String>, persist: (Set<String>) -> Unit) {
++        excludedSports.value = disabled
++        saveSports = persist
++    }
++    fun selectedSportsSources() = excludedSports.value
++    fun setSportsSources(disabled: Set<String>) {
++        excludedSports.value = disabled
++        saveSports(disabled)
++    }
++    private fun catalogKey(a: ManagedAddon, c: AddonCatalog) = listOf(a.displayTitle, c.type, c.id).joinToString("\u001f")
++    fun sportsChoices() = AddonRepository.uiState.value.addons.filter { it.isActive }.flatMap { a ->
++        eligibleSports(a).map { catalogKey(a, it) to (a.displayTitle + " · " + it.name) }
++    }.distinctBy { it.first }
++
++    private fun eligibleSports(a: ManagedAddon): List<AddonCatalog> {
+         val catalogs = a.manifest?.catalogs.orEmpty()
+         return catalogs.filter { isLiveCatalog(it) }.let { strong ->
+             if (strong.isNotEmpty()) strong
+             else catalogs.filter { it.type.equals("sport", true) && !isVodCatalog(it) && !needsGenre(it) }
+-        }.let { forGame(it, ev, replay = false) }
++        }
++    }
++
++    private fun liveCatalogs(a: ManagedAddon, ev: SportsEvent): List<AddonCatalog> {
++        val disabled = excludedSports.value
++        return forGame(eligibleSports(a).filterNot { catalogKey(a, it) in disabled }, ev, replay = false)
+     }
+ 
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/livetv/LiveTvPreferencesAndroid.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/livetv/LiveTvPreferencesAndroid.kt
+@@ -34,4 +34,8 @@
+         if (initialized) return
+         LiveTvFiles.initialize(context)
++        val sports = context.applicationContext.getSharedPreferences("sports_catalog_options", Context.MODE_PRIVATE)
++        com.nuvio.app.features.livetv.sports.SportsAddonSource.configureSportsSources(
++            sports.getStringSet("disabled", emptySet()).orEmpty().toSet()
++        ) { disabled -> sports.edit().putStringSet("disabled", disabled).apply() }
+         // The DNS setting, before any Live TV request.
+         com.nuvio.app.features.livetv.data.ForkDns.init(context)
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/BackupOrderSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/BackupOrderSettings.kt
+@@ -139,4 +139,21 @@
+             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
+         ) {
++            val choices = remember { SportsAddonSource.sportsChoices() }
++            if (choices.isNotEmpty()) {
++                var expanded by remember { mutableStateOf(false) }
++                var disabled by remember { mutableStateOf(SportsAddonSource.selectedSportsSources()) }
++                androidx.compose.material3.TextButton(onClick = { expanded = !expanded }) {
++                    Text("Sports sources · " + choices.count { it.first !in disabled } + "/" + choices.size)
++                }
++                if (expanded) choices.forEach { (key, label) ->
++                    Row(modifier = Modifier.fillMaxWidth().clickable {
++                        disabled = if (key in disabled) disabled - key else disabled + key
++                        SportsAddonSource.setSportsSources(disabled)
++                    }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++                        androidx.compose.material3.Checkbox(checked = key !in disabled, onCheckedChange = null)
++                        Text(label, modifier = Modifier.padding(8.dp))
++                    }
++                }
++            }
+             OrderHeading(stringResource(Res.string.livetv_backup_order_group_by), stringResource(Res.string.livetv_backup_order_group_by_hint))
+             Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6), modifier = Modifier.fillMaxWidth()) {
