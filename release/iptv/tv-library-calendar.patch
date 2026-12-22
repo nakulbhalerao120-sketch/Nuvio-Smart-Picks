@@ -915,3 +915,70 @@
 +
      fun onCloudSearchQueryChange(query: String) {
          _uiState.update { current ->
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
+@@ -119,9 +119,24 @@
+     }
+ 
+-    private suspend fun forAddon(a: Addon, ev: SportsEvent, replays: Boolean): Found {
+-        val live = a.catalogs.filter { isLiveCatalog(it) }.let { strong ->
++    private val sportsPrefs by lazy { context.getSharedPreferences("sports_catalog_options", Context.MODE_PRIVATE) }
++    private fun catalogKey(a: Addon, c: CatalogDescriptor) = listOf(a.displayName, c.apiType, c.id).joinToString("\u001f")
++    suspend fun sportsChoices(): List<Pair<String, String>> =
++        addons.getInstalledAddons().first().orEmpty().enabledAddons().flatMap { a ->
++            eligibleSports(a).map { catalogKey(a, it) to (a.displayName + " · " + it.name) }
++        }.distinctBy { it.first }
++
++    private fun eligibleSports(a: Addon): List<CatalogDescriptor> =
++        a.catalogs.filter { isLiveCatalog(it) }.let { strong ->
+             if (strong.isNotEmpty()) strong
+             else a.catalogs.filter { it.apiType.equals("sport", true) && !isVodCatalog(it) && !needsGenre(it) }
+-        }.let { forGame(it, ev, replay = false) }
++        }
++
++    private fun enabledSports(a: Addon): List<CatalogDescriptor> {
++        val disabled = sportsPrefs.getStringSet("disabled", emptySet()).orEmpty()
++        return eligibleSports(a).filterNot { catalogKey(a, it) in disabled }
++    }
++
++    private suspend fun forAddon(a: Addon, ev: SportsEvent, replays: Boolean): Found {
++        val live = forGame(enabledSports(a), ev, replay = false)
+         val vod = forGame(a.catalogs.filter { isVodCatalog(it) && usableForVod(it) }, ev, replay = true)
+         if (live.isEmpty() && vod.isEmpty()) return NO_RESULT
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsRepository.kt
+@@ -662,4 +662,5 @@
+     /** Add-ons that give live game streams (Backups & Game Channels' order). */
+     suspend fun liveStreamAddonNames(): List<String> = addonSource.liveStreamAddonNames()
++    suspend fun sportsChoices() = addonSource.sportsChoices()
+ 
+     /** An explicit live lookup for one game, independent of the replay cache. */
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsSettingsContent.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsSettingsContent.kt
+@@ -282,4 +282,26 @@
+             item(key = "channels") {
+                 SettingsGroupCard(title = "Channels") {
++                    var choosingSources by remember { mutableStateOf(false) }
++                    SettingsActionRow(
++                        title = "Sports sources",
++                        subtitle = "Choose live add-on catalogs for the next game search",
++                        leadingIcon = Icons.Default.Tune,
++                        onClick = { choosingSources = !choosingSources }
++                    )
++                    if (choosingSources) {
++                        val context = androidx.compose.ui.platform.LocalContext.current
++                        val options = remember { context.getSharedPreferences("sports_catalog_options", android.content.Context.MODE_PRIVATE) }
++                        var disabled by remember { mutableStateOf(options.getStringSet("disabled", emptySet()).orEmpty().toSet()) }
++                        var choices by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
++                        androidx.compose.runtime.LaunchedEffect(viewModel) {
++                            choices = runCatching { viewModel.repo.sportsChoices() }.getOrDefault(emptyList())
++                        }
++                        choices.forEach { (key, label) ->
++                            SettingsToggleRow(label, "Live sports catalog", key !in disabled, {
++                                disabled = if (key in disabled) disabled - key else disabled + key
++                                options.edit().putStringSet("disabled", disabled).apply()
++                            })
++                        }
++                    }
+                     // The same Channel Order as Live TV settings (Backups, Quick Channels and game pages).
+                     SettingsActionRow(

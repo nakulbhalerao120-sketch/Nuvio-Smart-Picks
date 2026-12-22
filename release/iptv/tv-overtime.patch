@@ -133,7 +133,7 @@
 +    internal suspend fun reportsLive(ev: SportsEvent): Boolean {
 +        val installed = addons.getInstalledAddons().first().orEmpty().enabledAddons()
 +        return installed.any { a ->
-+            val catalogs = forGame(a.catalogs.filter { isLiveCatalog(it) }, ev, replay = false)
++            val catalogs = forGame(enabledSports(a).filter { isLiveCatalog(it) }, ev, replay = false)
 +            catalogs.any { c ->
 +                gamesOf(a, c, emptyMap(), LIVE_TTL).any { game ->
 +                    gameScore(ev, game, false) > 0 &&
