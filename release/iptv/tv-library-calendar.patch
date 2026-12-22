@@ -813,3 +813,76 @@
 +                }.getOrNull()
 +        },
          type = type,
+--- a/app/src/main/java/com/nuvio/tv/data/repository/StreamSearchSessionCache.kt
++++ b/app/src/main/java/com/nuvio/tv/data/repository/StreamSearchSessionCache.kt
+@@ -66,4 +66,5 @@
+     ) {
+         lateinit var job: Job
++        var skippedScrapers = false
+         @Volatile var invalidated: Boolean = false
+         var completedAtMs: Long? = null
+@@ -75,4 +76,5 @@
+ 
+     private val mutex = Mutex()
++    private var latestSearch: StreamSearchRequestKey? = null
+     private val sessions = LinkedHashMap<StreamSearchRequestKey, Session>(16, 0.75f, true)
+ 
+@@ -104,5 +106,5 @@
+     suspend fun peek(key: StreamSearchRequestKey): List<AddonStreams>? = mutex.withLock {
+         removeExpiredLocked()
+-        val matches = sessions.filterKeys { it.matchesCachedRequest(key) }
++        val matches = sessions.filter { (request, search) -> !search.skippedScrapers && request.matchesCachedRequest(key) }
+         if (matches.isEmpty()) return@withLock null
+         val samePriority = matches.filterKeys { it.priorityBingeGroup == key.priorityBingeGroup }
+@@ -162,6 +164,8 @@
+         var created: Session? = null
+         val selected = mutex.withLock {
++            latestSearch = key
+             removeExpiredLocked()
+             removeObsoleteSessionsLocked(key)
++            if (sessions[key]?.skippedScrapers == true) sessions.remove(key)?.cancelAndComplete()
+ 
+             var retained: NetworkResult.Success<List<AddonStreams>>? = null
+@@ -218,5 +222,17 @@
+         )
+         session.lastSuccessfulResult = retained
+-        session.job = scope.launch(start = CoroutineStart.LAZY) {
++        val queuedScraperCheck = QueuedScraperCheck {
++            mutex.withLock {
++                // Never discard work shared by two screens or a current search.
++                if (!session.skippedScrapers && (latestSearch == key || session.state.subscriptionCount.value > 0)) {
++                    false
++                } else {
++                    // Never cache a partial search or remove a replacement for this key.
++                    session.skippedScrapers = true
++                    true
++                }
++            }
++        }
++        session.job = scope.launch(queuedScraperCheck, start = CoroutineStart.LAZY) {
+             try {
+                 val attempt = StreamSearchAttempt(retryTargets) { target ->
+@@ -272,4 +288,5 @@
+         mutex.withLock {
+             if (sessions[key] !== session) return@withLock
++            if (session.skippedScrapers) { sessions.remove(key); return@withLock }
+             if (session.lastSuccessfulResult != null || session.requestFailed) {
+                 // Retrying a sibling source must not extend the lifetime of retained provider URLs.
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/data/repository/QueuedScraperCheck.kt
+@@ -0,0 +1,6 @@
++package com.nuvio.tv.data.repository
++
++internal class QueuedScraperCheck(val skip: suspend () -> Boolean) :
++    kotlin.coroutines.AbstractCoroutineContextElement(Key) {
++    companion object Key : kotlin.coroutines.CoroutineContext.Key<QueuedScraperCheck>
++}
+--- a/app/src/full/java/com/nuvio/tv/core/plugin/PluginManager.kt
++++ b/app/src/full/java/com/nuvio/tv/core/plugin/PluginManager.kt
+@@ -852,4 +852,6 @@
+                     kotlinx.coroutines.delay(index * 60L)
+                 }
++                val check = kotlinx.coroutines.currentCoroutineContext()[com.nuvio.tv.data.repository.QueuedScraperCheck]
++                if (check?.skip?.invoke() == true) return@launch
+                 try {
+                     val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
