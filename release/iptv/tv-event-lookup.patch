@@ -68,3 +68,95 @@
              return when {
                  t != null && ev.hasTime -> if (kotlin.math.abs(t - ev.startMs) <= window) 100 else 0
                  // No time on one side: live games must be on around now; a replay must be recent.
+--- a/app/src/main/java/com/nuvio/tv/data/remote/dto/CatalogResponseDto.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/dto/CatalogResponseDto.kt
+@@ -37,4 +37,7 @@
+     @Json(name = "trailers") val trailers: List<MetaTrailerDto>? = null,
+     @Json(name = "behaviorHints") val behaviorHints: MetaBehaviorHintsDto? = null,
+-    @Json(name = "trailerStreams") val trailerStreams: List<TrailerStreamDto>? = null
++    @Json(name = "trailerStreams") val trailerStreams: List<TrailerStreamDto>? = null,
++    @Json(name = "team1") val sportsFirst: Any? = null,
++    @Json(name = "team2") val sportsSecond: Any? = null,
++    @Json(name = "cast") val sportsCast: Any? = null
+ )
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
+@@ -59,5 +59,6 @@
+         val timeMs: Long?,
+         /** [timeMs] is only the day (the addon wrote a date with no time), as noon UTC. */
+-        val dayOnly: Boolean = false
++        val dayOnly: Boolean = false,
++        val catalogTeams: Pair<String, String>? = null
+     )
+ 
+@@ -386,4 +387,7 @@
+                 val fullTime = parseTime(extraText + name)
+                 val day = if (fullTime == null) parseDay(extraText + name) else null
++                fun team(value: Any?) = value as? String ?: (value as? Map<*, *>)?.get("name") as? String
++                val pair = sportsTeamPair(team(m.sportsFirst), team(m.sportsSecond),
++                    (m.sportsCast as? List<*>)?.takeIf { it.size == 2 }?.map { it as? String }, m.poster)
+                 AddonGame(
+                     addon = a,
+@@ -394,5 +398,6 @@
+                     nameNorm = SportsCatalog.norm(name),
+                     timeMs = fullTime ?: day,
+-                    dayOnly = day != null
++                    dayOnly = day != null,
++                    catalogTeams = pair
+                 )
+             }
+@@ -691,5 +696,5 @@
+                 teamsOk = g.nameNorm.contains(" $show ")
+             } else if (cricket && away != null && home != null) {
+-                val name = g.nameNorm
++                val name = if (SIDE_SPLIT.containsMatchIn(g.nameNorm)) g.nameNorm else g.catalogTeams?.let { (a, b) -> g.nameNorm + SportsCatalog.norm(a) + SportsCatalog.norm(b) } ?: g.nameNorm
+                 if (Regex("""\b(women|womens|u19|u 19|under 19|legends)\b""").containsMatchIn(name)) return 0
+                 fun listed(team: TeamInfo) = listOf(team.fullName, team.name, team.abbr).any {
+@@ -702,5 +707,10 @@
+                     (sideIs(away, sides[0]) && sideIs(home, sides[1])) || (sideIs(away, sides[1]) && sideIs(home, sides[0]))
+                 } else {
+-                    teamNames(away).any { g.nameNorm.contains(it) } && teamNames(home).any { g.nameNorm.contains(it) }
++                    (teamNames(away).any { g.nameNorm.contains(it) } && teamNames(home).any { g.nameNorm.contains(it) }) ||
++                        g.catalogTeams?.let { (left, right) ->
++                            val a = SportsCatalog.norm(left)
++                            val b = SportsCatalog.norm(right)
++                            (sideIs(away, a) && sideIs(home, b)) || (sideIs(away, b) && sideIs(home, a))
++                        } == true
+                 }
+             } else {
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsTeamPair.kt
+@@ -0,0 +1,33 @@
++package com.nuvio.tv.livetv.sports
++
++internal fun sportsTeamPair(first: String?, second: String?, cast: List<String?>?, poster: String?): Pair<String, String>? {
++    fun pair(a: String?, b: String?): Pair<String, String>? {
++        val left = a?.trim() ?: return null
++        val right = b?.trim() ?: return null
++        if (left.length !in 2..120 || right.length !in 2..120 || left.equals(right, true)) return null
++        return left to right
++    }
++    pair(first, second)?.let { return it }
++    if (cast?.size == 2) pair(cast[0], cast[1])?.let { return it }
++    val query = poster?.substringBefore('#')?.substringAfter('?', "") ?: return null
++    if (query.length !in 1..4096 || !query.contains("teamA=")) return null
++    fun field(key: String): String? {
++        val value = query.split('&').firstOrNull { it.startsWith("$key=") }?.substringAfter('=') ?: return null
++        val bytes = value.replace('+', ' ').encodeToByteArray()
++        var read = 0
++        var written = 0
++        while (read < bytes.size) {
++            if (bytes[read].toInt() == 37) {
++                if (read + 2 >= bytes.size) return null
++                val hi = bytes[read + 1].toInt().toChar().digitToIntOrNull(16) ?: return null
++                val lo = bytes[read + 2].toInt().toChar().digitToIntOrNull(16) ?: return null
++                bytes[written++] = (hi * 16 + lo).toByte()
++                read += 3
++            } else {
++                bytes[written++] = bytes[read++]
++            }
++        }
++        return runCatching { bytes.decodeToString(0, written, throwOnInvalidSequence = true) }.getOrNull()
++    }
++    return pair(field("teamA"), field("teamB"))
++}
