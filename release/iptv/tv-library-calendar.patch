@@ -776,13 +776,14 @@
 +
 +            item(span = { GridItemSpan(maxLineSpan) }) {
                  CloudLibrarySearchRow(
-@@ -616,4 +690,4 @@
+@@ -616,5 +690,5 @@
              items(
 -                items = uiState.visibleCloudItems,
 +                items = sortedCloud,
                  key = { it.stableKey },
 -                span = { GridItemSpan(maxLineSpan) }
 +                span = { GridItemSpan(if (showCloudGrid.value) 1 else maxLineSpan) }
+             ) { item ->
 --- a/app/src/main/java/com/nuvio/tv/core/cloud/CloudLibraryModels.kt
 +++ b/app/src/main/java/com/nuvio/tv/core/cloud/CloudLibraryModels.kt
 @@ -33,3 +33,4 @@
