@@ -902,7 +902,7 @@
 +                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
 +                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 +                                rows[index].forEach { entry ->
-+                                    val cover = remember(entry.name, cloudArtwork) { cloudArtwork.poster(entry.name) }
++                                    val (label, cover) = remember(entry.name, cloudArtwork) { cloudArtwork.card(entry.name) }
 +                                    Surface(modifier = Modifier.weight(1f).clickable(enabled = entry.playableFiles.isNotEmpty()) {
 +                                        onItemSelected(entry)
 +                                    }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -910,7 +910,7 @@
 +                                            if (cover != null) coil3.compose.AsyncImage(model = cover, contentDescription = null,
 +                                                modifier = Modifier.fillMaxWidth().height(148.dp),
 +                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-+                                            Text(remember(entry.name) { cloudPosterLabel(entry.name) }, modifier = Modifier.padding(8.dp), maxLines = if (cover == null) 6 else 2,
++                                            Text(label, modifier = Modifier.padding(8.dp), maxLines = if (cover == null) 6 else 2,
 +                                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
 +                                            Text(entry.providerName, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
 +                                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
@@ -925,7 +925,7 @@
                          key = { item -> item.stableKey },
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/CloudArtwork.kt
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,103 @@
 +package com.nuvio.app.features.library
 +
 +// Adapted from Enhanced CloudTitleParser at 54630d1a.
@@ -949,6 +949,10 @@
 +    RegexOption.IGNORE_CASE,
 +)
 +
++private val titleDots = Regex("[._]+")
++private val titleBrackets = Regex("[\\[\\](){}]")
++private val titleDash = Regex("\\s+-\\s*$")
++private val titleSpaces = Regex("\\s+")
 +internal fun parseCloudTitle(rawName: String): CloudParsedTitle? {
 +    var name = rawName.substringAfterLast('/').replace(extensionRegex, "")
 +    name = name.replace(leadingTagRegex, "")
@@ -965,10 +969,10 @@
 +        stopMatch?.range?.first,
 +    ).filter { it > 0 }.minOrNull() ?: name.length
 +    val title = name.substring(0, cut)
-+        .replace(Regex("[._]+"), " ")
-+        .replace(Regex("[\\[\\](){}]"), " ")
-+        .replace(Regex("\\s+-\\s*$"), "")
-+        .replace(Regex("\\s+"), " ")
++        .replace(titleDots, " ")
++        .replace(titleBrackets, " ")
++        .replace(titleDash, "")
++        .replace(titleSpaces, " ")
 +        .trim(' ', '-')
 +    if (title.length < 2) return null
 +    val season = episodeMatch?.groupValues?.get(1)?.toIntOrNull()
@@ -985,8 +989,8 @@
 +    )
 +}
 +
-+internal fun cloudPosterLabel(filename: String): String {
-+    val parsed = parseCloudTitle(filename) ?: return filename
++private fun cloudPosterLabel(filename: String, parsed: CloudParsedTitle?): String {
++    if (parsed == null) return filename
 +    return buildString {
 +        append(parsed.title)
 +        parsed.year?.let { append(" ($it)") }
@@ -1005,8 +1009,19 @@
 +        else Triple(name, year.find(release.orEmpty())?.value, url)
 +    }.distinct().groupBy { it.first }
 +
-+    fun poster(filename: String): String? {
++    // Compose grid only. Release filenames with this artwork index on layout or profile change.
++    private val cards = LinkedHashMap<String, Pair<String, String?>>()
++
++    fun card(filename: String): Pair<String, String?> {
++        cards[filename]?.let { return it }
 +        val parsed = parseCloudTitle(filename)
++        val result = cloudPosterLabel(filename, parsed) to poster(filename, parsed)
++        if (cards.size >= 256) cards.remove(cards.keys.first())
++        cards[filename] = result
++        return result
++    }
++
++    private fun poster(filename: String, parsed: CloudParsedTitle?): String? {
 +        val exact = entries[clean(filename.substringAfterLast('/').replace(extensionRegex, ""))]
 +        val candidates = exact ?: entries[clean(parsed?.title ?: filename)] ?: return null
 +        val release = parsed?.year?.toString()

@@ -1083,31 +1083,31 @@
                  CloudLibraryCard(
                      item = item,
 +                    grid = showCloudGrid,
-+                    poster = remember(item.name, cloudArtwork) { cloudArtwork?.poster(item.name) },
++                    card = remember(item.name, cloudArtwork) { cloudArtwork?.card(item.name) },
                      isResolving = uiState.resolvingCloudFileKey?.startsWith(item.stableKey) == true,
                      onClick = {
 @@ -1003,4 +1005,6 @@
  @Composable
  private fun CloudLibraryCard(
 +    grid: Boolean,
-+    poster: String?,
++    card: Pair<String, String?>?,
      item: CloudLibraryItem,
      isResolving: Boolean,
 @@ -1028,6 +1032,10 @@
              verticalArrangement = Arrangement.spacedBy(9.dp)
          ) {
-+            if (poster != null) coil3.compose.AsyncImage(model = poster, contentDescription = null,
++            if (card?.second != null) coil3.compose.AsyncImage(model = card.second, contentDescription = null,
 +                modifier = Modifier.fillMaxWidth().height(130.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
              Text(
 -                text = item.name,
-+                text = if (grid) remember(item.name) { cloudPosterLabel(item.name) } else item.name,
++                text = card?.first ?: item.name,
 +                maxLines = if (grid) 3 else Int.MAX_VALUE,
 +                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                  style = MaterialTheme.typography.titleSmall,
                  color = NuvioTheme.colors.TextPrimary,
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/CloudArtwork.kt
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,103 @@
 +package com.nuvio.tv.ui.screens.library
 +
 +// Adapted from Enhanced CloudTitleParser at 54630d1a.
@@ -1131,6 +1131,10 @@
 +    RegexOption.IGNORE_CASE,
 +)
 +
++private val titleDots = Regex("[._]+")
++private val titleBrackets = Regex("[\\[\\](){}]")
++private val titleDash = Regex("\\s+-\\s*$")
++private val titleSpaces = Regex("\\s+")
 +internal fun parseCloudTitle(rawName: String): CloudParsedTitle? {
 +    var name = rawName.substringAfterLast('/').replace(extensionRegex, "")
 +    name = name.replace(leadingTagRegex, "")
@@ -1147,10 +1151,10 @@
 +        stopMatch?.range?.first,
 +    ).filter { it > 0 }.minOrNull() ?: name.length
 +    val title = name.substring(0, cut)
-+        .replace(Regex("[._]+"), " ")
-+        .replace(Regex("[\\[\\](){}]"), " ")
-+        .replace(Regex("\\s+-\\s*$"), "")
-+        .replace(Regex("\\s+"), " ")
++        .replace(titleDots, " ")
++        .replace(titleBrackets, " ")
++        .replace(titleDash, "")
++        .replace(titleSpaces, " ")
 +        .trim(' ', '-')
 +    if (title.length < 2) return null
 +    val season = episodeMatch?.groupValues?.get(1)?.toIntOrNull()
@@ -1167,8 +1171,8 @@
 +    )
 +}
 +
-+internal fun cloudPosterLabel(filename: String): String {
-+    val parsed = parseCloudTitle(filename) ?: return filename
++private fun cloudPosterLabel(filename: String, parsed: CloudParsedTitle?): String {
++    if (parsed == null) return filename
 +    return buildString {
 +        append(parsed.title)
 +        parsed.year?.let { append(" ($it)") }
@@ -1187,8 +1191,19 @@
 +        else Triple(name, year.find(release.orEmpty())?.value, url)
 +    }.distinct().groupBy { it.first }
 +
-+    fun poster(filename: String): String? {
++    // Compose grid only. Release filenames with this artwork index on layout or profile change.
++    private val cards = LinkedHashMap<String, Pair<String, String?>>()
++
++    fun card(filename: String): Pair<String, String?> {
++        cards[filename]?.let { return it }
 +        val parsed = parseCloudTitle(filename)
++        val result = cloudPosterLabel(filename, parsed) to poster(filename, parsed)
++        if (cards.size >= 256) cards.remove(cards.keys.first())
++        cards[filename] = result
++        return result
++    }
++
++    private fun poster(filename: String, parsed: CloudParsedTitle?): String? {
 +        val exact = entries[clean(filename.substringAfterLast('/').replace(extensionRegex, ""))]
 +        val candidates = exact ?: entries[clean(parsed?.title ?: filename)] ?: return null
 +        val release = parsed?.year?.toString()
