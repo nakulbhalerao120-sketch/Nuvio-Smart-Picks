@@ -812,3 +812,55 @@
 +            }
              OrderHeading(stringResource(Res.string.livetv_backup_order_group_by), stringResource(Res.string.livetv_backup_order_group_by_hint))
              Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6), modifier = Modifier.fillMaxWidth()) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/ui/sports/SportsGameScreen.kt
+@@ -429,4 +429,30 @@
+     val watchScope = androidx.compose.runtime.key(ev.id, checkProfileId, active, ev.state == GameState.POST) { rememberCoroutineScope() }
+     var manualSources by remember(ev.id, checkProfileId) { mutableStateOf(false) }
++    var selectedSportsAddon by remember(ev.id, checkProfileId) { mutableStateOf<String?>(null) }
++    val sportsProviders = remember(matches) {
++        matches.filter { it.channel.sourceId == SportsAddonSource.SOURCE_ID }
++            .distinctBy { it.channel.key }.groupBy { it.channel.sourceName }
++    }
++    selectedSportsAddon?.let { provider ->
++        val choices = sportsProviders[provider].orEmpty()
++        androidx.compose.material3.AlertDialog(
++            onDismissRequest = { selectedSportsAddon = null },
++            title = { Text(provider) },
++            confirmButton = { androidx.compose.material3.TextButton(onClick = { selectedSportsAddon = null }) { Text("Close") } },
++            text = {
++                if (choices.isEmpty()) Text("No current streams")
++                else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 320.dp)) {
++                    items(choices.size) { index ->
++                        val choice = choices[index]
++                        androidx.compose.material3.TextButton(onClick = {
++                            selectedSportsAddon = null
++                            repo.startWatchQueue(listOf(choice))
++                            actions.onPlay(choice.channel, ev.title)
++                        }) { Text("${index + 1}. ${choice.channel.name}") }
++                    }
++                }
++            }
++        )
++    }
+     if (manualSources) {
+         val links = repo.linksForEvent(ev.id)
+@@ -673,4 +699,18 @@
+                 Text(if (finished) "Highlights" else if (watchBusy) "Checking streams…" else "Watch now",
+                     style = MaterialTheme.typography.titleSmall, color = tokens.colors.onAccent, fontWeight = FontWeight.Bold)
++            }
++        }
++        if (ev.state != GameState.POST && sportsProviders.isNotEmpty()) {
++            item(key = "sports-addon-picker") {
++                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
++                    val providers = sportsProviders.keys.toList()
++                    items(providers.size) { index ->
++                        val provider = providers[index]
++                        androidx.compose.material3.OutlinedButton(
++                            enabled = !watchBusy,
++                            onClick = { selectedSportsAddon = provider }
++                        ) { Text("$provider · ${sportsProviders[provider].orEmpty().size}") }
++                    }
++                }
+             }
+         }
