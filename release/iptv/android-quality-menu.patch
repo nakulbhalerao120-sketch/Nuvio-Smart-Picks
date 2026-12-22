@@ -180,12 +180,12 @@
 +
 +internal fun mpvNightFilter(level: String): String? {
 +    val settings = when (level) {
-+        "LIGHT" -> "threshold=0.25:ratio=2:makeup=2"
-+        "MEDIUM" -> "threshold=0.18:ratio=3:makeup=3.1"
-+        "STRONG" -> "threshold=0.12:ratio=4:makeup=4.5"
++        "LIGHT" -> "threshold=0.063:ratio=6:makeup=2.0"
++        "MEDIUM" -> "threshold=0.063:ratio=6:makeup=3.16"
++        "STRONG" -> "threshold=0.063:ratio=6:makeup=5.62"
 +        else -> return null
 +    }
-+    return "@nuvioNight:lavfi=[acompressor=$settings:attack=8:release=250,alimiter=limit=0.96:level=0]"
++    return "@nuvioNight:lavfi=[acompressor=$settings:attack=5:release=300:detection=rms,alimiter=limit=0.94:attack=1:release=150:level=0]"
 +}
 +
 +internal fun mpvSpeed(bytes: Long?): String? = when {
@@ -300,7 +300,7 @@
 +}
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/QualityHeightsTest.kt
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,27 @@
 +package com.nuvio.app.features.player
 +
 +import org.junit.Assert.assertEquals
@@ -308,6 +308,12 @@
 +
 +class QualityHeightsTest {
 +    @Test fun mpvControls() {
++        assertEquals(null, mpvNightFilter("UNKNOWN"))
++        listOf("LIGHT" to "2.0", "MEDIUM" to "3.16", "STRONG" to "5.62").forEach { (level, gain) ->
++            val filter = requireNotNull(mpvNightFilter(level))
++            assertEquals(true, filter.contains("threshold=0.063:ratio=6:makeup=$gain:"))
++            assertEquals(true, filter.endsWith("alimiter=limit=0.94:attack=1:release=150:level=0]"))
++        }
 +        assertEquals(null, mpvNightFilter("OFF"))
 +        assertEquals(3, listOf("LIGHT", "MEDIUM", "STRONG").mapNotNull(::mpvNightFilter).distinct().size)
 +        assertEquals(null, mpvSpeed(0L))
