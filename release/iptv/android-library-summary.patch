@@ -318,13 +318,21 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,146 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +
 +class LibrarySummaryTest {
++    @Test fun cloudSortDoesNotChangeSavedOrder() {
++        val previous = com.nuvio.app.features.library.decodeLibraryDisplaySettings("""{"sort_option":"TITLE_ASC"}""")
++        assertEquals("", previous.cloudSortOrder)
++        assertEquals("TITLE_ASC", previous.sortOption.name)
++        val changed = previous.copy(cloudSortOrder = "Oldest")
++        val payload = com.nuvio.app.features.library.encodeLibraryDisplaySettings(changed)
++        assertEquals(changed, com.nuvio.app.features.library.decodeLibraryDisplaySettings(payload))
++    }
 +    @Test fun listAndHistoryResponses() {
 +        val page = parseMetaPage("""{"lists":[{"id":5,"name":"Films","item_count":2}],"total_pages":2}""", MetaTarget())
 +        assertEquals(MetaPage(listOf(MetaEntry("Films (2)", "5")), true), page)

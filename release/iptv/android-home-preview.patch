@@ -495,7 +495,7 @@
  import androidx.compose.runtime.remember
 @@ -163,2 +164,3 @@
      var selectedTypeName by rememberSaveable { mutableStateOf<String?>(null) }
-+    val cloudOrder = rememberSaveable { mutableStateOf("") }
++    val cloudOrder = displaySettings.cloudSortOrder
      var cloudSearchQuery by rememberSaveable { mutableStateOf("") }
 @@ -419,2 +421,3 @@
                      selectedCloudItemKey = selectedCloudItemKey,
@@ -503,7 +503,7 @@
                      searchQuery = cloudSearchQuery,
 @@ -569,2 +572,3 @@
      selectedCloudItemKey: String?,
-+    cloudOrder: androidx.compose.runtime.MutableState<String>,
++    cloudOrder: String,
      searchQuery: String,
 @@ -622,3 +626,3 @@
              val hasActiveFilter = selectedProviderId != null || effectiveSelectedType != null || trimmedQuery.isNotEmpty()
@@ -513,7 +513,7 @@
 @@ -629,3 +633,10 @@
                  }
 +            }
-+            val filteredItems = when (cloudOrder.value) {
++            val filteredItems = when (cloudOrder) {
 +                "Newest" -> unsortedCloud.sortedByDescending { it.cloudAddedMs }
 +                "Oldest" -> unsortedCloud.sortedBy { it.cloudAddedMs ?: Long.MAX_VALUE }
 +                "Title A–Z" -> unsortedCloud.sortedBy { it.name.lowercase() }
@@ -546,7 +546,7 @@
 +                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
 +                    ) {
 +                        items(labels.size) { index ->
-+                            val active = if (index == 4) cloudOrder.value.ifBlank { null } else tokens.firstOrNull { group(it) == index }
++                            val active = if (index == 4) cloudOrder.ifBlank { null } else tokens.firstOrNull { group(it) == index }
 +                            androidx.compose.material3.Button(onClick = { picker = index }) {
 +                                Text(active?.substringAfter(':')?.removePrefix("#")?.replace('-', ' ') ?: labels[index])
 +                            }
@@ -579,7 +579,7 @@
 +                                    val (label, tag) = options[position]
 +                                    androidx.compose.material3.Button(modifier = Modifier.fillMaxWidth(), onClick = {
 +                                        picker = null
-+                                        if (index == 4) cloudOrder.value = tag else changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
++                                        if (index == 4) LibraryDisplaySettingsRepository.setCloudSortOrder(tag) else changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
 +                                    }) { Text(label) }
 +                                }
 +                            }
@@ -703,3 +703,41 @@
 +                if (check?.skip?.invoke() == true) return@withPermit emptyList<PluginRuntimeResult>()
                  withContext(pluginDispatcher) {
                      withTimeout(PLUGIN_TIMEOUT_MS) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDisplaySettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDisplaySettings.kt
+@@ -34,4 +34,5 @@
+     val layoutMode: LibraryLayoutMode = LibraryLayoutMode.HORIZONTAL,
+     val sortOption: LibrarySortOption = LibrarySortOption.DEFAULT,
++    val cloudSortOrder: String = "",
+     val selectedSectionKey: String? = null,
+     val selectedType: String? = null,
+@@ -62,4 +63,11 @@
+         if (_uiState.value.layoutMode == layoutMode) return
+         _uiState.value = _uiState.value.copy(layoutMode = layoutMode)
++        persist()
++    }
++
++    fun setCloudSortOrder(order: String) {
++        ensureLoaded()
++        if (_uiState.value.cloudSortOrder == order) return
++        _uiState.value = _uiState.value.copy(cloudSortOrder = order)
+         persist()
+     }
+@@ -315,4 +323,5 @@
+             layoutMode = state.layoutMode.name,
+             sortOption = state.sortOption.name,
++            cloudSortOrder = state.cloudSortOrder,
+             selectedSectionKey = state.selectedSectionKey,
+             selectedType = state.selectedType,
+@@ -335,4 +344,5 @@
+             ?.let { value -> LibrarySortOption.entries.firstOrNull { it.name == value } }
+             ?: LibrarySortOption.DEFAULT,
++        cloudSortOrder = stored?.cloudSortOrder.orEmpty(),
+         selectedSectionKey = stored?.selectedSectionKey,
+         selectedType = stored?.selectedType,
+@@ -374,4 +384,5 @@
+     @SerialName("layout_mode") val layoutMode: String = LibraryLayoutMode.HORIZONTAL.name,
+     @SerialName("sort_option") val sortOption: String = LibrarySortOption.DEFAULT.name,
++    @SerialName("cloud_sort_order") val cloudSortOrder: String = "",
+     @SerialName("selected_section_key") val selectedSectionKey: String? = null,
+     @SerialName("selected_type") val selectedType: String? = null,
