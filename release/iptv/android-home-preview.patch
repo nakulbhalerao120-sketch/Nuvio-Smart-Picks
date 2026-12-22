@@ -493,14 +493,44 @@
  import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.foundation.layout.heightIn
  import androidx.compose.runtime.remember
-@@ -654,2 +655,63 @@
- 
+@@ -163,2 +164,3 @@
+     var selectedTypeName by rememberSaveable { mutableStateOf<String?>(null) }
++    val cloudOrder = rememberSaveable { mutableStateOf("") }
+     var cloudSearchQuery by rememberSaveable { mutableStateOf("") }
+@@ -419,2 +421,3 @@
+                     selectedCloudItemKey = selectedCloudItemKey,
++                    cloudOrder = cloudOrder,
+                     searchQuery = cloudSearchQuery,
+@@ -569,2 +572,3 @@
+     selectedCloudItemKey: String?,
++    cloudOrder: androidx.compose.runtime.MutableState<String>,
+     searchQuery: String,
+@@ -622,3 +626,3 @@
+             val hasActiveFilter = selectedProviderId != null || effectiveSelectedType != null || trimmedQuery.isNotEmpty()
+-            val filteredItems = if (trimmedQuery.isEmpty()) {
++            val unsortedCloud = if (trimmedQuery.isEmpty()) {
+                 typeFilteredItems
+@@ -629,3 +633,10 @@
+                 }
++            }
++            val filteredItems = when (cloudOrder.value) {
++                "Newest" -> unsortedCloud.sortedByDescending { it.cloudAddedMs }
++                "Oldest" -> unsortedCloud.sortedBy { it.cloudAddedMs ?: Long.MAX_VALUE }
++                "Title A–Z" -> unsortedCloud.sortedBy { it.name.lowercase() }
++                "Title Z–A" -> unsortedCloud.sortedByDescending { it.name.lowercase() }
++                else -> unsortedCloud
+             }
+             val selectedItem = filteredItems.firstOrNull { it.stableKey == selectedCloudItemKey }
+@@ -652,4 +663,66 @@
+                     )
++                }
++
 +                item(key = "cloud-filters") {
 +                    val cloudTitles = savedTitles
 +                    val currentQuery = searchQuery
 +                    val changeQuery: (String) -> Unit = onSearchQueryChange
 +                    var picker by remember { mutableStateOf<Int?>(null) }
-+                    val labels = listOf("Type", "Genre", "Year", "Watched")
++                    val labels = listOf("Type", "Genre", "Year", "Watched", "Sort")
 +                    val tokens = currentQuery.split(Regex("""\s+""")).filter { it.isNotEmpty() }
 +                    fun group(token: String): Int = when (token.lowercase()) {
 +                        "#movie", "#series" -> 0
@@ -516,7 +546,7 @@
 +                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
 +                    ) {
 +                        items(labels.size) { index ->
-+                            val active = tokens.firstOrNull { group(it) == index }
++                            val active = if (index == 4) cloudOrder.value.ifBlank { null } else tokens.firstOrNull { group(it) == index }
 +                            androidx.compose.material3.Button(onClick = { picker = index }) {
 +                                Text(active?.substringAfter(':')?.removePrefix("#")?.replace('-', ' ') ?: labels[index])
 +                            }
@@ -524,7 +554,8 @@
 +                    }
 +                    picker?.let { index ->
 +                        val options = remember(index, cloudTitles) {
-+                            listOf("All" to "") + when (index) {
++                            if (index == 4) listOf("Provider order" to "", "Newest" to "Newest", "Oldest" to "Oldest", "Title A–Z" to "Title A–Z", "Title Z–A" to "Title Z–A")
++                            else listOf("All" to "") + when (index) {
 +                                0 -> listOf("Movies" to "#movie", "Series" to "#series")
 +                                1 -> cloudTitles.flatMap { it.genres }.map { it.trim() }.filter { it.isNotBlank() }
 +                                    .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
@@ -548,12 +579,51 @@
 +                                    val (label, tag) = options[position]
 +                                    androidx.compose.material3.Button(modifier = Modifier.fillMaxWidth(), onClick = {
 +                                        picker = null
-+                                        changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
++                                        if (index == 4) cloudOrder.value = tag else changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
 +                                    }) { Text(label) }
 +                                }
 +                            }
 +                        }
 +                    }
-+                }
-+
+                 }
+ 
                  item(key = "cloud-library-search") {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/cloud/CloudLibraryModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/cloud/CloudLibraryModels.kt
+@@ -33,2 +33,3 @@
+     val files: List<CloudLibraryFile> = emptyList(),
++    val cloudAddedMs: Long? = null,
+ ) {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/cloud/PremiumizeCloudLibraryProviderApi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/cloud/PremiumizeCloudLibraryProviderApi.kt
+@@ -80,2 +80,3 @@
+                 id = first.itemId,
++                cloudAddedMs = group.mapNotNull { it.cloudAddedMs }.maxOrNull(),
+                 type = CloudLibraryItemType.File,
+@@ -91,2 +92,3 @@
+ private data class PremiumizeMappedCloudFile(
++    val cloudAddedMs: Long?,
+     val groupKey: String,
+@@ -119,2 +121,3 @@
+     return PremiumizeMappedCloudFile(
++        cloudAddedMs = createdAt?.takeIf { it > 0L }?.let { it * 1000L },
+         groupKey = groupKey,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/debrid/DebridApiModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/debrid/DebridApiModels.kt
+@@ -49,2 +49,3 @@
+ internal data class TorboxCloudItemDto(
++    @SerialName("created_at") val cloudCreated: JsonElement? = null,
+     val id: JsonElement? = null,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/cloud/TorboxCloudLibraryProviderApi.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/cloud/TorboxCloudLibraryProviderApi.kt
+@@ -116,2 +116,10 @@
+         id = itemId,
++        cloudAddedMs = cloudCreated.scalarString()?.trim()?.let { raw ->
++            raw.toLongOrNull()?.takeIf { it > 0L }?.let { if (it < 100000000000L) it * 1000L else it }
++                ?: runCatching {
++                    val stamp = raw.replace(' ', 'T')
++                    val iso = if (stamp.endsWith("Z") || stamp.drop(10).any { it == '+' || it == '-' }) stamp else stamp + "Z"
++                    kotlin.time.Instant.parse(iso).toEpochMilliseconds()
++                }.getOrNull()
++        },
+         type = type,

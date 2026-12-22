@@ -687,13 +687,26 @@
                              style = MaterialTheme.typography.bodyMedium,
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/library/LibraryScreen.kt
-@@ -576,2 +576,65 @@
+@@ -149,2 +149,12 @@
+     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
++    val cloudOrder = rememberSaveable { mutableStateOf("") }
++    val sortedCloud = remember(uiState.visibleCloudItems, cloudOrder.value) {
++        when (cloudOrder.value) {
++            "Newest" -> uiState.visibleCloudItems.sortedByDescending { it.cloudAddedMs }
++            "Oldest" -> uiState.visibleCloudItems.sortedBy { it.cloudAddedMs ?: Long.MAX_VALUE }
++            "Title A–Z" -> uiState.visibleCloudItems.sortedBy { it.name.lowercase() }
++            "Title Z–A" -> uiState.visibleCloudItems.sortedByDescending { it.name.lowercase() }
++            else -> uiState.visibleCloudItems
++        }
++    }
+     var expandedPicker by remember { mutableStateOf<String?>(null) }
+@@ -576,2 +586,66 @@
              item(span = { GridItemSpan(maxLineSpan) }) {
 +                val cloudTitles = uiState.allItems
 +                val currentQuery = uiState.cloudSearchQuery
 +                val changeQuery: (String) -> Unit = viewModel::onCloudSearchQueryChange
 +                var picker by remember { mutableStateOf<Int?>(null) }
-+                val labels = listOf("Type", "Genre", "Year", "Watched")
++                val labels = listOf("Type", "Genre", "Year", "Watched", "Sort")
 +                val tokens = currentQuery.split(Regex("""\s+""")).filter { it.isNotEmpty() }
 +                fun group(token: String): Int = when (token.lowercase()) {
 +                    "#movie", "#series" -> 0
@@ -709,7 +722,7 @@
 +                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
 +                ) {
 +                    items(labels.size) { index ->
-+                        val active = tokens.firstOrNull { group(it) == index }
++                        val active = if (index == 4) cloudOrder.value.ifBlank { null } else tokens.firstOrNull { group(it) == index }
 +                        Button(onClick = { picker = index }) {
 +                            Text(active?.substringAfter(':')?.removePrefix("#")?.replace('-', ' ') ?: labels[index])
 +                        }
@@ -717,7 +730,8 @@
 +                }
 +                picker?.let { index ->
 +                    val options = remember(index, cloudTitles) {
-+                        listOf("All" to "") + when (index) {
++                        if (index == 4) listOf("Provider order" to "", "Newest" to "Newest", "Oldest" to "Oldest", "Title A–Z" to "Title A–Z", "Title Z–A" to "Title Z–A")
++                        else listOf("All" to "") + when (index) {
 +                            0 -> listOf("Movies" to "#movie", "Series" to "#series")
 +                            1 -> cloudTitles.flatMap { it.genres }.map { it.trim() }.filter { it.isNotBlank() }
 +                                .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
@@ -743,7 +757,7 @@
 +                                val (label, tag) = options[position]
 +                                Button(modifier = if (position == 0) Modifier.fillMaxWidth().focusRequester(initialFocus) else Modifier.fillMaxWidth(), onClick = {
 +                                    picker = null
-+                                    changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
++                                    if (index == 4) cloudOrder.value = tag else changeQuery((tokens.filterNot { group(it) == index } + listOfNotNull(tag.takeIf { it.isNotEmpty() })).joinToString(" "))
 +                                }) { Text(label) }
 +                            }
 +                        }
@@ -753,3 +767,49 @@
 +
 +            item(span = { GridItemSpan(maxLineSpan) }) {
                  CloudLibrarySearchRow(
+@@ -616,3 +690,3 @@
+             items(
+-                items = uiState.visibleCloudItems,
++                items = sortedCloud,
+                 key = { it.stableKey },
+--- a/app/src/main/java/com/nuvio/tv/core/cloud/CloudLibraryModels.kt
++++ b/app/src/main/java/com/nuvio/tv/core/cloud/CloudLibraryModels.kt
+@@ -33,3 +33,4 @@
+     val progressFraction: Float? = null,
+-    val files: List<CloudLibraryFile> = emptyList()
++    val files: List<CloudLibraryFile> = emptyList(),
++    val cloudAddedMs: Long? = null
+ ) {
+--- a/app/src/main/java/com/nuvio/tv/core/cloud/PremiumizeCloudLibraryProviderApi.kt
++++ b/app/src/main/java/com/nuvio/tv/core/cloud/PremiumizeCloudLibraryProviderApi.kt
+@@ -86,2 +86,3 @@
+                 id = first.itemId,
++                cloudAddedMs = group.mapNotNull { it.cloudAddedMs }.maxOrNull(),
+                 type = CloudLibraryItemType.File,
+@@ -97,2 +98,3 @@
+ private data class PremiumizeMappedCloudFile(
++    val cloudAddedMs: Long?,
+     val groupKey: String,
+@@ -125,2 +127,3 @@
+     return PremiumizeMappedCloudFile(
++        cloudAddedMs = createdAt?.takeIf { it > 0L }?.let { it * 1000L },
+         groupKey = groupKey,
+--- a/app/src/main/java/com/nuvio/tv/data/remote/dto/TorboxDto.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/dto/TorboxDto.kt
+@@ -46,2 +46,3 @@
+ data class TorboxCloudItemDto(
++    @Json(name = "created_at") val cloudCreated: Any? = null,
+     @Json(name = "id") val id: Any? = null,
+--- a/app/src/main/java/com/nuvio/tv/core/cloud/TorboxCloudLibraryProviderApi.kt
++++ b/app/src/main/java/com/nuvio/tv/core/cloud/TorboxCloudLibraryProviderApi.kt
+@@ -110,2 +110,10 @@
+         id = itemId,
++        cloudAddedMs = cloudCreated.scalarString()?.trim()?.let { raw ->
++            raw.toLongOrNull()?.takeIf { it > 0L }?.let { if (it < 100000000000L) it * 1000L else it }
++                ?: runCatching {
++                    val stamp = raw.replace(' ', 'T')
++                    val iso = if (stamp.endsWith("Z") || stamp.drop(10).any { it == '+' || it == '-' }) stamp else stamp + "Z"
++                    java.time.Instant.parse(iso).toEpochMilli()
++                }.getOrNull()
++        },
+         type = type,
