@@ -627,3 +627,79 @@
 +                }.getOrNull()
 +        },
          type = type,
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamSearchSessions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamSearchSessions.kt
+@@ -85,4 +85,5 @@
+     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+     private val mutex = Mutex()
++    private var latestSearch: StreamSearchKey? = null
+     private val sessions = LinkedHashMap<StreamSearchKey, Session>()
+ 
+@@ -100,4 +101,5 @@
+         val progress = MutableStateFlow(Progress(completions = retained))
+         var job: Job? = null
++        var skippedScrapers = false
+         var completedAtMs: Long? = null
+         var invalidated = false
+@@ -139,4 +141,5 @@
+         sessions.values.forEach { it.cancel() }
+         sessions.clear()
++        latestSearch = null
+     }
+ 
+@@ -149,4 +152,5 @@
+         var created: Session? = null
+         val selected = mutex.withLock {
++            latestSearch = key
+             val recoveryRevision = StreamSourceRecovery.revision.value
+             var queriedTargets = targets
+@@ -156,4 +160,5 @@
+             removeExpiredLocked()
+             removeObsoleteLocked(key)
++            if (sessions[key]?.skippedScrapers == true) sessions.remove(key)?.cancel()
+             if (forceRefresh) {
+                 sessions.remove(key)?.cancel()
+@@ -173,5 +178,17 @@
+             }
+             Session(targets.totalTasks, recoveryRevision, retained, retainedAtMs).also { session ->
+-                session.job = scope.launch(start = CoroutineStart.LAZY) {
++                val queuedScraperCheck = QueuedScraperCheck {
++                    mutex.withLock {
++                        // Never discard work shared by two screens or a current search.
++                        if (!session.skippedScrapers && (latestSearch == key || session.progress.subscriptionCount.value > 0)) {
++                            false
++                        } else {
++                            // Never cache a partial search or remove a replacement for this key.
++                            session.skippedScrapers = true
++                            true
++                        }
++                    }
++                }
++                session.job = scope.launch(queuedScraperCheck, start = CoroutineStart.LAZY) {
+                     val label = StreamSourceLookupReport.label(key.type, key.season, key.episode)
+                     val addonResults = MutableStateFlow<List<AddonLookupResult>>(emptyList())
+@@ -219,5 +236,5 @@
+                 }
+             }
+-            if (hasResults) session.completedAtMs = session.retainedAtMs ?: epochMs() else sessions.remove(key)
++            if (hasResults && !session.skippedScrapers) session.completedAtMs = session.retainedAtMs ?: epochMs() else sessions.remove(key)
+             // A subscriber may immediately rejoin after seeing completion; publish expiry first.
+             session.progress.update { it.copy(isComplete = true) }
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/QueuedScraperCheck.kt
+@@ -0,0 +1,6 @@
++package com.nuvio.app.features.streams
++
++internal class QueuedScraperCheck(val skip: suspend () -> Boolean) :
++    kotlin.coroutines.AbstractCoroutineContextElement(Key) {
++    companion object Key : kotlin.coroutines.CoroutineContext.Key<QueuedScraperCheck>
++}
+--- a/composeApp/src/fullCommonMain/kotlin/com/nuvio/app/features/plugins/runtime/PluginRuntime.kt
++++ b/composeApp/src/fullCommonMain/kotlin/com/nuvio/app/features/plugins/runtime/PluginRuntime.kt
+@@ -67,4 +67,6 @@
+ 
+             return scraperSemaphore.withPermit {
++                val check = currentCoroutineContext()[com.nuvio.app.features.streams.QueuedScraperCheck]
++                if (check?.skip?.invoke() == true) return@withPermit emptyList<PluginRuntimeResult>()
+                 withContext(pluginDispatcher) {
+                     withTimeout(PLUGIN_TIMEOUT_MS) {
