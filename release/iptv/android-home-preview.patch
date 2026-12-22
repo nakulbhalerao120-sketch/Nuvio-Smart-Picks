@@ -424,7 +424,7 @@
 +    savedTitles: List<LibraryItem>,
 +    isSavedWatched: (LibraryItem) -> Boolean,
      uiState: CloudLibraryUiState,
-@@ -625,5 +635,55 @@
+@@ -625,5 +635,40 @@
              } else {
 +                val tokens = trimmedQuery.split(Regex("""\s+""")).distinct()
 +                val tags = tokens.map { it.lowercase() }.filter {
@@ -436,33 +436,18 @@
 +                val years = terms.filter { yearToken.matches(it) }
 +                val words = terms - years.toSet()
 +                val yearPatterns = years.map { Regex("""(?<![0-9])$it(?![0-9])""") }
-+                val separators = Regex("""[^\p{L}\p{N}]+""")
-+                fun normalizeCloudName(value: String) = value.lowercase().replace(separators, " ").trim()
-+                val savedByFirstWord = if (tags.isEmpty()) emptyMap() else savedTitles.groupBy {
-+                    normalizeCloudName(it.name).substringBefore(' ')
-+                }
++                val savedByTitle = if (tags.isEmpty()) emptyMap() else savedTitles.groupBy { savedTitleKey(it.name) }
 +                fun matchesCloudTags(name: String): Boolean {
 +                    if (tags.isEmpty()) return true
-+                    val normalized = normalizeCloudName(name)
-+                    val candidates = savedByFirstWord[normalized.substringBefore(' ')] ?: return false
-+                    val matches = candidates.filter { entry ->
-+                        val title = normalizeCloudName(entry.name)
-+                        if (title.isBlank() || !(normalized == title || normalized.startsWith("$title "))) return@filter false
-+                        val suffix = normalized.removePrefix(title).trim()
-+                        val fileYear = suffix.split(' ').firstOrNull { yearToken.matches(it) }
-+                        val release = yearToken.find(entry.releaseInfo.orEmpty())?.value
-+                        fileYear == null || release == fileYear
-+                    }
-+                    val entry = matches.maxByOrNull { normalizeCloudName(it.name).length } ?: return false
-+                    if (matches.any { it.id != entry.id && normalizeCloudName(it.name) == normalizeCloudName(entry.name) }) return false
-+                    val movie = entry.type.equals("movie", true)
++                    val entry = savedByTitle.savedCloudMatch(name, { it.releaseInfo }, { it.id.toString() }) ?: return false
++                val movie = entry.type.equals("movie", true)
 +                    return tags.all { tag ->
 +                        when (tag) {
 +                            "#movie" -> movie
 +                            "#series" -> entry.type.equals("series", true)
 +                            "#watched", "#unwatched" -> (isSavedWatched(entry)) == (tag == "#watched")
 +                            else -> if (tag.startsWith("#genre:")) {
-+                                entry.genres.any { normalizeCloudName(it) == normalizeCloudName(tag.substringAfter(':')) }
++                                entry.genres.any { savedTitleKey(it) == savedTitleKey(tag.substringAfter(':')) }
 +                            } else {
 +                                yearToken.find(entry.releaseInfo.orEmpty())?.value == tag.substringAfter(':')
 +                            }
@@ -925,7 +910,7 @@
                          key = { item -> item.stableKey },
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/CloudArtwork.kt
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,121 @@
 +package com.nuvio.app.features.library
 +
 +// Adapted from Enhanced CloudTitleParser at 54630d1a.
@@ -1028,4 +1013,22 @@
 +        return candidates.filter { exact != null || release == null || it.second == release }
 +            .map { it.third }.distinct().singleOrNull()
 +    }
++}
++
++private val savedSeparators = Regex("""[^\p{L}\p{M}\p{N}]+""")
++internal fun savedTitleKey(value: String) = value.lowercase().replace(savedSeparators, " ").trim()
++
++internal fun <T> Map<String, List<T>>.savedCloudMatch(
++    filename: String,
++    release: (T) -> String?,
++    identity: (T) -> String,
++): T? {
++    val raw = savedTitleKey(filename.substringAfterLast('/').replace(extensionRegex, ""))
++    if (raw.isEmpty()) return null
++    val exact = get(raw)
++    val parsed = if (exact == null) parseCloudTitle(filename) else null
++    val candidates = exact ?: get(savedTitleKey(parsed?.title ?: return null)) ?: return null
++    val year = parsed?.year?.toString()
++    return candidates.filter { year == null || yearRegex.find(release(it).orEmpty())?.value == year }
++        .distinctBy(identity).singleOrNull()
 +}
