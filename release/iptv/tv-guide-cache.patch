@@ -98,7 +98,7 @@
          }
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/LiveCacheAgeTest.kt
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,47 @@
 +package com.nuvio.tv.livetv.data
 +import org.junit.Test
 +
@@ -128,6 +128,12 @@
 +        check(time("202612230530+05:45") == utc)
 +        check(time("20261222234500 +00:00") == utc)
 +    }
++    @Test fun missingGuideEndsUseNextDistinctStart() {
++        fun show(start: Long, end: Long = start) = com.nuvio.tv.livetv.model.EpgProgram(start, end, "Match")
++        val rows = mutableListOf(show(3000), show(0), show(1000), show(1000), show(2000, 2500))
++        val fixed = com.nuvio.tv.livetv.data.XmltvParser.orderedPrograms(rows, 1000)
++        check(fixed.map { it.stopMs } == listOf(2000L, 2000L, 2500L, 3603000L))
++    }
 +    @Test fun expiryAndOverrides() {
 +        val hour = 3_600_000L
 +        val now = 50 * hour
@@ -142,6 +148,62 @@
 +}
 --- a/app/src/main/java/com/nuvio/tv/livetv/data/XmltvParser.kt
 +++ b/app/src/main/java/com/nuvio/tv/livetv/data/XmltvParser.kt
+@@ -82,5 +82,5 @@
+             // it goes up to the caller, so the update stops and the listings from before stay.
+             if (buf.isNotEmpty()) onPrograms?.let { store ->
+-                try { store(id, orderedPrograms(buf)) } catch (e: Exception) { throw StoreFailed(e) }
++                try { orderedPrograms(buf, windowStartMs).takeIf { it.isNotEmpty() }?.let { store(id, it) } } catch (e: Exception) { throw StoreFailed(e) }
+             }
+             buf = ArrayList()
+@@ -142,5 +142,5 @@
+         // The last channel's shows (also when the guide broke partway: what was read is kept).
+         try { flush() } catch (e: StoreFailed) { throw e.cause ?: e } catch (_: Exception) { }
+-        val sorted = programs.mapValues { (_, list) -> orderedPrograms(list) }
++        val sorted = programs.mapValues { (_, list) -> orderedPrograms(list, windowStartMs) }
+         return XmltvResult(channels, sorted, error, seenIds)
+     }
+@@ -148,5 +148,5 @@
+     /** Most guides already put a channel's shows in time order. Hand off the owned list without
+      * copying it; sort only the occasional shuffled run. A flushed list is never reused. */
+-    private fun orderedPrograms(programs: MutableList<EpgProgram>): List<EpgProgram> {
++    internal fun orderedPrograms(programs: MutableList<EpgProgram>, windowStart: Long): List<EpgProgram> {
+         for (i in 1 until programs.size) {
+             if (programs[i - 1].startMs > programs[i].startMs) {
+@@ -155,4 +155,19 @@
+             }
+         }
++        // A feed can omit stop. Resolve after sorting, keeping only this channel batch.
++        var nextStart = Long.MIN_VALUE
++        var previousStart = Long.MIN_VALUE
++        var inferred = false
++        for (i in programs.indices.reversed()) {
++            val row = programs[i]
++            if (row.startMs != previousStart) nextStart = previousStart
++            previousStart = row.startMs
++            if (row.stopMs <= row.startMs) {
++                inferred = true
++                val end = if (nextStart > row.startMs) nextStart else row.startMs + 3_600_000L
++                programs[i] = row.copy(stopMs = end)
++            }
++        }
++        if (inferred) programs.removeAll { it.stopMs <= windowStart }
+         return programs
+     }
+@@ -186,5 +201,6 @@
+         val start = parseTime(parser.getAttributeValue(null, "start"))
+         val stop = parseTime(parser.getAttributeValue(null, "stop"))
+-        if (start == null || stop == null || stop <= windowStart || start >= windowEnd) {
++        if (start == null || start >= windowEnd ||
++            (if (stop == null || stop <= start) start + 21_600_000L <= windowStart else stop <= windowStart)) {
+             skipProgramme(parser)
+             return null
+@@ -270,5 +286,5 @@
+         return EpgProgram(
+             startMs = start,
+-            stopMs = stop,
++            stopMs = stop ?: start,
+             // Repeated words (titles, categories, icon links) are stored once instead of once per
+             // show, and very long descriptions are cut: a big guide held several hundred thousand
 @@ -464,5 +464,8 @@
              val sign = if (value[offset] == '-') -1 else 1
              val oh = signedPairOrZero(value, offset + 1)
