@@ -519,9 +519,9 @@
 +
 +import kotlinx.serialization.json.*
 +
-+internal actual suspend fun fetchAnimePage(user: String, page: Int): AnimePage =
++internal actual suspend fun fetchAnimePage(user: String, page: Int, shelf: AnimeShelf, order: AnimeOrder): AnimePage =
 +    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-+        val query = "query(\$u:String!,\$p:Int!){Page(page:\$p,perPage:20){pageInfo{hasNextPage} mediaList(userName:\$u,type:ANIME,sort:[UPDATED_TIME_DESC]){status progress score media{episodes title{english romaji native}}}}}"
++        val query = "query(\$u:String!,\$p:Int!){Page(page:\$p,perPage:20){pageInfo{hasNextPage} mediaList(userName:\$u,type:ANIME,${animeListArgs(shelf, order)}){status progress score media{episodes title{english romaji native}}}}}"
 +        val body = buildJsonObject {
 +            put("query", query)
 +            putJsonObject("variables") { put("u", user); put("p", page) }
@@ -544,7 +544,7 @@
 +    }
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AnimeBrowser.kt
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,128 @@
 +package com.nuvio.app.features.settings
 +
 +import androidx.compose.runtime.*
@@ -556,6 +556,18 @@
 +import androidx.compose.ui.unit.dp
 +import androidx.compose.ui.window.Dialog
 +import kotlinx.serialization.json.*
++
++internal enum class AnimeShelf(val label: String) {
++    ALL("All"), CURRENT("Watching"), PLANNING("Planned"), COMPLETED("Finished"),
++    PAUSED("Paused"), DROPPED("Dropped"), REPEATING("Rewatching")
++}
++internal enum class AnimeOrder(val label: String) {
++    UPDATED_TIME_DESC("Updated"), SCORE_DESC("Score"), PROGRESS_DESC("Progress"), MEDIA_TITLE_ROMAJI("Title")
++}
++internal fun animeListArgs(shelf: AnimeShelf, order: AnimeOrder): String {
++    val status = if (shelf == AnimeShelf.ALL) "" else "status:${shelf.name},"
++    return "${status}sort:[${order.name},MEDIA_ID]"
++}
 +
 +internal data class AnimePage(val rows: List<String>, val more: Boolean)
 +
@@ -588,10 +600,17 @@
 +    var visible by remember { mutableStateOf(false) }
 +    AnimeAction("Browse public AniList library") { visible = true }
 +    if (!visible) return
++    var shelf by remember { mutableStateOf(AnimeShelf.ALL) }
++    var order by remember { mutableStateOf(AnimeOrder.UPDATED_TIME_DESC) }
 +    var name by remember { mutableStateOf("") }
 +    var request by remember { mutableStateOf<Pair<String, Int>?>(null) }
 +    var result by remember { mutableStateOf<AnimePage?>(null) }
 +    var error by remember { mutableStateOf(false) }
++    fun resetPage() {
++        request = null
++        result = null
++        error = false
++    }
 +    fun load(page: Int) {
 +        error = false
 +        result = null
@@ -600,7 +619,7 @@
 +    LaunchedEffect(request) {
 +        val (user, page) = request ?: return@LaunchedEffect
 +        try {
-+            result = fetchAnimePage(user, page)
++            result = fetchAnimePage(user, page, shelf, order)
 +        } catch (cancel: kotlinx.coroutines.CancellationException) {
 +            throw cancel
 +        } catch (_: Exception) {
@@ -618,11 +637,21 @@
 +                    error = false
 +                }, singleLine = true, label = { Text("Public AniList username") })
 +                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                    AnimeAction(shelf.label) {
++                        shelf = AnimeShelf.entries[(shelf.ordinal + 1) % AnimeShelf.entries.size]
++                        resetPage()
++                    }
++                    AnimeAction(order.label) {
++                        order = AnimeOrder.entries[(order.ordinal + 1) % AnimeOrder.entries.size]
++                        resetPage()
++                    }
++                }
++                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
 +                    if (name.isNotBlank()) AnimeAction("Load") { if (request?.second != 1) load(1) }
 +                    AnimeAction("Close") { visible = false }
 +                }
 +                if (error) Text("Could not load this list. Check the public username or retry later.")
-+                else if (request == null) Text("Load sends the username to AniList. Nothing is saved.")
++                else if (request == null) Text("Choose a list and sort order. Load sends your username to AniList.")
 +                else if (result == null) Text("Loading…")
 +                result?.let { data ->
 +                    val page = request?.second ?: 1
@@ -643,7 +672,7 @@
 +    }
 +}
 +
-+internal expect suspend fun fetchAnimePage(user: String, page: Int): AnimePage
++internal expect suspend fun fetchAnimePage(user: String, page: Int, shelf: AnimeShelf, order: AnimeOrder): AnimePage
 --- /dev/null
 +++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/settings/MetaFetch.android.kt
 @@ -0,0 +1,19 @@
