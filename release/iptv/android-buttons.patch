@@ -416,7 +416,7 @@
 +}
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,48 @@
 +package com.nuvio.app.features.player
 +
 +import org.junit.Assert.*
@@ -426,6 +426,11 @@
 +    @Test fun shortcutCyclesAndMigration() {
 +        assertEquals(listOf(3,6,9,0), listOf(0,3,6,9).map(::nextBoost))
 +        assertEquals(listOf(15,30,45,60,0), listOf(0,15,30,45,60).map(::nextSleep))
++        assertEquals(listOf(0, 1, 1, 2, 15), listOf(0L, 1L, 60000L, 60001L, 900000L).map(::sleepMinutesLeft))
++        assertEquals(500L, sleepRemainingMs(15, 900000L, 899500L))
++        assertEquals(0L, sleepRemainingMs(0, 900000L, 500L))
++        assertEquals(0L, sleepRemainingMs(15, 900000L, 900001L))
++        assertEquals(0L, sleepRemainingMs(15, 9900000L, 0L))
 +        try {
 +            ButtonOrder.initialize("Audio,Sources|Sources|5|0") {}
 +            assertTrue("Sources" in ButtonOrder.hidden)
