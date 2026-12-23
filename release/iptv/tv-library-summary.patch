@@ -331,7 +331,7 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,153 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
@@ -354,6 +354,10 @@
 +        val page = parseAnimePage("""{"data":{"Page":{"pageInfo":{"hasNextPage":true},"mediaList":[null,
 +            {"progress":3,"status":"CURRENT","score":0,"media":{"episodes":null,"title":{"english":null,"romaji":"Test"}}}]}}}""")
 +        assertEquals(listOf("Test · current · 3/?"), page.rows)
++        val airing = parseAnimePage("""{"data":{"Page":{"mediaList":[
++            {"progress":4,"repeat":1,"score":85,"status":"REPEATING","media":{"format":"TV_SHORT",
++            "startDate":{"year":null},"seasonYear":2026,"nextAiringEpisode":{"episode":6},"title":{"native":"作品"}}}]}}}""")
++        assertEquals(listOf("作品 (2026) · TV SHORT · repeating · 4/? · ★ 85/100 · Rewatches 1 · Next airing E6"), airing.rows)
 +        assertEquals(true, page.more)
 +    }
 +    @Test fun publicAnimeErrorIsNotAnEmptyList() {
@@ -483,7 +487,7 @@
 +}
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/AnimeBrowser.kt
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,163 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import androidx.compose.runtime.*
@@ -524,7 +528,20 @@
 +        val progress = entry["progress"]?.jsonPrimitive?.intOrNull ?: 0
 +        val status = entry["status"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "unknown"
 +        val score = entry["score"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }
-+        "$label · $status · $progress/$total" + (score?.let { " · ★ $it" } ?: "")
++        val year = (media["startDate"] as? JsonObject)?.get("year")?.jsonPrimitive?.intOrNull
++            ?: media["seasonYear"]?.jsonPrimitive?.intOrNull
++        val format = media["format"]?.jsonPrimitive?.contentOrNull?.replace('_', ' ')
++        val next = (media["nextAiringEpisode"] as? JsonObject)?.get("episode")?.jsonPrimitive?.intOrNull
++        val repeats = entry["repeat"]?.jsonPrimitive?.intOrNull ?: 0
++        buildString {
++            append(label)
++            if (year != null) append(" ($year)")
++            if (!format.isNullOrBlank()) append(" · $format")
++            append(" · $status · $progress/$total")
++            if (score != null) append(" · ★ ${score.toInt()}/100")
++            if (repeats > 0) append(" · Rewatches $repeats")
++            if (next != null && next > progress) append(" · Next airing E$next")
++        }
 +    }
 +    return AnimePage(rows, page["pageInfo"]?.jsonObject?.get("hasNextPage")?.jsonPrimitive?.booleanOrNull == true)
 +}
@@ -613,7 +630,7 @@
 +
 +internal suspend fun fetchAnimePage(user: String, page: Int, shelf: AnimeShelf, order: AnimeOrder): AnimePage =
 +    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-+        val query = "query(\$u:String!,\$p:Int!){Page(page:\$p,perPage:20){pageInfo{hasNextPage} mediaList(userName:\$u,type:ANIME,${animeListArgs(shelf, order)}){status progress score media{episodes title{english romaji native}}}}}"
++        val query = "query(\$u:String!,\$p:Int!){Page(page:\$p,perPage:20){pageInfo{hasNextPage} mediaList(userName:\$u,type:ANIME,${animeListArgs(shelf, order)}){status progress repeat score(format:POINT_100) media{episodes format seasonYear startDate{year} nextAiringEpisode{episode} title{english romaji native}}}}}"
 +        val body = buildJsonObject {
 +            put("query", query)
 +            putJsonObject("variables") { put("u", user); put("p", page) }
