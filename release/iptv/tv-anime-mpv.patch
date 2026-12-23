@@ -1570,14 +1570,19 @@
      fun setMedia(
 +        animeContent: Boolean = false,
          url: String,
-@@ -109,2 +110,8 @@
+@@ -109,2 +110,13 @@
          ensureInitialized()
++        val hadShaders = quickUpscale || quickSharp != 0
 +        quickUpscale = animeContent && AnimeOptions.enabled
-+        quickSharp = -1
-+        if (AnimeOptions.enabled || AnimeOptions.sharpness > 0) {
-+            val paths = AnimeShaders.mpvShaderPaths(context, animeContent && AnimeOptions.enabled, AnimeOptions.sharpness > 0)
-+            runCatching { mpv.setPropertyString("glsl-shaders", paths.joinToString(":")) }
-+        }
++        val requestedSharp = AnimeOptions.sharpness
++        if (hadShaders || quickUpscale || requestedSharp > 0) {
++            quickSharp = -1 // Retry on the next control update if mpv rejects this change.
++            runCatching {
++                val paths = AnimeShaders.mpvShaderPaths(context, quickUpscale, requestedSharp > 0)
++                mpv.setPropertyString("glsl-shaders", paths.joinToString(":"))
++                quickSharp = requestedSharp
++            }
++        } else quickSharp = 0
          val percentStart = startPercent?.takeIf { startPositionMs <= 0L && it > 0f && it < 100f }
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpvEvents.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpvEvents.kt
