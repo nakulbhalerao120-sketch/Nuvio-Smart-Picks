@@ -98,7 +98,7 @@
          }
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/LiveCacheAgeTest.kt
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,41 @@
 +package com.nuvio.tv.livetv.data
 +import org.junit.Test
 +
@@ -119,6 +119,15 @@
 +        check(key("HQ") == "hq")
 +        check(key("HQNews") == "hqnews")
 +    }
++    @Test fun colonGuideOffsetsKeepLocalProgramTimes() {
++        fun time(text: String) = requireNotNull(com.nuvio.tv.livetv.data.XmltvParser.parseTime(text))
++        val utc = time("20261222234500 +0000")
++        check(time("20261223051500 +05:30") == utc)
++        check(time("202612230515 +0530") == utc)
++        check(time(" 202612220015 -03:30 ") == time("202612220345"))
++        check(time("202612230530+05:45") == utc)
++        check(time("20261222234500 +00:00") == utc)
++    }
 +    @Test fun expiryAndOverrides() {
 +        val hour = 3_600_000L
 +        val now = 50 * hour
@@ -131,3 +140,15 @@
 +        check(liveCacheExpired(now, now + hour, 6))
 +    }
 +}
+--- a/app/src/main/java/com/nuvio/tv/livetv/data/XmltvParser.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/data/XmltvParser.kt
+@@ -464,5 +464,8 @@
+             val sign = if (value[offset] == '-') -1 else 1
+             val oh = signedPairOrZero(value, offset + 1)
+-            val om = signedPairOrZero(value, offset + 3)
++            val colon = end - offset == 6 && value[offset + 3] == ':' &&
++                value[offset + 1].isDigit() && value[offset + 2].isDigit() &&
++                value[offset + 4].isDigit() && value[offset + 5].isDigit()
++            val om = if (colon) decimalPair(value, offset + 4) else signedPairOrZero(value, offset + 3)
+             ms -= sign * (oh * 3_600_000L + om * 60_000L)
+         }
