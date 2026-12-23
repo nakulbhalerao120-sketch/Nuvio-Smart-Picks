@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,232 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -190,7 +190,7 @@
 +
 +internal class ProfileMilestones(private val today: String) {
 +    private val finished = mutableSetOf<Pair<String, String>>()
-+    private val upcoming = mutableSetOf<Pair<String, String>>()
++    private val upcoming = mutableMapOf<Pair<String, String>, String>()
 +    private fun key(type: String, id: String): Pair<String, String>? {
 +        if (id.isBlank() || live(id)) return null
 +        return when (type.trim().lowercase()) {
@@ -206,7 +206,7 @@
 +        }
 +        if (season == null && episode == null) key(type, id)?.let { finished.add(it) }
 +    }
-+    fun saved(type: String, id: String, release: String?) {
++    fun saved(type: String, id: String, release: String?, title: String = "") {
 +        val date = release?.trim()?.take(10) ?: return
 +        if (date.length != 10 || date < today || date[4] != '-' || date[7] != '-') return
 +        val year = date.take(4).toIntOrNull() ?: return
@@ -218,7 +218,15 @@
 +            in 1..12 -> 31
 +            else -> return
 +        }
-+        if (day in 1..days) key(type, id)?.let { upcoming.add(it) }
++        if (day in 1..days && !live(title)) key(type, id)?.let {
++            val name = title.trim().replace('\n', ' ').replace('\r', ' ').take(64).ifBlank { "Untitled" }
++            val row = "$date · $name"
++            val existing = upcoming[it]
++            if (existing == null || row < existing) upcoming[it] = row
++        }
++    }
++    fun releases(): List<String> {
++        return upcoming.values.sorted()
 +    }
 +    fun label() = listOfNotNull(
 +        "Completed titles · ${finished.size}" + if (finished.size >= 10) " · Completionist" else "",
@@ -259,7 +267,7 @@
 +        val titles = entries.map { it.type to it.id }
 +        val comparison = libraryHistory(titles, history.map { it.contentType to it.contentId })
 +        val badges = ProfileMilestones(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
-+        entries.forEach { badges.saved(it.type, it.id, it.releaseInfo) }
++        entries.forEach { badges.saved(it.type, it.id, it.releaseInfo, it.name) }
 +        history.forEach { badges.watched(it.contentType, it.contentId, it.season, it.episode, it.contentId in completeIds) }
 +        val week = WeeklyActivity(System.currentTimeMillis())
 +        history.forEach { week.record(it.contentType, it.contentId, it.title, it.season, it.episode, it.watchedAt) }
@@ -287,14 +295,14 @@
 +        summary to (listOf(insightRows(active),
 +            insightRows(entries.map { InsightProgress(it.type, it.id, it.name, "", null, null) })) + historyPages(history.sortedByDescending { it.watchedAt }.map {
 +                InsightProgress(it.contentType, it.contentId, it.title, "", it.season, it.episode)
-+            }, completeIds))
++            }, completeIds) + listOf(badges.releases()))
 +    }.flowOn(Dispatchers.Default)
      val profiles = profileManager.profiles
      val activeProfileId = profileManager.activeProfileId
      val profileReady = profileManager.activeProfileReady
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
-@@ -187,6 +187,25 @@
+@@ -187,6 +187,26 @@
          if (profile == null) {
              StatsNote(stringResource(R.string.watch_stats_loading))
          } else {
@@ -314,6 +322,7 @@
 +                    InsightPages("ongoing series", rows[4])
 +                    InsightPages("watched movies", rows[5])
 +                    InsightPages("watched episodes", rows[6])
++                    InsightPages("saved releases", rows[7])
 +                }
 +                }
 +            }
@@ -322,7 +331,7 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,149 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
@@ -412,6 +421,12 @@
 +    }
 +    @Test fun badgesRequireWholeTitlesAndValidDates() {
 +        val m = ProfileMilestones("2027-02-28")
++        val calendar = ProfileMilestones("2027-02-28")
++        calendar.saved("movie", "1", "2028-02-29", "B")
++        calendar.saved("tv", "1", "2027-03-01", "A")
++        calendar.saved("series", "1", "2027-02-28", "A")
++        calendar.saved("movie", "2", "2027-02-29", "Invalid")
++        assertEquals(listOf("2027-02-28 · A", "2028-02-29 · B"), calendar.releases())
 +        m.saved("movie", "a", "2027-02-27")
 +        m.saved("movie", "b", "2027-02-29")
 +        m.saved("movie", "c", "2028")
