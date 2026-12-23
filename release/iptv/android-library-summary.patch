@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,224 @@
 +package com.nuvio.app.features.settings
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -51,7 +51,15 @@
 +        !it.type.equals("movie", true) && it.season == null && it.episode == null
 +    }.map { it.id }
 +    val (completed, ongoing) = valid.partition { it.type.equals("movie", true) || it.id in done }
-+    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing))
++    val movies = insightRows(valid.filter { it.type.equals("movie", true) })
++    val episodes = valid.asSequence()
++        .filter { !it.type.equals("movie", true) && it.season != null && it.episode != null && !live(it.video) }
++        .distinctBy { Triple(it.id.trim(), it.season, it.episode) }
++        .map {
++            val name = it.name.trim().replace('\n', ' ').replace('\r', ' ').take(64).ifBlank { "Series" }
++            "$name · S${it.season} E${it.episode}"
++        }.toList()
++    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing), movies, episodes)
 +}
 +internal data class ScheduledShow(val id: String, val title: String, val day: Long,
 +    val season: Int, val episode: Int, val last: Int? = null)
@@ -219,7 +227,7 @@
 +}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
-@@ -115,6 +115,96 @@
+@@ -115,6 +115,98 @@
              modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
@@ -279,6 +287,8 @@
 +                    InsightPages("watched", groups[0])
 +                    InsightPages("completed", groups[1])
 +                    InsightPages("ongoing series", groups[2])
++                    InsightPages("watched movies", groups[3])
++                    InsightPages("watched episodes", groups[4])
 +                    if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
 +                        Text(remember(profile.profileIndex, history.items, progress.entries, library.items, completedSeries) {
 +                            val week = WeeklyActivity(com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs())
@@ -318,7 +328,7 @@
                  description = stringResource(Res.string.watch_stats_tracking_description),
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/LibrarySummaryTest.kt
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,151 @@
 +package com.nuvio.app.features.settings
 +
 +import org.junit.Assert.assertEquals
@@ -383,6 +393,11 @@
 +        val rows = historyPages(listOf(a, b, c, a.copy(episode = 1)), setOf("2"))
 +        assertEquals(listOf("B", "C"), rows[1])
 +        assertEquals(listOf("A · S1 E2"), rows[2])
++        assertEquals(listOf("B"), rows[3])
++        assertEquals(listOf("A · S1 E2", "C · S1 E2", "A · S1 E1"), rows[4])
++        val duplicates = listOf(a, a.copy(type = "tv"), a.copy(episode = null),
++            a.copy(id = "channel.m3u8"), b.copy(season = 1, episode = 3))
++        assertEquals(listOf("A · S1 E2"), historyPages(duplicates, emptySet())[4])
 +        assertEquals(emptyList<String>(), historyPages(listOf(a, a.copy(season = null, episode = null)), emptySet())[2])
 +    }
 +    @Test fun rowsIncludeTitlesBeyondPreview() {

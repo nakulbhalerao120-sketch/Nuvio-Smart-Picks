@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/LibrarySummary.kt
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,224 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +internal fun librarySummary(entries: List<Pair<String, String>>): String {
@@ -51,7 +51,15 @@
 +        !it.type.equals("movie", true) && it.season == null && it.episode == null
 +    }.map { it.id }
 +    val (completed, ongoing) = valid.partition { it.type.equals("movie", true) || it.id in done }
-+    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing))
++    val movies = insightRows(valid.filter { it.type.equals("movie", true) })
++    val episodes = valid.asSequence()
++        .filter { !it.type.equals("movie", true) && it.season != null && it.episode != null && !live(it.video) }
++        .distinctBy { Triple(it.id.trim(), it.season, it.episode) }
++        .map {
++            val name = it.name.trim().replace('\n', ' ').replace('\r', ' ').take(64).ifBlank { "Series" }
++            "$name · S${it.season} E${it.episode}"
++        }.toList()
++    return listOf(insightRows(valid), insightRows(completed.map { it.copy(season = null, episode = null) }), insightRows(ongoing), movies, episodes)
 +}
 +internal data class ScheduledShow(val id: String, val title: String, val day: Long,
 +    val season: Int, val episode: Int, val last: Int? = null)
@@ -286,7 +294,7 @@
      val profileReady = profileManager.activeProfileReady
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
-@@ -187,6 +187,23 @@
+@@ -187,6 +187,25 @@
          if (profile == null) {
              StatsNote(stringResource(R.string.watch_stats_loading))
          } else {
@@ -304,6 +312,8 @@
 +                    InsightPages("watched", rows[2])
 +                    InsightPages("completed", rows[3])
 +                    InsightPages("ongoing series", rows[4])
++                    InsightPages("watched movies", rows[5])
++                    InsightPages("watched episodes", rows[6])
 +                }
 +                }
 +            }
@@ -312,7 +322,7 @@
          SettingsDialogActionButton(text = stringResource(R.string.action_close), onClick = onDismiss)
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/account/LibrarySummaryTest.kt
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,143 @@
 +package com.nuvio.tv.ui.screens.account
 +
 +import org.junit.Assert.assertEquals
@@ -369,6 +379,11 @@
 +        val rows = historyPages(listOf(a, b, c, a.copy(episode = 1)), setOf("2"))
 +        assertEquals(listOf("B", "C"), rows[1])
 +        assertEquals(listOf("A · S1 E2"), rows[2])
++        assertEquals(listOf("B"), rows[3])
++        assertEquals(listOf("A · S1 E2", "C · S1 E2", "A · S1 E1"), rows[4])
++        val duplicates = listOf(a, a.copy(type = "tv"), a.copy(episode = null),
++            a.copy(id = "channel.m3u8"), b.copy(season = 1, episode = 3))
++        assertEquals(listOf("A · S1 E2"), historyPages(duplicates, emptySet())[4])
 +        assertEquals(emptyList<String>(), historyPages(listOf(a, a.copy(season = null, episode = null)), emptySet())[2])
 +    }
 +    @Test fun rowsIncludeTitlesBeyondPreview() {
