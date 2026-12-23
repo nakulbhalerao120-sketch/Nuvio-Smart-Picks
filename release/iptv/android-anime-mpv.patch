@@ -1729,7 +1729,7 @@
 +}
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,91 @@
 +package com.nuvio.app.features.player
 +
 +import androidx.compose.material.icons.Icons
@@ -1748,6 +1748,13 @@
 +    else -> 0
 +}
 +
++internal expect fun sleepClockMs(): Long
++internal fun sleepRemainingMs(minutes: Int, deadline: Long, now: Long): Long {
++    val remaining = deadline - now
++    return if (minutes in 1..60 && remaining in 1L..(minutes * 60000L)) remaining else 0L
++}
++internal fun sleepMinutesLeft(ms: Long) = ((ms + 59999L) / 60000L).toInt()
++
 +internal fun nextSleep(minutes: Int) = when (minutes) {
 +    0 -> 15
 +    15 -> 30
@@ -1762,13 +1769,23 @@
 +    intro: Boolean, introClick: () -> Unit, next: Boolean, nextClick: () -> Unit,
 +    pause: () -> Unit, pictureAvailable: Boolean
 +): List<QuickKey> {
-+    var sleep by remember { mutableStateOf(0) }
++    var sleep by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
++    var deadline by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0L) }
++    var left by remember(deadline) { mutableStateOf(sleepMinutesLeft(sleepRemainingMs(sleep, deadline, sleepClockMs()))) }
 +    val currentPause by rememberUpdatedState(pause)
-+    LaunchedEffect(sleep) {
-+        if (sleep > 0) {
-+            delay(sleep * 60000L)
-+            sleep = 0
-+            currentPause()
++    LaunchedEffect(deadline) {
++        val target = deadline
++        while (target > 0L && deadline == target) {
++            val now = sleepClockMs()
++            val ms = sleepRemainingMs(sleep, target, now)
++            if (ms == 0L) {
++                sleep = 0
++                deadline = 0L
++                if (now >= target) currentPause()
++                break
++            }
++            left = sleepMinutesLeft(ms)
++            delay((ms - 1L) % 60000L + 1L)
 +        }
 +    }
 +    fun state(on: Boolean) = if (on) "On" else "Off"
@@ -1776,7 +1793,10 @@
 +        QuickKey(Icons.Rounded.NightsStay, "Night mode", night.lowercase().replaceFirstChar { it.uppercase() }, night != "OFF", nightClick),
 +        QuickKey(Icons.Rounded.VolumeUp, "Volume boost", if (db > 0) "+$db dB" else "Off", db > 0) { boost(nextBoost(db)) },
 +        QuickKey(Icons.Rounded.RecordVoiceOver, "Dialogue boost", state(QuickPrefs.voice), QuickPrefs.voice) { QuickPrefs.toggleVoice() },
-+        QuickKey(Icons.Rounded.Timer, "Sleep timer", if (sleep == 0) "Off" else "$sleep min", sleep > 0) { sleep = nextSleep(sleep) },
++        QuickKey(Icons.Rounded.Timer, "Sleep timer", if (sleep == 0) "Off" else "$left min", sleep > 0) {
++            sleep = nextSleep(sleep)
++            deadline = if (sleep == 0) 0L else sleepClockMs() + sleep * 60000L
++        },
 +        QuickKey(Icons.Rounded.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
 +            if (pictureAvailable) QuickPrefs.togglePicture()
 +        },
@@ -1801,3 +1821,9 @@
 +    fun toggleVoice() { voice = !voice; save(voice, picture) }
 +    fun togglePicture() { picture = !picture; save(voice, picture) }
 +}
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/SleepClock.android.kt
+@@ -0,0 +1,3 @@
++package com.nuvio.app.features.player
++
++internal actual fun sleepClockMs(): Long = android.os.SystemClock.elapsedRealtime()
