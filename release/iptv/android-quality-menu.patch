@@ -28,7 +28,7 @@
  
 +    private var quickVoice = false
 +    private var quickPicture = false
-+    private var quickSharp = -1
++    private var quickSharp = 0
 +    private fun quickFilters(voice: Boolean, picture: Boolean, sharp: Int) {
 +        if (quickVoice != voice) runCatching {
 +            if (voice) mpv.command("af", "add", "@nuvioSpeech:lavfi=[equalizer=f=1800:t=q:w=0.7:g=3]")
@@ -40,7 +40,7 @@
 +            quickPicture = picture
 +        }
 +        if (quickSharp != sharp) runCatching {
-+            if (sharp > 0 || quickSharp > 0) {
++            if (sharp > 0 || quickSharp != 0) {
 +                val paths = AnimeShaders.mpvShaderPaths(context, quickUpscale, sharp > 0)
 +                mpv.setPropertyString("glsl-shaders", paths.joinToString(":"))
 +            }

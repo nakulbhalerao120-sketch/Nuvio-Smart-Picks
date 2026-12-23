@@ -1594,14 +1594,19 @@
      suspend fun loadSource(
 +        animeContent: Boolean,
          vpnProxy: String?,
-@@ -2383,2 +2393,8 @@
+@@ -2383,2 +2393,13 @@
              if (!released.get()) {
++                val hadShaders = quickUpscale || quickSharp != 0
 +                quickUpscale = animeContent && AnimeOptions.enabled
-+                quickSharp = -1
-+                if (AnimeOptions.enabled || AnimeOptions.sharpness > 0) {
-+                    val paths = AnimeShaders.mpvShaderPaths(context, animeContent && AnimeOptions.enabled, AnimeOptions.sharpness > 0)
-+                    runCatching { mpv.setPropertyString("glsl-shaders", paths.joinToString(":")) }
-+                }
++                val requestedSharp = AnimeOptions.sharpness
++                if (hadShaders || quickUpscale || requestedSharp > 0) {
++                    quickSharp = -1 // Retry on the next control update if mpv rejects this change.
++                    runCatching {
++                        val paths = AnimeShaders.mpvShaderPaths(context, quickUpscale, requestedSharp > 0)
++                        mpv.setPropertyString("glsl-shaders", paths.joinToString(":"))
++                        quickSharp = requestedSharp
++                    }
++                } else quickSharp = 0
                  val sameSource =
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt
