@@ -11,7 +11,7 @@
      val use24HourClock: Boolean = false,
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveCacheAge.kt
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,20 @@
 +package com.nuvio.app.features.livetv.data
 +
 +internal fun liveCacheExpired(now: Long, modified: Long, hours: Int): Boolean {
@@ -25,6 +25,13 @@
 +
 +internal fun needsJioSchedule(catalog: String, nativeGuide: Boolean, matchNames: Boolean) =
 +    catalog == "cnc_JioTvPlus_tv" && !nativeGuide && matchNames
++
++private val additionalGuideQuality = Regex("""\b(?:hq|lq|2160p|1080i|576p|480p)\b""")
++internal fun guideQualityName(value: String, existing: Regex): String {
++    val base = value.replace(existing, " ")
++    val clean = base.replace(additionalGuideQuality, " ")
++    return if (clean.any { it.isLetterOrDigit() }) clean else base
++}
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/data/LiveTvRepository.kt
 @@ -335,5 +335,5 @@
@@ -74,9 +81,16 @@
 +            users[t.fileId] = if (t.fileId == "auto_jio_schedule") owners else live.filter { it.id in owners || key == null || key !in it.guidesOff }.mapTo(HashSet()) { it.id }
          }
          // A guide no playlist uses isn't downloaded or read (only when there are playlists to use one).
+@@ -2469,5 +2469,5 @@
+         n = n.replace(prefixToken, "")
+         n = n.replace(bracketed, " ")
+-        n = n.replace(qualityTokens, " ")
++        n = guideQualityName(n, qualityTokens)
+         return n.filter { it.isLetterOrDigit() }
+     }
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/LiveCacheAgeTest.kt
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,32 @@
 +package com.nuvio.app.features.livetv.data
 +import kotlin.test.Test
 +
@@ -86,6 +100,16 @@
 +        check(!needsJioSchedule("cnc_JioTvPlus_tv", true, true))
 +        check(!needsJioSchedule("cnc_JioTvPlus_tv", false, false))
 +        check(!needsJioSchedule("cnc_ClownIPTV_tv", false, true))
++    }
++    @Test fun qualityVariantsPreserveFeedIdentity() {
++        val existing = Regex("""\b(?:hd|fhd|720p)\b""")
++        fun key(name: String) = com.nuvio.app.features.livetv.data.guideQualityName(name.lowercase(), existing).filter { it.isLetterOrDigit() }
++        for (suffix in listOf("2160p", "1080i", "576p", "480p", "LQ", "HQ")) {
++            check(key("Star Sports 1 Hindi $suffix HD") == "starsports1hindi")
++        }
++        check(key("Sony 2 480p") != key("Sony 1 480p"))
++        check(key("HQ") == "hq")
++        check(key("HQNews") == "hqnews")
 +    }
 +    @Test fun expiryAndOverrides() {
 +        val hour = 3_600_000L
