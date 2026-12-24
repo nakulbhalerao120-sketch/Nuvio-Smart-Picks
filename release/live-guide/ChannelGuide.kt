@@ -1,6 +1,10 @@
 package com.nakul.nuvio.guide
 
 import android.app.Activity
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.os.Bundle
 import android.net.Uri
 import android.widget.*
@@ -23,7 +27,60 @@ class ChannelGuide : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val channels = linkedMapOf<String, Channel>()
     private lateinit var query: EditText
-    private lateinit var adapter: ArrayAdapter<String>
+    private val tv by lazy { intent.getBooleanExtra("tvGuide", false) }
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = visible.size
+        override fun getItem(position: Int) = visible[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val group = getItem(position)
+            val row = (convertView as? LinearLayout) ?: LinearLayout(this@ChannelGuide)
+            row.removeAllViews()
+            row.orientation = if (tv) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(12), dp(10), dp(12), dp(10))
+            val now = System.currentTimeMillis()
+            val station = group.first()
+            val favourite = group.any { preferences.getBoolean(favorite(it), false) }
+            val name = label(if (favourite) "★ " + station.name else station.name, 16)
+            name.setTypeface(null, Typeface.BOLD)
+            if (tv) {
+                row.addView(name, LinearLayout.LayoutParams(dp(160), -2))
+                val end = windowStart + 90 * 60000L
+                val shows = group.maxByOrNull { channel -> channel.shows.count { it.end > windowStart && it.start < end } }?.shows.orEmpty()
+                var cursor = windowStart
+                fun cell(title: String, until: Long) {
+                    val minutes = (until - cursor) / 60000f
+                    if (minutes <= 0) return
+                    val text = label(title, 14).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+                    row.addView(text, LinearLayout.LayoutParams(0, -2, minutes))
+                    cursor = until
+                }
+                for (show in shows) {
+                    if (show.end <= cursor) continue
+                    if (show.start >= end) break
+                    if (show.start > cursor) cell("—", show.start)
+                    cell(show.title, minOf(show.end, end))
+                }
+                if (cursor < end) cell("—", end)
+            } else {
+                row.addView(name)
+                val shows = group.firstOrNull { channel -> channel.shows.any { it.end > now } }?.shows.orEmpty()
+                shows.lastOrNull { it.start <= now && now < it.end }?.let { row.addView(label(it.title, 15)) }
+                shows.firstOrNull { it.start > now }?.let { row.addView(label(clock(it.start) + "  " + it.title, 13)) }
+            }
+            return row
+        }
+    }
+    private var windowStart = 0L
+    private lateinit var timeHeader: LinearLayout
+    private fun dp(value: Int) = (resources.displayMetrics.density * value + 0.5f).toInt()
+    private fun label(value: String, size: Int) = TextView(this).apply {
+        text = value
+        textSize = size.toFloat()
+        setPadding(dp(4), dp(2), dp(4), dp(2))
+    }
+    private fun clock(time: Long) = android.text.format.DateFormat.getTimeFormat(this).format(Date(time))
     private lateinit var status: TextView
     private val syncWorker = Executors.newSingleThreadExecutor()
     private val syncing = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -61,7 +118,7 @@ class ChannelGuide : Activity() {
         status = TextView(this)
         query = EditText(this).apply { hint = "Search channels"; setSingleLine() }
         val list = ListView(this)
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList<String>())
+        list.setDrawSelectorOnTop(true)
         list.adapter = adapter
         guideLayout = layout
         list.setOnItemClickListener { _, _, position, _ -> visible.getOrNull(position)?.let(::tune) }
@@ -84,8 +141,14 @@ class ChannelGuide : Activity() {
                     } else change(keys[i],on)
                 }.setPositiveButton("Done",null).show()
         } }
-        layout.addView(settings)
-        layout.addView(status); layout.addView(query); layout.addView(list); setContentView(layout)
+        val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        toolbar.addView(label("Live TV", 26), LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(settings)
+        layout.addView(toolbar)
+        layout.addView(status); layout.addView(query)
+        timeHeader = LinearLayout(this).apply { setPadding(dp(12), 0, dp(12), 0) }
+        if (tv) layout.addView(timeHeader)
+        layout.addView(list); setContentView(layout)
         layout.requestFocus()
         query.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) = render()
@@ -125,7 +188,8 @@ class ChannelGuide : Activity() {
                 if (Thread.currentThread().isInterrupted) return
                 val params = mutableListOf<String>()
                 if ("date" in extras) params.add("date=" + date)
-                if (skip > 0) params.add("skip=" + skip)
+                if (skip > 0 || "limit" in extras) params.add("skip=" + skip)
+                if ("limit" in extras) params.add("limit=1000")
                 val payload = read(endpoint(path + (if (params.isEmpty()) "" else "/" + params.joinToString("&")) + ".json"))
                 val entries = payload.optJSONArray("metasDetailed") ?: payload.optJSONArray("metas") ?: break
                 val batch = objects(entries).mapNotNull { meta ->
@@ -144,7 +208,7 @@ class ChannelGuide : Activity() {
                 }
                 if (batch.isEmpty()) break
                 runOnUiThread { if (!isDestroyed) { batch.forEach { channels[it.key] = it }; render() } }
-                if ("skip" !in extras || entries.length() == 0) break
+                if ("skip" !in extras && "limit" !in extras && "date" !in extras) break
                 skip += entries.length()
                 Thread.sleep(5000)
             }
@@ -160,14 +224,16 @@ class ChannelGuide : Activity() {
                 (!preferences.getBoolean("favoritesOnly",false) || group.any { preferences.getBoolean(favorite(it),false) }) &&
                 (!preferences.getBoolean("hideMissingListings",false) || group.any { it.shows.any { show -> show.end > now } })
             }.sortedBy { it.first().name.lowercase(Locale.ROOT) }
-        val rows = visible.map { group ->
-            val it = group.firstOrNull { channel -> channel.shows.isNotEmpty() } ?: group.first()
-            val current = it.shows.lastOrNull { show -> now >= show.start && now < show.end }
-            val next = it.shows.firstOrNull { show -> show.start >= (current?.end ?: now) }
-            (if (group.any { ch -> preferences.getBoolean(favorite(ch),false) }) "★ " else "") + it.name + "\nNow · " + (current?.title ?: "No listing") + "\nNext · " + (next?.title ?: "No listing")
+        if (tv) {
+            windowStart = now - now % (30 * 60000L)
+            timeHeader.removeAllViews()
+            timeHeader.addView(label("Channel", 14), LinearLayout.LayoutParams(dp(160), -2))
+            repeat(3) { slot ->
+                timeHeader.addView(label(clock(windowStart + slot * 30 * 60000L), 14), LinearLayout.LayoutParams(0, -2, 1f))
+            }
         }
         status.text = "Live TV guide · " + channels.size + " channels" + if (failures > 0) " · Some listings unavailable" else ""
-        adapter.setNotifyOnChange(false); adapter.clear(); adapter.addAll(rows); adapter.notifyDataSetChanged()
+        adapter.notifyDataSetChanged()
     }
     private data class Feed(val uri: Uri, val headers: Map<String, String>)
 
