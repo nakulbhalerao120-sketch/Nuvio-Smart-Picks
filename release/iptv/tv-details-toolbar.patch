@@ -1,0 +1,533 @@
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
+index 7091828..2be5131 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/account/WatchStatsDialog.kt
+@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
++import androidx.compose.foundation.layout.size
+ import androidx.hilt.navigation.compose.hiltViewModel
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.MaterialTheme
+@@ -198,11 +199,7 @@ private fun WatchStatsForAccount(
+                     StatsNote(summary)
+                     InsightPages("in progress", rows[0], true)
+                     InsightPages("library", rows[1])
+-                    InsightPages("watched", rows[2])
+-                    InsightPages("completed", rows[3])
+-                    InsightPages("ongoing series", rows[4])
+-                    InsightPages("watched movies", rows[5])
+-                    InsightPages("watched episodes", rows[6])
++                    ProfileCounts(rows.subList(2, 7))
+                     InsightPages("saved releases", rows[7])
+                 }
+                 }
+@@ -365,7 +362,8 @@ private fun ActivityStats(summary: WatchStatsSummary) {
+         return
+     }
+     StatsNote("Profile Insights")
+-    summary.profileInsights().forEach { StatsNote(it) }
++    summary.profileInsights().filterNot { it.startsWith("Genre mix by play count") }.forEach { StatsNote(it) }
++    TasteRing(summary)
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+         WatchMetric(stringResource(R.string.watch_stats_live_time), watchDuration(summary.liveMillis), Modifier.weight(1f))
+         WatchMetric(stringResource(R.string.watch_stats_on_demand_time), watchDuration(summary.onDemandMillis), Modifier.weight(1f))
+@@ -452,3 +450,71 @@ private fun watchDuration(durationMs: Long): String {
+         else -> stringResource(R.string.watch_stats_minutes, minutes)
+     }
+ }
++
++@Composable
++private fun TasteRing(summary: WatchStatsSummary) {
++    val ranked = remember(summary.genres) {
++        summary.genres.filter { it.count > 0 && it.name.isNotBlank() }.sortedByDescending { it.count }
++    }
++    if (ranked.isEmpty()) return
++    val total = ranked.sumOf { it.count }.toDouble()
++    val slices = ranked.take(7).map { it.name to it.count } +
++        if (ranked.size > 7) listOf("Other" to ranked.drop(7).sumOf { it.count }) else emptyList()
++    val colors = listOf(0xffed6485, 0xfffa9942, 0xffffd05e, 0xff45c2bf, 0xff4ca5de, 0xff9771d3, 0xffc998ca, 0xff90909b)
++    val leading = slices.first()
++    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++        Text("Taste DNA", style = MaterialTheme.typography.titleMedium)
++        Text("Genre mix by play count", style = MaterialTheme.typography.bodySmall)
++        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
++            androidx.compose.foundation.Canvas(Modifier.size(164.dp)) {
++                val stroke = 22.dp.toPx()
++                val diameter = size.minDimension - stroke
++                var start = -90f
++                slices.forEachIndexed { index, (_, count) ->
++                    val angle = (360 * (count / total)).toFloat()
++                    drawArc(androidx.compose.ui.graphics.Color(colors[index]), start,
++                        if (slices.size == 1) angle else angle - minOf(1.2f, angle / 4),
++                        false, androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
++                        androidx.compose.ui.geometry.Size(diameter, diameter),
++                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
++                    start += angle
++                }
++            }
++            Text("${(leading.second / total * 100 + .5).toInt()}%", style = MaterialTheme.typography.titleLarge)
++        }
++        slices.forEachIndexed { index, (name, count) ->
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
++                androidx.compose.foundation.Canvas(Modifier.size(10.dp)) {
++                    drawCircle(androidx.compose.ui.graphics.Color(colors[index]))
++                }
++                Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
++                val percent = (count / total * 100 + .5).toInt()
++                Text(if (percent == 0) "<1%" else "$percent%", style = MaterialTheme.typography.bodyMedium)
++            }
++        }
++    }
++}
++
++
++@Composable
++private fun ProfileCounts(groups: List<List<String>>) {
++    val titles = listOf("Watched", "Completed", "Ongoing", "Movies", "Episodes")
++    var selected by remember { mutableStateOf(-1) }
++    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(),
++        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++        items(titles.size) { index ->
++            androidx.tv.material3.Button(
++                onClick = { selected = if (selected == index) -1 else index },
++            ) {
++                Column(Modifier.padding(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
++                    Text(groups[index].size.toString(), style = MaterialTheme.typography.titleLarge)
++                    Text(titles[index], style = MaterialTheme.typography.bodySmall)
++                }
++            }
++        }
++    }
++    if (selected in titles.indices) {
++        if (groups[selected].isEmpty()) Text("No entries yet")
++        else InsightPages(titles[selected], groups[selected], preview = true)
++    }
++}
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+index 810fb85..a467fbf 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+@@ -1,6 +1,13 @@
+ package com.nuvio.tv.ui.screens.detail
+ 
+ import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.*
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.unit.sp
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.items
+ import androidx.compose.material3.*
+@@ -40,72 +47,68 @@ internal fun <T> List<FinderEpisode<T>>.findEpisodes(query: String, order: Finde
+ }
+ 
+ @Composable
+-internal fun <T> EpisodeFinder(
+-    entries: List<FinderEpisode<T>>, dismiss: () -> Unit, select: (T) -> Unit,
++internal fun EpisodeToolbar(
++    query: String, change: (String) -> Unit, order: FinderOrder, sort: (FinderOrder) -> Unit,
++    numbers: List<Int>, count: Int, total: Int, searchModifier: Modifier = Modifier,
+ ) {
+-    var picking by remember { mutableStateOf(false) }
+-    val numbers = remember(entries) { entries.mapNotNull { it.number }.distinct().sorted() }
+-    var query by remember { mutableStateOf("") }
+-    var order by remember { mutableStateOf(FinderOrder.First) }
+-    val results = remember(entries, query, order) { entries.findEpisodes(query, order) }
+-    Dialog(onDismissRequest = dismiss) {
+-        val focus = remember { FocusRequester() }
+-        Surface(shape = MaterialTheme.shapes.large) {
+-            Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(16.dp)) {
+-                OutlinedTextField(
+-                    value = query, onValueChange = { query = it; picking = false }, singleLine = true,
+-                    label = { androidx.tv.material3.Text("Episode number, title or plot") },
+-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+-                )
+-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+-                    FinderButton({
+-                        val options = FinderOrder.values()
+-                        order = options[(order.ordinal + 1) % options.size]
+-                    }) { androidx.tv.material3.Text("Sort · " + order.label) }
+-                    FinderButton(dismiss) { androidx.tv.material3.Text("Close") }
+-                }
+-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+-                    if (numbers.isNotEmpty()) {
+-                        FinderButton({ picking = !picking }) { androidx.tv.material3.Text(if (picking) "List" else "Go to") }
+-                    }
+-                    androidx.tv.material3.Text("${results.size} of ${entries.size}")
+-                    if (query.isNotEmpty()) FinderButton({ query = ""; picking = false; focus.requestFocus() }) { androidx.tv.material3.Text("Clear") }
+-                }
+-                if (picking) {
+-                    val rows = remember(numbers) { numbers.chunked(3) }
+-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+-                        items(rows) { row ->
+-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+-                                row.forEach { number ->
+-                                    FinderButton({ query = number.toString(); picking = false; focus.requestFocus() }, Modifier.weight(1f)) {
+-                                        androidx.tv.material3.Text(number.toString())
+-                                    }
+-                                }
+-                            }
++    var menu by remember { mutableStateOf("") }
++    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
++    val ink = Color.White
++    val muted = ink.copy(alpha = .68f)
++    @Composable fun control(text: String, action: () -> Unit) {
++        var focused by remember { mutableStateOf(false) }
++        Box(Modifier.onFocusChanged { focused = it.isFocused }.clip(shape)
++            .background(if (focused) ink else ink.copy(alpha = .055f))
++            .border(1.dp, ink.copy(alpha = .16f), shape).clickable(onClick = action)
++            .heightIn(min = 44.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
++            Text(text, color = if (focused) Color.Black else ink, fontSize = 14.sp, maxLines = 1)
++        }
++    }
++    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
++        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
++            verticalAlignment = Alignment.CenterVertically) {
++            var active by remember { mutableStateOf(false) }
++            BasicTextField(value = query, onValueChange = change, singleLine = true,
++                textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
++                cursorBrush = androidx.compose.ui.graphics.SolidColor(ink),
++                modifier = Modifier.weight(1f).then(searchModifier).onFocusChanged { active = it.hasFocus }
++                    .background(ink.copy(alpha = .055f), shape)
++                    .border(1.dp, if (active) ink else ink.copy(alpha = .16f), shape),
++                decorationBox = { field ->
++                    Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp),
++                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
++                        Canvas(Modifier.size(16.dp)) {
++                            drawCircle(muted, size.width * .31f, center * .83f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
++                            drawLine(muted, center * 1.28f, center * 1.85f, 1.5.dp.toPx())
+                         }
+-                    }
+-                } else {
+-                    if (results.isEmpty()) androidx.tv.material3.Text("No matching episodes")
+-                    key(query, order) {
+-                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+-                            items(results) { entry ->
+-                                FinderButton({ dismiss(); select(entry.video) }, Modifier.fillMaxWidth()) {
+-                                    androidx.tv.material3.Text(listOfNotNull(entry.number?.let { "E$it" }, entry.title.takeIf { it.isNotBlank() },
+-                                        if (entry.watched) "Watched" else null).joinToString(" · ").ifBlank { "Episode" },
+-                                        maxLines = 2)
+-                                }
+-                            }
++                        Box(Modifier.weight(1f)) {
++                            if (query.isEmpty()) Text("Search title, plot or number", color = muted, fontSize = 13.sp,
++                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
++                            field()
+                         }
+                     }
++                })
++            if (numbers.isNotEmpty()) control("Go to") { menu = "Go to" }
++            control("Sort") { menu = "Sort" }
++        }
++        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++            Text(if (count == 0) "No matching episodes" else "$count of $total episodes",
++                Modifier.weight(1f), color = muted, fontSize = 12.sp)
++            Text("Episode: " + order.label.lowercase(), color = muted, fontSize = 12.sp)
++        }
++        if (query.isNotEmpty()) control("Clear search") { change("") }
++    }
++    if (menu.isNotEmpty()) Dialog(onDismissRequest = { menu = "" }) {
++        Surface(shape = MaterialTheme.shapes.extraLarge, color = Color(0xff17191f)) {
++            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).padding(16.dp),
++                verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                item { Text(menu, color = ink, style = MaterialTheme.typography.titleMedium) }
++                if (menu == "Sort") items(FinderOrder.values().toList()) { option ->
++                    control(option.label + if (option == order) "  ✓" else "") { sort(option); menu = "" }
++                } else items(numbers) { number ->
++                    control("Episode $number") { change(number.toString()); menu = "" }
+                 }
+             }
+         }
+-        LaunchedEffect(Unit) { focus.requestFocus() }
+     }
+ }
+-
+-@Composable
+-private fun FinderButton(action: () -> Unit, modifier: Modifier = Modifier, label: @Composable () -> Unit) {
+-    androidx.tv.material3.Button(onClick = action, modifier = modifier) { label() }
+-}
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt
+index 1677945..abc6897 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt
+@@ -160,6 +160,21 @@ fun EpisodeRatingsSection(
+                 )
+             }
+             else -> {
++                val scored = remember(episodesForSeason, ratings) {
++                    episodesForSeason.mapNotNull { video ->
++                        val number = video.episode ?: return@mapNotNull null
++                        ratings[selectedSeason to number]?.takeIf { it > 0 }?.let { number to it }
++                    }
++                }
++                if (scored.isNotEmpty()) {
++                    val best = scored.maxByOrNull { it.second }!!.first
++                    val lowest = scored.minByOrNull { it.second }!!.first
++                    val average = String.format("%.1f", scored.map { it.second }.average())
++                    Text("Average $average · ${scored.size} rated · Best S${selectedSeason} E$best" +
++                        if (lowest != best) " · Lowest S${selectedSeason} E$lowest" else "",
++                        style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextSecondary,
++                        modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl))
++                }
+                 LazyRow(
+                     modifier = Modifier
+                         .fillMaxWidth()
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodesSection.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodesSection.kt
+index d7445e6..1d4b600 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodesSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodesSection.kt
+@@ -1347,7 +1347,6 @@ private fun EpisodeCard(
+ @OptIn(ExperimentalTvMaterial3Api::class)
+ @Composable
+ fun SeasonOptionsDialog(
+-    onFindEpisodes: () -> Unit,
+     season: Int,
+     isFullyWatched: Boolean,
+     hasPreviousSeasons: Boolean = false,
+@@ -1380,9 +1379,6 @@ fun SeasonOptionsDialog(
+             Text(if (isFullyWatched) stringResource(R.string.episodes_mark_season_unwatched) else stringResource(R.string.episodes_mark_season_watched))
+         }
+ 
+-        Button(onClick = onFindEpisodes, modifier = Modifier.fillMaxWidth()) {
+-            Text("Find or sort episodes")
+-        }
+         if (hasPreviousSeasons && season > 0) {
+             Button(
+                 onClick = onMarkPreviousSeasonsWatched,
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+index 4a8e8ff..b3e822c 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -2301,16 +2301,32 @@ private fun MetaDetailsContent(
+         byEpisodeId.keys.retainAll(episodesForSeason.map { it.id }.toSet())
+         byEpisodeId
+     }
++    val searchFocus = remember { FocusRequester() }
++    var episodeQuery by remember(meta.id, selectedSeason) { mutableStateOf("") }
++    var episodeOrder by remember(meta.id, selectedSeason) { mutableStateOf(FinderOrder.First) }
++    val searchable = isSeries && episodesForSeason.size > 1 && seasons.isNotEmpty() &&
++        !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true))
++    val searchEntries = remember(episodesForSeason, selectedSeason, visibleEpisodeImdbRatings, watchedEpisodes, episodeProgressMap) {
++        episodesForSeason.distinctBy { it.id }.map { video ->
++            val pair = selectedSeason to (video.episode ?: -1)
++            FinderEpisode(video, video.episode, video.title, video.overview,
++                visibleEpisodeImdbRatings[pair] ?: video.rating,
++                pair in watchedEpisodes || episodeProgressMap[pair]?.isCompleted() == true, video.released)
++        }
++    }
++    val shownEpisodes = remember(searchEntries, episodeQuery, episodeOrder, searchable) {
++        if (searchable) searchEntries.findEpisodes(episodeQuery, episodeOrder).map { it.video } else episodesForSeason
++    }
+     val episodeRowLandingFocusRequesters = remember(meta.id) { mutableMapOf<Int, FocusRequester>() }
+     fun resolveSeasonEpisodeFocusRequester(): FocusRequester? =
+         resolveSeasonEpisodeFocusId(
+-            episodesForSeason = episodesForSeason,
++            episodesForSeason = shownEpisodes,
+             lastFocusedEpisodeId = lastFocusedEpisodeIdBySeason[selectedSeason],
+             nextToWatch = nextToWatch,
+             defaultSeriesVideoId = defaultSeriesVideo?.id,
+             isRestoringEpisode = pendingRestoreType == RestoreTarget.EPISODE
+         )?.let { seasonEpisodeFocusRequesters[it] }
+-    val seasonDownFocusRequester = if (episodesForSeason.isEmpty()) {
++    val seasonDownFocusRequester = if (shownEpisodes.isEmpty()) {
+         null
+     } else {
+         episodeRowLandingFocusRequesters.getOrPut(selectedSeason) { FocusRequester() }
+@@ -2767,9 +2783,9 @@ private fun MetaDetailsContent(
+             val showEpisodesRow = isSeries && seasons.isNotEmpty()
+             if (showSeasonTabs) {
+                 item(key = "season_tabs", contentType = "season_tabs") {
++                    Column(Modifier.fillMaxWidth().onSizeChanged { seasonTabsHeightPx = it.height }) {
+                     Box(
+                         modifier = Modifier
+-                            .onSizeChanged { seasonTabsHeightPx = it.height }
+                             .bringIntoViewResponder(detailRowBringIntoViewResponder)
+                             .onPreviewKeyEvent { event ->
+                                 val native = event.nativeKeyEvent
+@@ -2789,20 +2805,30 @@ private fun MetaDetailsContent(
+                             onSeasonLongPress = { seasonOptionsDialogSeason = it },
+                             selectedTabFocusRequester = selectedSeasonFocusRequester,
+                             upFocusRequester = heroPlayFocusRequester,
+-                            downFocusRequester = seasonDownFocusRequester,
++                            downFocusRequester = if (searchable) searchFocus else seasonDownFocusRequester,
+                             isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE &&
+                                 !awaitingEntryEpisodeFocus && !returnEpisodeRowPending,
+                             posterStyle = seasonPosterStyle
+                         )
+                     }
++                    if (searchable) {
++                        EpisodeToolbar(episodeQuery, { episodeQuery = it }, episodeOrder, { episodeOrder = it },
++                            remember(searchEntries) { searchEntries.mapNotNull { it.number }.distinct().sorted() },
++                            shownEpisodes.size, searchEntries.size, Modifier.focusRequester(searchFocus)
++                                .focusProperties {
++                                    up = selectedSeasonFocusRequester
++                                    down = seasonDownFocusRequester ?: FocusRequester.Default
++                                })
++                    }
++                    }
+                 }
+             }
+-            if (showEpisodesRow) {
++            if (showEpisodesRow && shownEpisodes.isNotEmpty()) {
+                 item(key = "episodes", contentType = "episodes") {
+                     val seasonOrder = remember(seasons) { seasonTabOrder(seasons) }
+                     val seasonSlideRtl = isRtlLayout()
+                     AnimatedContent(
+-                        targetState = SeasonEpisodes(selectedSeason, episodesForSeason),
++                        targetState = SeasonEpisodes(selectedSeason, shownEpisodes),
+                         contentKey = { it.season },
+                         transitionSpec = {
+                             if (entryEpisodeFocusPending || returnEpisodeRowPending) {
+@@ -2896,7 +2922,7 @@ private fun MetaDetailsContent(
+                                 onOpenEpisodeComments = episodeCommentsClick,
+                                 showOpenEpisodeComments = shouldShowCommentsSection,
+                                 onMarkPreviousEpisodesWatched = onMarkPreviousEpisodesWatched,
+-                                upFocusRequester = if (showSeasonTabs) selectedSeasonFocusRequester else heroPlayFocusRequester,
++                                upFocusRequester = if (searchable) searchFocus else if (showSeasonTabs) selectedSeasonFocusRequester else heroPlayFocusRequester,
+                                 downFocusRequester = episodesDownFocusRequester,
+                                 episodeFocusRequesters = rowEpisodeFocusRequesters,
+                                 onSeasonEdgeReached = onSeasonEdgeReached@{ direction ->
+@@ -3104,9 +3130,11 @@ private fun MetaDetailsContent(
+             if (hasMoreLikeThisSection) {
+                 item(key = "related") {
+                     Column {
+-                        Text(strTabMoreLikeThis, style = MaterialTheme.typography.titleLarge)
+-                        RelatedGridButton(meta.id, moreLikeThis, moreLikeThisSource == MoreLikeThisSource.TMDB,
+-                            load = loadRelatedPage, select = { onNavigateToDetail(it.id, it.apiType, null) })
++                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                            Text(strTabMoreLikeThis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
++                            RelatedGridButton(meta.id, moreLikeThis, moreLikeThisSource == MoreLikeThisSource.TMDB,
++                                load = loadRelatedPage, select = { onNavigateToDetail(it.id, it.apiType, null) })
++                        }
+                         MoreLikeThisSection(
+                             items = moreLikeThis,
+                             listState = moreLikeThisListState,
+@@ -3212,35 +3240,11 @@ private fun MetaDetailsContent(
+         }
+         }
+ 
+-        var finderSeason by remember(meta.id) { mutableStateOf<Int?>(null) }
+-        finderSeason?.let { season ->
+-            val candidates = if (season == selectedSeason) episodesForSeason else meta.videos.filter { it.season == season }
+-            EpisodeFinder(
+-                entries = candidates.distinctBy { it.id }.map { video ->
+-                    val pair = season to (video.episode ?: -1)
+-                    FinderEpisode(
+-                        video, video.episode, video.title, video.overview,
+-                        visibleEpisodeImdbRatings[pair] ?: video.rating,
+-                        pair in watchedEpisodes || episodeProgressMap[pair]?.isCompleted() == true,
+-                        released = video.released,
+-                    )
+-                },
+-                dismiss = { finderSeason = null },
+-                select = { video ->
+-                    if (season != selectedSeason) onSeasonSelected(season)
+-                    episodeClick(video)
+-                },
+-            )
+-        }
+         seasonOptionsDialogSeason?.let { season ->
+             val hasPreviousSeasons = remember(season, seasons) {
+                 seasons.any { it != 0 && it < season }
+             }
+             SeasonOptionsDialog(
+-                onFindEpisodes = {
+-                    seasonOptionsDialogSeason = null
+-                    finderSeason = season
+-                },
+                 season = season,
+                 isFullyWatched = isSeasonFullyWatched(season),
+                 hasPreviousSeasons = hasPreviousSeasons,
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt
+index 90adf00..0de7c27 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt
+@@ -33,7 +33,9 @@ private fun RelatedButton(text: String, click: () -> Unit) {
+ internal fun RelatedGridButton(id: String, initial: List<MetaPreview>, paged: Boolean,
+     load: suspend (Int) -> List<MetaPreview>, select: (MetaPreview) -> Unit) {
+     var open by remember(id, paged) { mutableStateOf(false) }
+-    RelatedButton("View all") { open = true }
++    androidx.tv.material3.Button(onClick = { open = true }) {
++        androidx.tv.material3.Text("View all")
++    }
+     if (!open) return
+     Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+         var entries by remember { mutableStateOf(initial) }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+index 66704cf..6768391 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+@@ -143,6 +143,15 @@ fun StreamScreen(
+     val downloadMode = viewModel.downloadMode
+     val downloadAction = if (downloadMode) rememberCatalogDownloadAction() else null
+     val onDemandDownloadAction = if (downloadMode) rememberPlaylistDownloadAction("stream-list") else null
++    val chosenDownload = remember(viewModel) { mutableStateOf<Stream?>(null) }
++    if (downloadMode && downloadAction != null) {
++        QueuePrompt(uiState.title, uiState.filteredStreams, uiState.isLoading, chosenDownload.value,
++            choose = { chosenDownload.value = null }, cancel = onBackPress) { stream ->
++            val pick = viewModel.onDemandDownloadPick(stream)
++            if (pick != null) onDemandDownloadAction?.invoke(pick)
++            else viewModel.catalogDownloadPick(stream)?.let(downloadAction)
++        }
++    }
+     val watchProgress = if (downloadMode) null else viewModel.watchProgress.collectAsStateWithLifecycle().value
+     val resumeProgress = streamResumeProgress(watchProgress, startFromBeginning)
+     val resumePositionMs = resumeProgress?.position?.takeIf { it > 0L }
+@@ -563,9 +572,7 @@ fun StreamScreen(
+                             focusedStreamIndex = currentIndex
+                         }
+                         if (downloadAction != null) {
+-                            val onDemandPick = viewModel.onDemandDownloadPick(stream)
+-                            if (onDemandPick != null) onDemandDownloadAction?.invoke(onDemandPick)
+-                            else viewModel.catalogDownloadPick(stream)?.let(downloadAction)
++                            chosenDownload.value = stream
+                         } else {
+                             scope.coroutineLaunch {
+                                 val playbackInfo = viewModel.resolveStreamForPlayback(
+@@ -1776,3 +1783,40 @@ internal fun PlayerChoiceDialog(
+         }
+     }
+ }
++
++@Composable
++private fun QueuePrompt(
++    title: String, sources: List<Stream>, loading: Boolean, chosen: Stream?,
++    choose: () -> Unit, cancel: () -> Unit, queue: (Stream) -> Unit,
++) {
++    var browsing by remember(title) { mutableStateOf(false) }
++    if (browsing && chosen == null) return
++    val source = chosen ?: sources.firstOrNull()
++    fun browse() { browsing = true; choose() }
++    androidx.compose.ui.window.Dialog(onDismissRequest = { if (chosen == null) cancel() else browse() }) {
++        androidx.compose.material3.Surface(
++            color = androidx.compose.ui.graphics.Color(0xff191a20),
++            contentColor = androidx.compose.ui.graphics.Color.White,
++            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
++        ) {
++            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                val first = remember { FocusRequester() }
++                LaunchedEffect(Unit) { first.requestFocus() }
++                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
++                if (source == null) {
++                    Text(if (loading) "Finding source…" else "No downloadable sources")
++                    if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
++                } else {
++                    Text(listOfNotNull(source.addonName, source.name, source.title).distinct().joinToString(" · "),
++                        maxLines = 3, style = MaterialTheme.typography.bodyMedium)
++                }
++                androidx.tv.material3.Button(modifier = Modifier.fillMaxWidth(), enabled = source != null,
++                    onClick = { source?.let { browse(); queue(it) } }) { Text("Queue download") }
++                androidx.tv.material3.Button(modifier = Modifier.fillMaxWidth().focusRequester(first), onClick = { browse() }) {
++                    Text("Choose source")
++                }
++                androidx.tv.material3.Button(modifier = Modifier.fillMaxWidth(), onClick = cancel) { Text("Cancel") }
++            }
++        }
++    }
++}
