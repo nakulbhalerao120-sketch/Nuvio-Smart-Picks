@@ -1,0 +1,719 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt
+index 44034c10..2d5c493a 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt
+@@ -83,6 +83,9 @@ internal data class AppTabActions(
+     val onLibrarySectionViewAllClick: ((LibrarySection, LibrarySortOption) -> Unit)? = null,
+     val onCloudFilePlay: ((CloudLibraryItem, CloudLibraryFile) -> Unit)? = null,
+     val onConnectCloudClick: (() -> Unit)? = null,
++    val onOpenOffline: (com.nuvio.app.features.downloads.DownloadItem) -> Unit = {},
++    val onOpenSeriesDownloads: (String, String) -> Unit = { _, _ -> },
++    val onConnectLibrary: (() -> Unit)? = null,
+     val onDownloadsClick: () -> Unit = {},
+     val onCalendarClick: () -> Unit = {},
+     val onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
+@@ -177,6 +180,9 @@ internal fun AppTabHost(
+                     onCatalogClick = actions.onCatalogClick,
+                     onPreviewClick = actions.onPosterClick,
+                     onPreviewLongClick = actions.onPosterLongClick,
++                    onOpenOffline = actions.onOpenOffline,
++                    onOpenSeriesDownloads = actions.onOpenSeriesDownloads,
++                    onConnectLibrary = actions.onConnectLibrary,
+                     onDownloadsClick = actions.onDownloadsClick,
+                     onCalendarClick = actions.onCalendarClick,
+                     disintegrationRequest = state.libraryDisintegrationRequest,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
+index 78af02ad..21f8c428 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt
+@@ -1916,6 +1916,14 @@ internal fun MainAppContent(
+                                         activateTab(AppScreenTab.Settings)
+                                     }
+                                 },
++                                onOpenOffline = ::openDownloadedItem,
++                                onOpenSeriesDownloads = { id, title -> navController.navigate(DownloadShowRoute(id, title)) },
++                                onConnectLibrary = {
++                                    activateTab(AppScreenTab.Settings)
++                                    if (useNativeNavigation && !isTabletLayout) {
++                                        navController.navigate(SettingsPageRoute(pageName = "TraktAuthentication", title = "Tracking"))
++                                    } else requestedSettingsPageName = "TraktAuthentication"
++                                },
+                                 onDownloadsClick = { navController.navigate(DownloadsRoute(downloadsTitle)) },
+                                 onCalendarClick = { navController.navigate(CalendarRoute(calendarTitle)) },
+                                 onContinueWatchingClick = onContinueWatchingClick,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+index d1d870e9..727e2bcd 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+@@ -1,4 +1,7 @@
+ package com.nuvio.app.features.downloads
++import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.statusBars
++import androidx.compose.foundation.layout.asPaddingValues
+ 
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+@@ -13,6 +16,9 @@ import androidx.compose.foundation.lazy.items
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Download
+ import androidx.compose.material.icons.rounded.Folder
++import androidx.compose.material.icons.rounded.Settings
++import androidx.compose.ui.unit.dp
++import nuvio.composeapp.generated.resources.compose_settings_page_root
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+@@ -108,7 +114,8 @@ fun DownloadsScreen(
+     val watchStatusOf = remember(watchProgressState, watchedState) {
+         { item: DownloadItem -> item.watchStatus(watchProgressState) }
+     }
+-    val openDownloadsDirectoryFailedText = stringResource(Res.string.downloads_open_directory_failed)
++    var showSettings by rememberSaveable { mutableStateOf(false) }
++    PlatformBackHandler(enabled = showSettings) { showSettings = false }
+     val selectedShowTitle = remember(selectedShowId, uiState.items) {
+         selectedShowId?.let { showId ->
+             uiState.items.firstOrNull { it.isEpisode && it.parentMetaId == showId }?.title
+@@ -120,40 +127,40 @@ fun DownloadsScreen(
+         selectedShowId = null
+     }
+ 
+-    NuvioScreen {
++    NuvioScreen(topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), listState = androidx.compose.runtime.key(showSettings, selectedShowId) {
++        androidx.compose.foundation.lazy.rememberLazyListState()
++    }) {
+         stickyHeader {
+             NuvioScreenHeader(
+-                title = if (selectedShowId == null) {
++                title = if (showSettings) stringResource(Res.string.compose_settings_page_root) else if (selectedShowId == null) {
+                     stringResource(Res.string.compose_settings_root_downloads_title)
+                 } else {
+                     selectedShowTitle ?: stringResource(Res.string.downloads_show_downloads)
+                 },
+                 onBack = {
+-                    if (selectedShowId != null) {
++                    if (showSettings) showSettings = false else if (selectedShowId != null) {
+                         onBackFromShow?.invoke() ?: run { selectedShowId = null }
+                     } else {
+                         onBack()
+                     }
+                 },
+                 actions = {
+-                    IconButton(
+-                        onClick = {
+-                            if (!DownloadsPlatformDownloader.openDownloadsDirectory()) {
+-                                NuvioToastController.show(openDownloadsDirectoryFailedText)
+-                            }
+-                        },
+-                    ) {
+-                        Icon(
+-                            imageVector = Icons.Rounded.Folder,
+-                            contentDescription = stringResource(Res.string.downloads_open_directory),
+-                        )
++                    if (!showSettings) OpenDownloadsFolderButton()
++                    if (selectedShowId == null && !showSettings) {
++                        IconButton(onClick = { showSettings = true }) {
++                            Icon(
++                                imageVector = Icons.Rounded.Settings,
++                                contentDescription = stringResource(Res.string.compose_settings_page_root),
++                                tint = MaterialTheme.nuvio.colors.textPrimary,
++                            )
++                        }
+                     }
+                 },
+             )
+         }
+ 
+         val showId = selectedShowId
+-        if (showId == null) {
++        if (showSettings) {
+             if (DownloadButtonPreference.saveNetwork != null) item(key = "download_network") {
+                 com.nuvio.app.features.settings.SettingsSwitchRow(
+                     title = "Unmetered downloads only",
+@@ -182,6 +189,7 @@ fun DownloadsScreen(
+                     }
+                 }
+             }
++        } else if (showId == null) {
+             items(externalFiles, key = { "folder:" + it.id }) { file ->
+                 LocalMovieCard(file) { onOpenDownload(file) }
+             }
+@@ -536,3 +544,20 @@ private fun DownloadItem.toggleTransfer() {
+         DownloadStatus.Completed -> Unit
+     }
+ }
++
++@Composable
++internal fun OpenDownloadsFolderButton() {
++    val openDownloadsDirectoryFailedText = stringResource(Res.string.downloads_open_directory_failed)
++    IconButton(
++        onClick = {
++            if (!DownloadsPlatformDownloader.openDownloadsDirectory()) {
++                NuvioToastController.show(openDownloadsDirectoryFailedText)
++            }
++        },
++    ) {
++        Icon(
++            imageVector = Icons.Rounded.Folder,
++            contentDescription = stringResource(Res.string.downloads_open_directory),
++        )
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+index e65ea4e3..8330dc90 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+@@ -1,4 +1,7 @@
+ package com.nuvio.app.features.library
++import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.statusBars
++import androidx.compose.foundation.layout.asPaddingValues
+ 
+ import androidx.compose.animation.Crossfade
+ import androidx.compose.animation.core.tween
+@@ -24,6 +27,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.material.icons.rounded.ArrowDropDown
++import androidx.compose.foundation.layout.RowScope
++import com.nuvio.app.core.ui.DialogButton
++import com.nuvio.app.core.ui.DialogButtonStyle
++import com.nuvio.app.features.downloads.DownloadsRepository
+ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+ import androidx.compose.material.icons.rounded.CalendarMonth
+@@ -115,6 +124,9 @@ fun LibraryScreen(
+     onCatalogClick: ((HomeCatalogSection) -> Unit)? = null,
+     onPreviewClick: ((MetaPreview) -> Unit)? = null,
+     onPreviewLongClick: ((MetaPreview) -> Unit)? = null,
++    onOpenOffline: (com.nuvio.app.features.downloads.DownloadItem) -> Unit = {},
++    onOpenSeriesDownloads: (String, String) -> Unit = { _, _ -> },
++    onConnectLibrary: (() -> Unit)? = null,
+     onDownloadsClick: (() -> Unit)? = null,
+     onCalendarClick: (() -> Unit)? = null,
+     disintegrationRequest: DisintegrationRequest<String>? = null,
+@@ -154,7 +166,7 @@ fun LibraryScreen(
+     val hasServers = serversUiState.connections.any { it.enabled }
+     var choosingSavedSource by remember { mutableStateOf(false) }
+     if (choosingSavedSource) {
+-        com.nuvio.app.features.settings.SavedLibraryPicker(uiState.sourceMode) { choosingSavedSource = false }
++        com.nuvio.app.features.settings.SavedLibraryPicker(uiState.sourceMode, onConnectLibrary) { choosingSavedSource = false }
+     }
+     var sourceModeName by rememberSaveable { mutableStateOf(LibraryViewMode.Saved.name) }
+     val sourceMode = remember(sourceModeName, hasServers) {
+@@ -162,6 +174,33 @@ fun LibraryScreen(
+             .takeUnless { it == LibraryViewMode.Servers && !hasServers }
+             ?: LibraryViewMode.Saved
+     }
++    var cloudSearchVisible by rememberSaveable { mutableStateOf(false) }
++    var torboxDialog by remember { mutableStateOf(false) }
++    if (torboxDialog) com.nuvio.app.features.settings.LibraryTorboxDialog { torboxDialog = false }
++    val offline = sourceMode == LibraryViewMode.Downloaded
++    val downloads = if (offline) {
++        val state by remember {
++            DownloadsRepository.ensureLoaded()
++            DownloadsRepository.shownState
++        }.collectAsStateWithLifecycle()
++        state.items.filter { it.isPlayable }
++    } else emptyList()
++    val downloadedSections = remember(downloads, uiState.items) {
++        val saved = uiState.items.associateBy { it.id }
++        downloads.distinctBy { it.parentMetaId.ifBlank { it.id } }.map { file ->
++            val id = file.parentMetaId.ifBlank { file.id }
++            saved[id] ?: LibraryItem(id = id, type = if (file.isEpisode) "series" else "movie",
++                name = file.title, poster = file.poster, banner = file.background, logo = file.logo,
++                savedAtEpochMs = file.createdAtEpochMs)
++        }.groupBy { it.type }.map { (type, entries) ->
++            LibrarySection(type, if (type == "movie") "Movies" else "Series", entries)
++        }
++    }
++    val playOffline: (LibraryItem) -> Unit = { title ->
++        downloads.firstOrNull { it.parentMetaId.ifBlank { it.id } == title.id }?.let { file ->
++            if (file.isEpisode) onOpenSeriesDownloads(file.parentMetaId, file.title) else onOpenOffline(file)
++        }
++    }
+     var serverShelves by remember { mutableStateOf<List<LibraryServerShelf>?>(null) }
+     var serverShelvesRequest by remember { mutableStateOf(0) }
+     var selectedProviderId by rememberSaveable { mutableStateOf<String?>(null) }
+@@ -199,7 +238,7 @@ fun LibraryScreen(
+     }
+     val providerOrders = rememberLibraryProviderOrders(uiState.sourceMode, orderListKeys, effectiveSortOption)
+     val visibleSortOption = if (providerOrders.failed) LibrarySortOption.DEFAULT else effectiveSortOption
+-    val sortedSections = remember(uiState.sections, displaySettings, uiState.sourceMode, sourceMode, providerOrders) {
++    val sortedSections = if (offline) downloadedSections else remember(uiState.sections, displaySettings, uiState.sourceMode, sourceMode, providerOrders) {
+         if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
+             sortLibrarySections(
+                 sections = uiState.sections,
+@@ -211,7 +250,9 @@ fun LibraryScreen(
+             emptyList()
+         }
+     }
+-    val verticalProjection = remember(
++    val verticalProjection = if (offline) remember(downloadedSections) {
++        buildLibraryVerticalProjection(downloadedSections, LibrarySourceMode.LOCAL, null, null, LibrarySortOption.DEFAULT)
++    } else remember(
+         uiState.sections,
+         uiState.sourceMode,
+         libraryGenre,
+@@ -307,16 +348,16 @@ fun LibraryScreen(
+ 
+     val disintegration = remember { LibraryDisintegrationHolder() }
+     val librarySectionsDisplay = if (
+-        sourceMode == LibraryViewMode.Saved &&
++        (offline || sourceMode == LibraryViewMode.Saved) &&
+         displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL &&
+-        uiState.isLoaded &&
++        (offline || uiState.isLoaded) &&
+         sortedSections.isNotEmpty()
+     ) {
+         disintegration.sync(
+             sourceMode = uiState.sourceMode,
+             sections = sortedSections,
+-            previewLimit = LIBRARY_SECTION_PREVIEW_LIMIT,
+-            request = disintegrationRequest,
++            previewLimit = if (offline) downloads.size.coerceAtLeast(1) else LIBRARY_SECTION_PREVIEW_LIMIT,
++            request = if (offline) null else disintegrationRequest,
+         )
+     } else {
+         disintegration.reset()
+@@ -328,6 +369,7 @@ fun LibraryScreen(
+ 
+         NuvioScreen(
+             modifier = Modifier.fillMaxSize(),
++            topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+             horizontalPadding = 0.dp,
+             listState = listState,
+         ) {
+@@ -349,7 +391,7 @@ fun LibraryScreen(
+                             .padding(LocalVerticalBarPadding.current),
+                     ) {
+                         NuvioScreenHeader(
+-                            title = if (sourceMode != LibraryViewMode.Saved) {
++                            title = if (offline) stringResource(Res.string.compose_settings_root_downloads_title) else if (sourceMode != LibraryViewMode.Saved) {
+                                 stringResource(Res.string.library_title)
+                             } else {
+                                 when (uiState.sourceMode) {
+@@ -361,8 +403,8 @@ fun LibraryScreen(
+                             },
+                             modifier = Modifier.padding(horizontal = 16.dp),
+                             actions = {
+-                                if (sourceMode == LibraryViewMode.Saved) {
+-                                    LibraryListManagementButton()
++                                if (offline || sourceMode == LibraryViewMode.Saved) {
++                                    if (!offline) LibraryListManagementButton()
+                                     val targetLayout = if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
+                                         LibraryLayoutMode.VERTICAL
+                                     } else {
+@@ -394,7 +436,18 @@ fun LibraryScreen(
+                                         }
+                                     }
+                                 }
+-                                if (onCalendarClick != null) {
++                                if (offline) com.nuvio.app.features.downloads.OpenDownloadsFolderButton()
++                                if (sourceMode == LibraryViewMode.Cloud) {
++                                    IconButton(onClick = {
++                                        if (cloudSearchVisible) cloudSearchQuery = ""
++                                        cloudSearchVisible = !cloudSearchVisible
++                                    }, modifier = Modifier.size(40.dp)) {
++                                        Icon(if (cloudSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
++                                            stringResource(Res.string.cloud_library_search_label),
++                                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
++                                    }
++                                }
++                                if (sourceMode == LibraryViewMode.Saved && onCalendarClick != null) {
+                                     IconButton(onClick = onCalendarClick) {
+                                         Icon(
+                                             imageVector = Icons.Rounded.CalendarMonth,
+@@ -410,6 +463,12 @@ fun LibraryScreen(
+                         )
+                         LibrarySourceSwitch(
+                             selectedMode = sourceMode,
++                            savedLabel = when (uiState.sourceMode) {
++                                LibrarySourceMode.LOCAL -> stringResource(Res.string.trakt_library_source_nuvio)
++                                LibrarySourceMode.TRAKT -> "Trakt"
++                                LibrarySourceMode.SIMKL -> "Simkl"
++                                LibrarySourceMode.MDBLIST -> "MDBList"
++                            },
+                             showServers = hasServers,
+                             onModeSelected = { mode ->
+                                 if (mode == LibraryViewMode.Saved && sourceMode == mode) {
+@@ -443,6 +502,8 @@ fun LibraryScreen(
+                     showCloudGrid = showCloudGrid,
+                     posterColumns = gridColumns,
+                     cloudArtwork = cloudArtwork,
++                    searchVisible = cloudSearchVisible,
++                    connectTorbox = { torboxDialog = true },
+                     searchQuery = cloudSearchQuery,
+                     onSearchQueryChange = {
+                         cloudSearchQuery = it
+@@ -469,6 +530,37 @@ fun LibraryScreen(
+                     onRefresh = { CloudLibraryRepository.refresh() },
+                     onConnectCloudClick = onConnectCloudClick,
+                 )
++            } else if (offline) {
++                if (downloads.isEmpty()) {
++                    item {
++                        HomeEmptyStateCard(modifier = Modifier.padding(horizontal = 16.dp),
++                            title = "No Downloads Yet",
++                            message = "Movies and TV episodes you download for offline playback will appear here.")
++                    }
++                } else {
++                        when (displaySettings.layoutMode) {
++                            LibraryLayoutMode.HORIZONTAL -> librarySections(
++                                displaySections = librarySectionsDisplay,
++                                watchedKeys = watchedUiState.watchedKeys,
++                                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
++                                sortOption = effectiveSortOption,
++                                posterPattern = effectivePosterPattern,
++                                onPosterClick = playOffline,
++                                onSectionViewAllClick = null,
++                                onPosterLongClick = { _, _ -> onDownloadsClick?.invoke() },
++                                onDisintegrated = disintegration::onExited,
++                            )
++                            LibraryLayoutMode.VERTICAL -> libraryVerticalContent(
++                                projection = verticalProjection,
++                                columns = gridColumns,
++                                watchedKeys = watchedUiState.watchedKeys,
++                                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
++                                posterPattern = effectivePosterPattern,
++                                onPosterClick = playOffline,
++                                onPosterLongClick = { _, _ -> onDownloadsClick?.invoke() },
++                            )
++                        }
++                }
+             } else if (sourceMode == LibraryViewMode.Servers) {
+                 serverLibraryContent(
+                     shelves = serverShelves,
+@@ -599,6 +691,8 @@ private fun LazyListScope.cloudLibraryContent(
+     showCloudGrid: Boolean,
+     posterColumns: Int,
+     cloudArtwork: CloudArtwork?,
++    searchVisible: Boolean,
++    connectTorbox: () -> Unit,
+     searchQuery: String,
+     onSearchQueryChange: (String) -> Unit,
+     onProviderSelected: (String?) -> Unit,
+@@ -624,6 +718,7 @@ private fun LazyListScope.cloudLibraryContent(
+                     onActionClick = onConnectCloudClick,
+                 )
+             }
++            cloudLibraryTorboxApiKeyConnectItem(connectTorbox)
+         }
+ 
+         !uiState.hasConnectedProvider -> {
+@@ -636,6 +731,7 @@ private fun LazyListScope.cloudLibraryContent(
+                     onActionClick = onConnectCloudClick,
+                 )
+             }
++            cloudLibraryTorboxApiKeyConnectItem(connectTorbox)
+         }
+ 
+         else -> {
+@@ -793,7 +889,7 @@ private fun LazyListScope.cloudLibraryContent(
+                     }
+                 }
+ 
+-                item(key = "cloud-library-search") {
++                if (searchVisible) item(key = "cloud-library-search") {
+                     CloudLibrarySearchField(
+                         query = searchQuery,
+                         onQueryChange = onSearchQueryChange,
+@@ -930,31 +1026,51 @@ private fun LazyListScope.cloudLibrarySkeletonItems() {
+ @Composable
+ private fun LibrarySourceSwitch(
+     selectedMode: LibraryViewMode,
++    savedLabel: String,
+     showServers: Boolean,
+     onModeSelected: (LibraryViewMode) -> Unit,
+     modifier: Modifier = Modifier,
++    trailingActions: @Composable RowScope.() -> Unit = {},
+ ) {
+     Row(
+         modifier = modifier.fillMaxWidth(),
+         horizontalArrangement = Arrangement.spacedBy(8.dp),
++        verticalAlignment = Alignment.CenterVertically,
+     ) {
+-        LibraryChip(
+-            label = stringResource(Res.string.library_source_saved) + if (selectedMode == LibraryViewMode.Saved) " ▾" else "",
+-            selected = selectedMode == LibraryViewMode.Saved,
+-            onClick = { onModeSelected(LibraryViewMode.Saved) },
+-        )
+-        LibraryChip(
+-            label = stringResource(Res.string.library_source_cloud),
+-            selected = selectedMode == LibraryViewMode.Cloud,
+-            onClick = { onModeSelected(LibraryViewMode.Cloud) },
+-        )
+-        if (showServers) {
++        Row(
++            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
++            horizontalArrangement = Arrangement.spacedBy(8.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
+             LibraryChip(
+-                label = stringResource(Res.string.library_source_servers),
+-                selected = selectedMode == LibraryViewMode.Servers,
+-                onClick = { onModeSelected(LibraryViewMode.Servers) },
++                label = savedLabel,
++                selected = selectedMode == LibraryViewMode.Saved,
++                onClick = { onModeSelected(LibraryViewMode.Saved) },
++                trailingIcon = Icons.Rounded.ArrowDropDown,
+             )
++            LibraryChip(
++                label = "Downloaded",
++                selected = selectedMode == LibraryViewMode.Downloaded,
++                onClick = { onModeSelected(LibraryViewMode.Downloaded) },
++            )
++            LibraryChip(
++                label = stringResource(Res.string.library_source_cloud),
++                selected = selectedMode == LibraryViewMode.Cloud,
++                onClick = { onModeSelected(LibraryViewMode.Cloud) },
++            )
++            if (showServers) {
++                LibraryChip(
++                    label = stringResource(Res.string.library_source_servers),
++                    selected = selectedMode == LibraryViewMode.Servers,
++                    onClick = { onModeSelected(LibraryViewMode.Servers) },
++                )
++            }
+         }
++        Row(
++            horizontalArrangement = Arrangement.spacedBy(0.dp),
++            verticalAlignment = Alignment.CenterVertically,
++            content = trailingActions,
++        )
+     }
+ }
+ 
+@@ -1056,31 +1172,52 @@ private fun LibraryChip(
+     loading: Boolean = false,
+     error: Boolean = false,
+     onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++    expanded: Boolean = false,
++    trailingIcon: ImageVector? = null,
+ ) {
+     val colorScheme = MaterialTheme.colorScheme
+     Surface(
+-        modifier = Modifier
++        modifier = modifier
+             .clip(RoundedCornerShape(18.dp))
+             .clickable(onClick = onClick),
+         shape = RoundedCornerShape(18.dp),
+         color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainerLow,
+         border = if (selected) BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)) else null,
+     ) {
+-        Text(
+-            text = label,
+-            modifier = Modifier
+-                .padding(horizontal = 14.dp, vertical = 8.dp)
+-                .shimmer(loading),
+-            style = MaterialTheme.typography.labelMedium,
+-            color = when {
+-                error -> colorScheme.error
+-                selected -> colorScheme.onPrimaryContainer
+-                else -> colorScheme.onSurfaceVariant
++        Row(
++            modifier = if (expanded) {
++                Modifier
++                    .fillMaxWidth()
++                    .padding(horizontal = 14.dp, vertical = 8.dp)
++            } else {
++                Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+             },
+-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+-            maxLines = 1,
+-            overflow = TextOverflow.Ellipsis,
+-        )
++            verticalAlignment = Alignment.CenterVertically,
++            horizontalArrangement = if (expanded) Arrangement.Center else Arrangement.spacedBy(6.dp),
++        ) {
++            Text(
++                text = label,
++                modifier = Modifier.shimmer(loading),
++                style = MaterialTheme.typography.labelMedium,
++                color = when {
++                    error -> colorScheme.error
++                    selected -> colorScheme.onPrimaryContainer
++                    else -> colorScheme.onSurfaceVariant
++                },
++                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++            )
++            if (trailingIcon != null) {
++                Icon(
++                    imageVector = trailingIcon,
++                    contentDescription = null,
++                    modifier = Modifier.size(18.dp),
++                    tint = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
++                )
++            }
++        }
+     }
+ }
+ 
+@@ -1417,6 +1554,7 @@ private fun CloudLibrarySkeletonRow(
+ 
+ private enum class LibraryViewMode {
+     Saved,
++    Downloaded,
+     Cloud,
+     Servers,
+ }
+@@ -1571,3 +1709,19 @@ private class LibraryDisintegrationHolder {
+         return result
+     }
+ }
++
++private fun LazyListScope.cloudLibraryTorboxApiKeyConnectItem(
++    onClick: (() -> Unit)?,
++) {
++    if (onClick == null) return
++    item(key = "cloud-library-connect-torbox-api-key") {
++        DialogButton(
++            text = "Connect Torbox with API key",
++            onClick = onClick,
++            modifier = Modifier
++                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
++                .fillMaxWidth(),
++            style = DialogButtonStyle.Secondary,
++        )
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DebridSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DebridSettingsPage.kt
+index 1b939970..63ec144f 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DebridSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DebridSettingsPage.kt
+@@ -1742,3 +1742,18 @@ private fun DebridInfoRow(
+         color = MaterialTheme.colorScheme.onSurfaceVariant,
+     )
+ }
++
++@Composable
++internal fun LibraryTorboxDialog(dismiss: () -> Unit) {
++    val provider = DebridProviders.byId("torbox") ?: return
++    val settings = DebridSettingsRepository.uiState.value
++                DebridApiKeyDialog(
++                    providerId = provider.id,
++                    title = stringResource(Res.string.settings_debrid_dialog_title, provider.displayName),
++                    subtitle = stringResource(Res.string.settings_debrid_dialog_subtitle, provider.displayName),
++                    placeholder = stringResource(Res.string.settings_debrid_dialog_placeholder, provider.displayName),
++                    currentValue = settings.apiKeyFor(provider.id),
++                    onSave = { apiKey -> DebridSettingsRepository.setProviderApiKey(provider.id, apiKey) },
++                    onDismiss = dismiss,
++                )
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingAdaptivePicker.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingAdaptivePicker.kt
+index e8a56b0f..1b33a6ac 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingAdaptivePicker.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingAdaptivePicker.kt
+@@ -2,7 +2,9 @@ package com.nuvio.app.features.settings
+ 
+ import androidx.compose.foundation.BorderStroke
+ import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.heightIn
+ import androidx.compose.foundation.layout.navigationBarsPadding
+@@ -22,8 +24,10 @@ import androidx.compose.material3.Text
+ import androidx.compose.material3.rememberModalBottomSheetState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import com.nuvio.app.core.ui.DialogButton
++import com.nuvio.app.core.ui.DialogButtonStyle
+ import com.nuvio.app.core.ui.DialogButtons
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+@@ -44,6 +48,7 @@ internal data class TrackingPickerOption<T>(
+     val description: String? = null,
+     val enabled: Boolean = true,
+     val unavailableReason: String? = null,
++    val onConnect: (() -> Unit)? = null,
+ )
+ 
+ @Composable
+@@ -97,6 +102,7 @@ private fun <T> TrackingPickerBottomSheet(
+     }
+ 
+     NuvioModalBottomSheet(
++        scrollContent = false,
+         onDismissRequest = ::dismiss,
+         sheetState = sheetState,
+     ) {
+@@ -207,6 +213,12 @@ private fun <T> TrackingPickerContent(
+                     selected = option.value == selectedValue,
+                     isTablet = isTablet,
+                     onClick = { onSelected(option.value) },
++                    onConnect = option.onConnect?.let { connect ->
++                        {
++                            onDismiss()
++                            connect()
++                        }
++                    },
+                 )
+             }
+         }
+@@ -234,12 +246,36 @@ private fun <T> TrackingPickerOptionRow(
+     selected: Boolean,
+     isTablet: Boolean,
+     onClick: () -> Unit,
++    onConnect: (() -> Unit)? = null,
+ ) {
+     val tokens = MaterialTheme.nuvio
+     val description = listOfNotNull(
+         option.description?.takeIf(String::isNotBlank),
+         option.unavailableReason?.takeIf(String::isNotBlank),
+     ).joinToString("\n").takeIf(String::isNotBlank)
++    if (!option.enabled && onConnect != null) {
++        Row(
++            modifier = Modifier.fillMaxWidth(),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Box(modifier = Modifier.weight(1f)) {
++                SettingsNavigationRow(
++                    title = option.title,
++                    description = description,
++                    enabled = false,
++                    isTablet = isTablet,
++                    onClick = {},
++                )
++            }
++            DialogButton(
++                text = "Connect",
++                onClick = onConnect,
++                modifier = Modifier.padding(end = if (isTablet) 20.dp else 16.dp),
++                style = DialogButtonStyle.Secondary,
++            )
++        }
++        return
++    }
+     SettingsNavigationRow(
+         title = option.title,
+         description = description,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingSettingsPage.kt
+index e8712759..b7c85ab8 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TrackingSettingsPage.kt
+@@ -539,7 +539,7 @@ private fun TrackingInlineErrorRow(
+ }
+ 
+ @Composable
+-internal fun SavedLibraryPicker(selected: LibrarySourceMode, dismiss: () -> Unit) {
++internal fun SavedLibraryPicker(selected: LibrarySourceMode, connect: (() -> Unit)?, dismiss: () -> Unit) {
+     val trakt by com.nuvio.app.features.trakt.TraktAuthRepository.uiState.collectAsStateWithLifecycle()
+     val simkl by SimklAuthRepository.uiState.collectAsStateWithLifecycle()
+     val mdb by remember { MdbListTracker.ensureLoaded(); MdbListTracker.isAuthenticated }.collectAsStateWithLifecycle()
+@@ -550,7 +550,7 @@ internal fun SavedLibraryPicker(selected: LibrarySourceMode, dismiss: () -> Unit
+             subtitle = stringResource(Res.string.trakt_library_source_dialog_subtitle),
+             selectedValue = selected,
+             options = librarySourceOptions(trakt.mode == TraktConnectionMode.CONNECTED,
+-                simkl.mode == SimklConnectionMode.CONNECTED, mdb),
++                simkl.mode == SimklConnectionMode.CONNECTED, mdb).map { it.copy(onConnect = connect) },
+             onSelected = TrackingSettingsRepository::setLibrarySourceMode,
+             onDismiss = dismiss,
+         )
