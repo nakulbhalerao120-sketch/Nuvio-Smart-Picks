@@ -70,4 +70,11 @@ git add -A
 delta=$(mktemp)
 trap 'rm -f "$delta"' EXIT
 git diff --binary "$base" "$target" -- . ':(exclude).github' ':(exclude)iosApp' > "$delta"
-if [[ -s "$delta" ]]; then git apply --3way "$delta"; fi
+if [[ -s "$delta" ]] && ! git apply --3way "$delta"; then
+  [[ "$1" == tv && "$base" == 7a344a8fba3ab136e3afb1d7795bf1bfbf189de7 &&
+     "$target" == 29184842c62eedffd60082ff250f060303b7492e ]] || exit 1
+  test "$(git diff --name-only --diff-filter=U | wc -l)" -eq 4
+  git apply ../release/iptv/tv-ten.resolve
+  if git diff --name-only --diff-filter=U -z | xargs -0 grep -nE '^(<<<<<<< |=======|>>>>>>> )'; then exit 1; fi
+  git add -A
+fi
