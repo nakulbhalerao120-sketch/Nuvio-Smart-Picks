@@ -1,0 +1,1280 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+index 71bffd75..b9131879 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/DownloadLocation.android.kt
+@@ -18,7 +18,10 @@ import androidx.compose.ui.graphics.asImageBitmap
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.layout.ContentScale
+ import androidx.compose.ui.unit.dp
+-import android.app.AlertDialog
++import com.nuvio.app.features.settings.SettingsGroupDivider
++import com.nuvio.app.features.settings.SettingsNavigationRow
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Folder
+ import android.content.Context
+ import android.content.Intent
+ import android.net.Uri
+@@ -50,6 +53,7 @@ internal actual fun selectedDownloadFolder(): DownloadFolder? {
+ internal actual fun DownloadLocationAction() {
+     val context = LocalContext.current
+     var requested by rememberSaveable { mutableStateOf<String?>(null) }
++    var current by androidx.compose.runtime.remember(key()) { mutableStateOf(selectedDownloadFolder()) }
+     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+         val profile = requested
+         requested = null
+@@ -63,25 +67,28 @@ internal actual fun DownloadLocationAction() {
+                 } ?: error("Unreadable directory")
+                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                 context.folderPrefs().edit().putString(profile, uri.toString()).putString(profile + "_label", label).apply()
++                current = selectedDownloadFolder()
+             }.onFailure { Toast.makeText(context, "Could not use that folder. Try another folder.", Toast.LENGTH_LONG).show() }
+         }
+     }
+-    TextButton(onClick = {
+-        val current = selectedDownloadFolder()
+-        AlertDialog.Builder(context).setTitle("Download location")
+-            .setMessage("New downloads: " + (current?.label ?: "App storage"))
+-            .setNegativeButton("Close", null)
+-            .setNeutralButton("App storage") { _, _ ->
++    SettingsGroupDivider(isTablet = false)
++    SettingsNavigationRow(title = "Save downloads to", description = current?.label ?: "App storage",
++        icon = Icons.Rounded.Folder, isTablet = false, onClick = {
++            requested = key()
++            runCatching { picker.launch(current?.treeUri?.let(Uri::parse)) }.onFailure {
++                requested = null
++                Toast.makeText(context, "No folder picker is available", Toast.LENGTH_LONG).show()
++            }
++        })
++    if (current != null) {
++        SettingsGroupDivider(isTablet = false)
++        SettingsNavigationRow(title = "Use app storage", description = "For new downloads", isTablet = false,
++            onClick = {
+                 val profile = key()
+                 context.folderPrefs().edit().remove(profile).remove(profile + "_label").apply()
+-            }.setPositiveButton("Choose folder") { _, _ ->
+-                requested = key()
+-                runCatching { picker.launch(current?.treeUri?.let(Uri::parse)) }.onFailure {
+-                    requested = null
+-                    Toast.makeText(context, "No folder picker is available", Toast.LENGTH_LONG).show()
+-                }
+-            }.show()
+-    }) { Text("Location") }
++                current = null
++            })
++    }
+ }
+ 
+ private fun scanVideos(context: Context, folder: DownloadFolder?, known: List<DownloadItem>): List<DownloadItem> {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ThemeAccent.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ThemeAccent.kt
+index 708eb379..88c09ec6 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ThemeAccent.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ThemeAccent.kt
+@@ -8,9 +8,10 @@ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.draw.drawWithCache
+ import androidx.compose.ui.Modifier
+ 
+-fun ThemeColorPalette.accentBrush(): Brush =
+-    if (accentGradient.size >= 2) Brush.linearGradient(accentGradient)
+-    else SolidColor(accentGradient.firstOrNull() ?: secondary)
++fun ThemeColorPalette.accentBrush(alpha: Float = 1f): Brush {
++    val colors = accentGradient.ifEmpty { listOf(secondary) }.map { it.copy(alpha = it.alpha * alpha) }
++    return if (colors.size >= 2) Brush.linearGradient(colors) else SolidColor(colors.first())
++}
+ 
+ fun Modifier.gradientMask(brush: Brush): Modifier =
+     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+index 727e2bcd..522a6a8b 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+@@ -16,7 +16,9 @@ import androidx.compose.foundation.lazy.items
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Download
+ import androidx.compose.material.icons.rounded.Folder
+-import androidx.compose.material.icons.rounded.Settings
++import com.nuvio.app.features.settings.SettingsGroup
++import com.nuvio.app.features.settings.SettingsGroupDivider
++import com.nuvio.app.features.settings.SettingsNavigationRow
+ import androidx.compose.ui.unit.dp
+ import nuvio.composeapp.generated.resources.compose_settings_page_root
+ import androidx.compose.material3.Icon
+@@ -114,8 +116,6 @@ fun DownloadsScreen(
+     val watchStatusOf = remember(watchProgressState, watchedState) {
+         { item: DownloadItem -> item.watchStatus(watchProgressState) }
+     }
+-    var showSettings by rememberSaveable { mutableStateOf(false) }
+-    PlatformBackHandler(enabled = showSettings) { showSettings = false }
+     val selectedShowTitle = remember(selectedShowId, uiState.items) {
+         selectedShowId?.let { showId ->
+             uiState.items.firstOrNull { it.isEpisode && it.parentMetaId == showId }?.title
+@@ -127,69 +127,29 @@ fun DownloadsScreen(
+         selectedShowId = null
+     }
+ 
+-    NuvioScreen(topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), listState = androidx.compose.runtime.key(showSettings, selectedShowId) {
+-        androidx.compose.foundation.lazy.rememberLazyListState()
+-    }) {
++    NuvioScreen(topPadding = 0.dp) {
+         stickyHeader {
+             NuvioScreenHeader(
+-                title = if (showSettings) stringResource(Res.string.compose_settings_page_root) else if (selectedShowId == null) {
++                title = if (selectedShowId == null) {
+                     stringResource(Res.string.compose_settings_root_downloads_title)
+                 } else {
+                     selectedShowTitle ?: stringResource(Res.string.downloads_show_downloads)
+                 },
+                 onBack = {
+-                    if (showSettings) showSettings = false else if (selectedShowId != null) {
++                    if (selectedShowId != null) {
+                         onBackFromShow?.invoke() ?: run { selectedShowId = null }
+                     } else {
+                         onBack()
+                     }
+                 },
+                 actions = {
+-                    if (!showSettings) OpenDownloadsFolderButton()
+-                    if (selectedShowId == null && !showSettings) {
+-                        IconButton(onClick = { showSettings = true }) {
+-                            Icon(
+-                                imageVector = Icons.Rounded.Settings,
+-                                contentDescription = stringResource(Res.string.compose_settings_page_root),
+-                                tint = MaterialTheme.nuvio.colors.textPrimary,
+-                            )
+-                        }
+-                    }
++                    OpenDownloadsFolderButton()
+                 },
+             )
+         }
+ 
+         val showId = selectedShowId
+-        if (showSettings) {
+-            if (DownloadButtonPreference.saveNetwork != null) item(key = "download_network") {
+-                com.nuvio.app.features.settings.SettingsSwitchRow(
+-                    title = "Unmetered downloads only",
+-                    description = "Wait for an unmetered network such as home Wi-Fi. Changing this restarts active transfers.",
+-                    checked = DownloadButtonPreference.unmetered.value,
+-                    isTablet = false,
+-                    onCheckedChange = DownloadButtonPreference::changeNetwork,
+-                )
+-            }
+-            item(key = "download_button_visibility") {
+-                com.nuvio.app.features.settings.SettingsSwitchRow(
+-                    title = "Show download button",
+-                    description = "Show Download beside Play on movie and series pages.",
+-                    checked = DownloadButtonPreference.visible,
+-                    isTablet = false,
+-                    onCheckedChange = DownloadButtonPreference::update,
+-                )
+-            }
+-            item(key = "offline_destination") { DownloadLocationAction() }
+-            if (picker != null) item(key = "playlist_destination") {
+-                TextButton(onClick = picker.choose) {
+-                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = NuvioTokens.Space.s12)) {
+-                        Text(stringResource(Res.string.playlist_download_folder), style = MaterialTheme.typography.labelLarge)
+-                        Text(picker.folder?.label ?: stringResource(Res.string.playlist_download_choose),
+-                            style = MaterialTheme.typography.bodyMedium)
+-                    }
+-                }
+-            }
+-        } else if (showId == null) {
++        if (showId == null) {
+             items(externalFiles, key = { "folder:" + it.id }) { file ->
+                 LocalMovieCard(file) { onOpenDownload(file) }
+             }
+@@ -548,16 +508,31 @@ private fun DownloadItem.toggleTransfer() {
+ @Composable
+ internal fun OpenDownloadsFolderButton() {
+     val openDownloadsDirectoryFailedText = stringResource(Res.string.downloads_open_directory_failed)
+-    IconButton(
+-        onClick = {
+-            if (!DownloadsPlatformDownloader.openDownloadsDirectory()) {
+-                NuvioToastController.show(openDownloadsDirectoryFailedText)
++    var visible by rememberSaveable(ProfileRepository.activeProfileId) { mutableStateOf(false) }
++    IconButton(onClick = { visible = true }) {
++        Icon(Icons.Rounded.Folder, stringResource(Res.string.downloads_open_directory),
++            tint = MaterialTheme.colorScheme.onSurfaceVariant)
++    }
++    if (visible) {
++        val playlist = rememberPlaylistDownloadFolderPicker(ProfileRepository.activeProfileId)
++        com.nuvio.app.core.ui.DialogSurface(onDismissRequest = { visible = false },
++            title = stringResource(Res.string.compose_settings_root_downloads_title), scrollContent = true) {
++            SettingsGroup(isTablet = false) {
++                SettingsNavigationRow(
++                    title = stringResource(Res.string.downloads_open_directory), description = null,
++                    icon = Icons.Rounded.Folder, isTablet = false, onClick = {
++                        if (!DownloadsPlatformDownloader.openDownloadsDirectory()) {
++                            NuvioToastController.show(openDownloadsDirectoryFailedText)
++                        } else visible = false
++                    })
++                DownloadLocationAction()
++                if (playlist != null) {
++                    SettingsGroupDivider(isTablet = false)
++                    SettingsNavigationRow(title = stringResource(Res.string.playlist_download_folder),
++                        description = playlist.folder?.label ?: stringResource(Res.string.playlist_download_choose),
++                        icon = Icons.Rounded.Folder, isTablet = false, onClick = playlist.choose)
++                }
+             }
+-        },
+-    ) {
+-        Icon(
+-            imageVector = Icons.Rounded.Folder,
+-            contentDescription = stringResource(Res.string.downloads_open_directory),
+-        )
++        }
+     }
+ }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+index 8330dc90..0cb1eac5 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+@@ -369,7 +369,7 @@ fun LibraryScreen(
+ 
+         NuvioScreen(
+             modifier = Modifier.fillMaxSize(),
+-            topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
++            topPadding = 0.dp,
+             horizontalPadding = 0.dp,
+             listState = listState,
+         ) {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt
+index 6fd29a38..cc0fb326 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt
+@@ -114,14 +114,6 @@ private fun AccountSettingsBody(
+             }
+         }
+ 
+-        if (authState is AuthState.Authenticated) {
+-            SettingsGroup(isTablet = isTablet) {
+-                SettingsNavigationRow(title = stringResource(Res.string.watch_stats_title),
+-                    description = stringResource(Res.string.compose_settings_root_profile_description),
+-                    isTablet = isTablet, onClick = LocalProfilePage.current)
+-            }
+-        }
+-
+         NuvioPrimaryButton(
+             modifier = Modifier.settingsSearchRow(stringResource(Res.string.settings_account_sign_out)),
+             text = stringResource(Res.string.settings_account_sign_out),
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AnimeBrowser.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AnimeBrowser.kt
+index 81d5b33a..aba2820f 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AnimeBrowser.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AnimeBrowser.kt
+@@ -64,7 +64,7 @@ private fun AnimeAction(label: String, action: () -> Unit) {
+ @Composable
+ internal fun AnimeBrowser() {
+     var visible by remember { mutableStateOf(false) }
+-    AnimeAction("Browse public AniList library") { visible = true }
++    SettingsNavigationRow(title = "AniList", description = "Browse public library", isTablet = false) { visible = true }
+     if (!visible) return
+     var shelf by remember { mutableStateOf(AnimeShelf.ALL) }
+     var order by remember { mutableStateOf(AnimeOrder.UPDATED_TIME_DESC) }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
+index abcf6d4c..3fb4bdb3 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LibrarySummary.kt
+@@ -101,11 +101,11 @@ internal fun InsightPages(label: String, rows: List<String>, preview: Boolean =
+         else if (current + 1 == pages) "Close $label"
+         else "Next $label · ${current + 2}/$pages"
+     val advance = { index.value = if (current + 1 == pages) -1 else current + 1 }
+-    androidx.compose.material3.TextButton(onClick = advance) { androidx.compose.material3.Text(next) }
++    com.nuvio.app.core.ui.DialogButton(text = next, onClick = advance, style = com.nuvio.app.core.ui.DialogButtonStyle.Secondary)
+     if (current >= 0) {
+         val back = { index.value = current - 1 }
+         val previous = if (current == 0) "Collapse $label" else "Previous $label"
+-        androidx.compose.material3.TextButton(onClick = back) { androidx.compose.material3.Text(previous) }
++        com.nuvio.app.core.ui.DialogButton(text = previous, onClick = back, style = com.nuvio.app.core.ui.DialogButtonStyle.Secondary)
+     }
+ }
+ 
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ProfileInsightsSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ProfileInsightsSettingsPage.kt
+index ac2f9738..28c8a7c3 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ProfileInsightsSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ProfileInsightsSettingsPage.kt
+@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.AutoAwesome
++import androidx.compose.material.icons.rounded.History
+ import androidx.compose.material.icons.rounded.CalendarMonth
+ import androidx.compose.material.icons.rounded.CollectionsBookmark
+ import androidx.compose.material.icons.rounded.Edit
+@@ -176,11 +177,12 @@ internal fun EnhancedProfilePage(
+     val profile = state.activeProfile ?: return
+     val avatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
+     val pid = profile.profileIndex
++    var tools by remember(pid) { mutableStateOf(false) }
+     var edit by remember(pid) { mutableStateOf(false) }
+     var refresh by remember(pid) { mutableStateOf(0) }
+     var collection by remember(pid) { mutableStateOf<ProfileInsightCollectionKind?>(null) }
+     com.nuvio.app.core.ui.PlatformBackHandler(true) {
+-        when { edit -> edit = false; collection != null -> collection = null; else -> back() }
++        when { tools -> tools = false; edit -> edit = false; collection != null -> collection = null; else -> back() }
+     }
+     if (edit) {
+         com.nuvio.app.features.profiles.ProfileEditScreen(profile, { edit = false }, { edit = false })
+@@ -192,12 +194,10 @@ internal fun EnhancedProfilePage(
+     val complete by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
+     val progress by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
+     val library by LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
+-    val summary by produceState<WatchStatsSummary?>(null, pid, refresh) {
+-        value = null
++    LaunchedEffect(pid, refresh) {
+         WatchedRepository.ensureLoaded()
+         WatchProgressRepository.ensureLoaded()
+         LibraryRepository.ensureLoaded()
+-        value = WatchStatsRepository.summary(pid, WatchStatsRange.ALL_TIME)
+     }
+     LaunchedEffect(pid, refresh) {
+         calendar.ensureSourcesLoaded()
+@@ -211,8 +211,11 @@ internal fun EnhancedProfilePage(
+         val continuing = playing.filter { !it.isEffectivelyCompleted && it.lastPositionMs > 0 }
+             .sortedByDescending { it.lastUpdatedEpochMs }
+             .map { MetaPreview(it.parentMetaId, it.parentMetaType, it.title, it.poster) }.distinctBy { it.id }
+-        val titles = watched.sortedByDescending { it.markedAtEpochMs }
+-            .map { MetaPreview(it.id, it.type, it.name, it.poster) }.distinctBy { it.id }
++        val titles = (watched.sortedByDescending { it.markedAtEpochMs }.mapNotNull {
++            val kind = it.type.profileCompletedContentKind() ?: return@mapNotNull null
++            MetaPreview(it.id, kind, it.name, it.poster)
++        } + playing.filter { it.isEffectivelyCompleted && it.parentMetaType.profileCompletedContentKind() == "movie" }
++            .map { MetaPreview(it.parentMetaId, "movie", it.title, it.poster) }).distinctBy { it.type to it.id }
+         val (finished, ongoing) = titles.partition { title ->
+             title.type == "movie" || watchedItemKeys(title.type, title.id).any { it in complete }
+         }
+@@ -224,52 +227,51 @@ internal fun EnhancedProfilePage(
+             ProfileInsightCollectionKind.Upcoming to upcoming, ProfileInsightCollectionKind.Watched to titles.filter { it.type == "movie" },
+             ProfileInsightCollectionKind.Completed to finished, ProfileInsightCollectionKind.Ongoing to ongoing)
+     }
+-    val titlesForGenres = remember(lists) { lists.values.flatten().distinctBy { it.id } }
+-    val details by produceState<Map<String, List<String>>>(emptyMap(), pid, titlesForGenres, refresh) {
+-        value = emptyMap()
+-        val facts = mutableMapOf<String, List<String>>()
+-        for (title in titlesForGenres.take(24)) {
+-            if (saved.any { it.id == title.id && it.genres.isNotEmpty() }) continue
+-            val meta = try {
+-                MetaDetailsRepository.peek(title.type, title.id) ?: MetaDetailsRepository.fetch(title.type, title.id)
+-            } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+-            if (meta != null && meta.genres.isNotEmpty()) {
+-                facts[title.id] = meta.genres
+-                value = facts.toMap()
++    val typeBalance = remember(watched, playing, complete) { buildProfileTypeBalance(watched, playing, complete) }
++    val durationRefs = remember(watched) { profileWatchedDurationRefs(watched) }
++    val titleKeys = remember(typeBalance, durationRefs) {
++        (typeBalance.titleKeys + durationRefs.map { it.titleKey }).distinct()
++    }
++    var resolving by remember(pid, titleKeys, refresh) { mutableStateOf(titleKeys.isNotEmpty()) }
++    val details by androidx.compose.runtime.key(pid, profile.id, titleKeys) {
++        produceState<Map<String, ProfileTitleFacts>>(emptyMap(), refresh) {
++            val facts = value.toMutableMap()
++            for (key in titleKeys) {
++                val type = key.substringBefore(':')
++                val id = key.substringAfter(':')
++                val meta = try {
++                    MetaDetailsRepository.peek(type, id) ?: MetaDetailsRepository.fetch(type, id)
++                } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
++                if (meta != null) facts[key] = meta.toProfileTitleFacts(WatchedClock.nowEpochMs())
+             }
++            value = facts.toMap()
++            resolving = false
+         }
+     }
+-    val stats = remember(lists, watched, saved, summary, playing, details) {
++    val stats = remember(lists, watched, saved, typeBalance, playing, details) {
+         val movies = lists.getValue(ProfileInsightCollectionKind.Watched).size
+         val done = lists.getValue(ProfileInsightCollectionKind.Completed).size
+         val ongoing = lists.getValue(ProfileInsightCollectionKind.Ongoing).size
+         val upcoming = lists.getValue(ProfileInsightCollectionKind.Upcoming).size
+         val active = lists.getValue(ProfileInsightCollectionKind.Continue).size
+         val episodes = watched.filter { it.episode != null }.distinctBy { Triple(it.id,it.season,it.episode) }.size
+-        val titles = lists.values.flatten().distinctBy { it.id }
+-        val share = titles.count { it.type == "movie" }.toFloat() / titles.size.coerceAtLeast(1)
+-        val genres = titles.flatMap { title ->
+-            details[title.id].orEmpty().ifEmpty {
+-                saved.firstOrNull { it.id == title.id }?.genres.orEmpty()
+-            }
+-        }.groupingBy { it }.eachCount().mapValues { it.value.toLong() }.ifEmpty {
+-            summary?.genres.orEmpty().associate { it.name to it.count }
+-        }
+-        val total = genres.values.sum().coerceAtLeast(1L)
+-        val segments = genres.entries.filter { it.value > 0 }.sortedByDescending { it.value }
+-            .map { ProfileTasteSegment(it.key, it.value.toFloat() / total) }
++        val share = typeBalance.movieShare
++        val segments = buildProfileWatchedTitleGenreSegments(typeBalance.titleKeys, profileLibraryGenresByKey(saved), details)
++        val time = profileWatchTimeSplit(profileProgressDurationByActivityKey(playing), durationRefs, details)
+         val balance = when {
+-            titles.isEmpty() -> ProfileTasteBalanceLabel.Learning
++            typeBalance.titleTotal == 0 -> ProfileTasteBalanceLabel.Learning
+             share >= .62f -> ProfileTasteBalanceLabel.MovieLeaning
+             share <= .38f -> ProfileTasteBalanceLabel.SeriesLeaning
+             else -> ProfileTasteBalanceLabel.Balanced
+         }
+         val recent = watched.count { it.markedAtEpochMs > WatchedClock.nowEpochMs() - ProfileInsightsRecentWindowMs }
+-        val duration = summary?.let { it.liveMillis + it.onDemandMillis }?.takeIf { it > 0 }
+-            ?: ((movies * 115L + episodes * 42L) * 60000L + playing.filterNot { it.isEffectivelyCompleted }.sumOf { it.lastPositionMs })
+-        ProfileInsightsStats(active, done, ongoing, saved.size, duration, recent, upcoming, movies, episodes,
+-            segments.firstOrNull()?.label, null, segments, share, typeBalanceLabel = balance,
+-            dnaChips = buildProfileTasteDnaChips(saved.size, active, done, recent, upcoming, share, titles.size))
++        ProfileInsightsStats(active, done, ongoing, saved.size, time.totalMs, recent, upcoming, movies, episodes,
++            segments.firstOrNull()?.label, null, segments, share, movieWatchTimeShare = time.movieShare, typeBalanceLabel = balance,
++            dnaChips = buildProfileTasteDnaChips(saved.size, active, done, recent, upcoming, share, typeBalance.titleTotal))
++    }
++    if (tools) {
++        WatchStatsPage(profile, isTablet) { tools = false; refresh++ }
++        return
+     }
+     val current = collection
+     if (current != null) {
+@@ -286,7 +288,7 @@ internal fun EnhancedProfilePage(
+             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+-                    Text(stringResource(if (summary == null) Res.string.profile_insights_refreshing else Res.string.profile_insights_updated_just_now),
++                    Text(stringResource(if (resolving || !history.isLoaded) Res.string.profile_insights_refreshing else Res.string.profile_insights_updated_just_now),
+                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.nuvio.colors.textMuted)
+                     androidx.compose.material3.IconButton(onClick = { refresh++ }) {
+                         Icon(Icons.Rounded.Refresh, stringResource(Res.string.profile_insights_refresh))
+@@ -296,9 +298,13 @@ internal fun EnhancedProfilePage(
+                 SettingsSection(title = stringResource(Res.string.profile_insights_section_taste), isTablet = isTablet) {
+                     ProfileTasteCard(stats)
+                 }
+-                var tools by remember { mutableStateOf(false) }
+-                androidx.compose.material3.TextButton(onClick = { tools = true }) { Text("Tracking and activity history") }
+-                if (tools) WatchStatsDialog(profile, isTablet) { tools = false }
++                SettingsGroup(isTablet = isTablet) {
++                    SettingsNavigationRow(
++                        title = "Tracking and activity history",
++                        description = stringResource(Res.string.watch_stats_title),
++                        icon = Icons.Rounded.History,
++                        isTablet = isTablet, onClick = { tools = true })
++                }
+             }
+         }
+     }
+@@ -917,7 +923,7 @@ private fun ProfileTasteCard(
+                     modifier = Modifier
+                         .size(52.dp)
+                         .background(
+-                            brush = MaterialTheme.themePalette.accentBrush(),
++                            brush = MaterialTheme.themePalette.accentBrush(alpha = tokens.opacity.pressed),
+                             shape = RoundedCornerShape(18.dp),
+                         ),
+                     color = Color.Transparent,
+@@ -1342,8 +1348,8 @@ private fun ProfileTasteDnaChip(
+     Row(
+         modifier = modifier
+             .clip(RoundedCornerShape(999.dp))
+-            .background(MaterialTheme.themePalette.accentBrush())
+-            .border(1.dp, MaterialTheme.themePalette.accentBrush(), RoundedCornerShape(999.dp))
++            .background(MaterialTheme.themePalette.accentBrush(alpha = tokens.opacity.pressed))
++            .border(1.dp, MaterialTheme.themePalette.accentBrush(alpha = 0.22f), RoundedCornerShape(999.dp))
+             .padding(horizontal = 10.dp, vertical = 8.dp),
+         horizontalArrangement = Arrangement.spacedBy(6.dp),
+         verticalAlignment = Alignment.CenterVertically,
+@@ -1452,7 +1458,7 @@ private enum class ProfileInsightCollectionKind {
+     Library,
+     Upcoming,
+ }
+-private data class ProfileTasteSegment(
++internal data class ProfileTasteSegment(
+     val label: String,
+     val share: Float,
+ )
+@@ -1508,3 +1514,306 @@ private val profileHourTokenRegex = Regex("""(?i)(\d+)\s*h(?:ours?)?""")
+ private val profileMinuteTokenRegex = Regex("""(?i)(\d+)\s*m(?:in(?:ute)?s?)?""")
+ private val profileHourMinuteColonRegex = Regex("""^\s*(\d+)\s*:\s*(\d{1,2})\s*$""")
+ private val profileDigitsOnlyRegex = Regex("""^\s*(\d+)\s*$""")
++
++private fun WatchProgressEntry.profileTrackedDurationMs(): Long {
++    val effectiveDurationMs = if (durationMs > 0L) {
++        durationMs
++    } else {
++        profileFallbackDurationMs(
++            kind = parentMetaType.profileCompletedContentKind(),
++            isEpisode = isEpisode,
++        )
++    }
++    if (effectiveDurationMs <= 0L) return lastPositionMs.coerceAtLeast(0L)
++    if (isEffectivelyCompleted) return effectiveDurationMs
++    if (lastPositionMs > 0L) return lastPositionMs.coerceIn(0L, effectiveDurationMs)
++    val explicitPercent = normalizedProgressPercent ?: return 0L
++    return (effectiveDurationMs * (explicitPercent / 100f)).toLong().coerceIn(0L, effectiveDurationMs)
++}
++
++private fun profileProgressDurationByActivityKey(
++    progressEntries: List<WatchProgressEntry>,
++): Map<String, Long> {
++    val durationByKey = HashMap<String, Long>()
++    progressEntries.forEach { entry ->
++        val key = entry.profileActivityKey() ?: return@forEach
++        val durationMs = entry.profileTrackedDurationMs()
++        if (durationMs > (durationByKey[key] ?: 0L)) durationByKey[key] = durationMs
++    }
++    return durationByKey
++}
++
++private class ProfileWatchedDurationRef(
++    val activityKey: String,
++    val titleKey: String,
++    val isMovie: Boolean,
++    val season: Int?,
++    val episode: Int?,
++)
++
++private fun profileWatchedDurationRefs(watchedItems: List<WatchedItem>): List<ProfileWatchedDurationRef> {
++    val seenKeys = HashSet<String>()
++    return watchedItems.mapNotNull { item ->
++        val activityKey = item.profileActivityKey() ?: return@mapNotNull null
++        if (!seenKeys.add(activityKey)) return@mapNotNull null
++        val kind = item.type.profileCompletedContentKind() ?: return@mapNotNull null
++        ProfileWatchedDurationRef(
++            activityKey = activityKey,
++            titleKey = "$kind:${item.id.trim()}",
++            isMovie = kind == "movie",
++            season = item.season,
++            episode = item.episode,
++        )
++    }
++}
++
++private fun ProfileWatchedDurationRef.estimatedDurationMs(facts: ProfileTitleFacts?): Long {
++    val minutes = when {
++        isMovie && season == null && episode == null ->
++            facts?.runtimeMinutes?.toLong() ?: ProfileInsightsFallbackMovieMinutes
++        !isMovie && season != null && episode != null ->
++            facts?.episodeRuntimeMinutes?.get(profileEpisodeKey(season, episode))?.toLong()
++                ?: ProfileInsightsFallbackEpisodeMinutes
++        else -> return 0L
++    }
++    return minutes * ProfileInsightsMinuteMs
++}
++
++private class ProfileWatchTimeSplit(
++    val movieMs: Long,
++    val seriesMs: Long,
++) {
++    val totalMs: Long get() = movieMs + seriesMs
++
++    val movieShare: Float?
++        get() = if (totalMs > 0L) movieMs.toFloat() / totalMs.toFloat() else null
++}
++
++private fun profileWatchTimeSplit(
++    progressDurationByKey: Map<String, Long>,
++    watchedDurationRefs: List<ProfileWatchedDurationRef>,
++    facts: Map<String, ProfileTitleFacts>,
++): ProfileWatchTimeSplit {
++    val durationByKey = HashMap(progressDurationByKey)
++    watchedDurationRefs.forEach { ref ->
++        val durationMs = ref.estimatedDurationMs(facts[ref.titleKey])
++        if (durationMs > (durationByKey[ref.activityKey] ?: 0L)) durationByKey[ref.activityKey] = durationMs
++    }
++    var movieMs = 0L
++    var seriesMs = 0L
++    durationByKey.forEach { (key, durationMs) ->
++        when (key.substringBefore(':')) {
++            "movie" -> movieMs += durationMs
++            "series" -> seriesMs += durationMs
++        }
++    }
++    return ProfileWatchTimeSplit(movieMs = movieMs, seriesMs = seriesMs)
++}
++
++internal fun buildProfileTypeBalance(
++    watchedItems: List<WatchedItem>,
++    progressEntries: List<WatchProgressEntry>,
++    fullyWatchedSeriesKeys: Set<String>,
++): ProfileTypeBalance {
++    val watchedMovieIds = mutableSetOf<String>()
++    val completedSeriesIds = mutableSetOf<String>()
++    val engagedEpisodesBySeries = mutableMapOf<String, MutableSet<String>>()
++
++    watchedItems.forEach { item ->
++        val id = item.id.trim().takeIf { it.isNotBlank() } ?: return@forEach
++        when (item.type.profileCompletedContentKind()) {
++            "movie" -> if (item.season == null && item.episode == null) watchedMovieIds += id
++            "series" -> {
++                if (item.season != null && item.episode != null) {
++                    engagedEpisodesBySeries.getOrPut(id) { mutableSetOf() } += "${item.season}:${item.episode}"
++                } else if (!item.type.equals("tv", ignoreCase = true)) {
++                    completedSeriesIds += id
++                }
++                if (watchedItemKey(item.type, item.id) in fullyWatchedSeriesKeys) {
++                    completedSeriesIds += id
++                }
++            }
++        }
++    }
++    progressEntries.forEach { entry ->
++        val id = entry.parentMetaId.trim().takeIf { it.isNotBlank() } ?: return@forEach
++        when (entry.parentMetaType.profileCompletedContentKind()) {
++            "movie" -> if (entry.isEffectivelyCompleted) watchedMovieIds += id
++            "series" -> {
++                val season = entry.seasonNumber
++                val episode = entry.episodeNumber
++                if (season != null && episode != null && entry.profileTrackedDurationMs() > 0L) {
++                    engagedEpisodesBySeries.getOrPut(id) { mutableSetOf() } += "$season:$episode"
++                }
++            }
++        }
++    }
++
++    val engagedSeriesIds = completedSeriesIds + engagedEpisodesBySeries
++        .filterValues { episodes -> episodes.size >= PROFILE_SERIES_MIN_ENGAGED_EPISODES }
++        .keys
++
++    return ProfileTypeBalance(
++        movieTitleIds = watchedMovieIds.toSet(),
++        seriesTitleIds = engagedSeriesIds.toSet(),
++    )
++}
++
++private const val PROFILE_SERIES_MIN_ENGAGED_EPISODES = 2
++
++internal data class ProfileTypeBalance(
++    val movieTitleIds: Set<String>,
++    val seriesTitleIds: Set<String>,
++) {
++    val movieTitleCount: Int get() = movieTitleIds.size
++    val seriesTitleCount: Int get() = seriesTitleIds.size
++
++    val titleTotal: Int get() = movieTitleCount + seriesTitleCount
++
++    val movieShare: Float
++        get() = if (titleTotal > 0) movieTitleCount.toFloat() / titleTotal.toFloat() else 0.5f
++
++    val titleKeys: List<String> =
++        movieTitleIds.map { id -> "movie:$id" } + seriesTitleIds.map { id -> "series:$id" }
++}
++
++private fun WatchedItem.profileActivityKey(): String? {
++    if (!isProfileTrackableActivity()) return null
++    val kind = type.profileCompletedContentKind() ?: return null
++    val contentId = id.trim().takeIf { it.isNotBlank() } ?: return null
++    return "$kind:$contentId:${season ?: -1}:${episode ?: -1}"
++}
++
++private fun WatchProgressEntry.profileActivityKey(): String? {
++    if (!isProfileTrackableActivity()) return null
++    val kind = parentMetaType.profileCompletedContentKind() ?: return null
++    val contentId = parentMetaId.trim().takeIf { it.isNotBlank() } ?: return null
++    return "$kind:$contentId:${seasonNumber ?: -1}:${episodeNumber ?: -1}"
++}
++
++private fun WatchedItem.isProfileTrackableActivity(): Boolean {
++    val kind = type.profileCompletedContentKind() ?: return false
++    return kind == "movie" || (kind == "series" && season != null && episode != null)
++}
++
++private fun WatchProgressEntry.isProfileTrackableActivity(): Boolean {
++    val kind = parentMetaType.profileCompletedContentKind() ?: return false
++    return kind == "movie" || (kind == "series" && seasonNumber != null && episodeNumber != null)
++}
++
++private fun profileFallbackDurationMs(kind: String?, isEpisode: Boolean): Long = when {
++    kind == null -> 0L
++    kind == "movie" && !isEpisode -> ProfileInsightsFallbackMovieMinutes * ProfileInsightsMinuteMs
++    kind == "series" && isEpisode -> ProfileInsightsFallbackEpisodeMinutes * ProfileInsightsMinuteMs
++    else -> 0L
++}
++
++private fun profileParseRuntimeMinutes(value: String?): Int? {
++    val runtime = value?.trim()?.takeIf { it.isNotBlank() } ?: return null
++
++    profileHourMinuteColonRegex.matchEntire(runtime)?.let { match ->
++        val hours = match.groupValues[1].toIntOrNull() ?: return null
++        val minutes = match.groupValues[2].toIntOrNull() ?: return null
++        return ((hours * 60) + minutes).coerceAtLeast(0)
++    }
++
++    val hoursToken = profileHourTokenRegex.find(runtime)?.groupValues?.getOrNull(1)?.toIntOrNull()
++    val minutesToken = profileMinuteTokenRegex.find(runtime)?.groupValues?.getOrNull(1)?.toIntOrNull()
++    if (hoursToken != null || minutesToken != null) {
++        return (((hoursToken ?: 0).coerceAtLeast(0) * 60) + (minutesToken ?: 0).coerceAtLeast(0))
++    }
++
++    return profileDigitsOnlyRegex.matchEntire(runtime)
++        ?.groupValues
++        ?.getOrNull(1)
++        ?.toIntOrNull()
++        ?.coerceAtLeast(0)
++}
++
++private fun profileLibraryGenresByKey(libraryItems: List<LibraryItem>): Map<String, List<String>> =
++    libraryItems
++        .mapNotNull { item ->
++            val kind = item.type.profileCompletedContentKind() ?: return@mapNotNull null
++            val genres = item.genres.profileCleanGenres()
++            if (genres.isEmpty()) null else "$kind:${item.id.trim()}" to genres
++        }
++        .toMap()
++
++internal fun buildProfileWatchedTitleGenreSegments(
++    titleKeys: List<String>,
++    libraryGenresByKey: Map<String, List<String>>,
++    facts: Map<String, ProfileTitleFacts>,
++): List<ProfileTasteSegment> {
++    val counts = HashMap<String, Int>()
++    titleKeys.forEach { key ->
++        val genres = libraryGenresByKey[key]
++            ?: facts[key]?.genres?.takeIf { it.isNotEmpty() }
++            ?: return@forEach
++        genres.forEach { genre -> counts[genre] = (counts[genre] ?: 0) + 1 }
++    }
++
++    val total = counts.values.sum().coerceAtLeast(1)
++    return counts.toList()
++        .sortedByDescending { (_, count) -> count }
++        .map { (genre, count) ->
++            ProfileTasteSegment(label = genre, share = count.toFloat() / total.toFloat())
++        }
++}
++
++private val profileGenreAliases = mapOf(
++    "sci-fi" to "Science Fiction",
++    "sci fi" to "Science Fiction",
++    "scifi" to "Science Fiction",
++    "science-fiction" to "Science Fiction",
++    "science fiction" to "Science Fiction",
++)
++
++private fun List<String>.profileCleanGenres(): List<String> =
++    flatMap { genre -> genre.split('&') }
++        .map { genre -> genre.trim() }
++        .filter { genre -> genre.isNotBlank() }
++        .map { genre -> profileGenreAliases[genre.lowercase()] ?: genre }
++        .distinctBy { genre -> genre.lowercase() }
++
++internal class ProfileTitleFacts(
++    val genres: List<String>,
++    val runtimeMinutes: Int?,
++    val episodeRuntimeMinutes: Map<Long, Int>,
++    val resolvedAtEpochMs: Long,
++    val partial: Boolean = false,
++)
++
++private fun profileEpisodeKey(season: Int, episode: Int): Long =
++    (season.toLong() shl 32) or (episode.toLong() and 0xFFFFFFFFL)
++
++private fun profileEpisodeKeySeason(key: Long): Int = (key shr 32).toInt()
++
++private fun profileEpisodeKeyEpisode(key: Long): Int = key.toInt()
++
++private fun MetaDetails.toProfileTitleFacts(
++    resolvedAtEpochMs: Long,
++    partial: Boolean = false,
++): ProfileTitleFacts =
++    ProfileTitleFacts(
++        genres = if (partial) emptyList() else genres.profileCleanGenres(),
++        runtimeMinutes = profileParseRuntimeMinutes(runtime)?.takeIf { minutes -> minutes > 0 },
++        episodeRuntimeMinutes = buildMap {
++            videos.forEach { video ->
++                val season = video.season ?: return@forEach
++                val episode = video.episode ?: return@forEach
++                val minutes = video.runtime?.takeIf { it > 0 } ?: return@forEach
++                val key = profileEpisodeKey(season, episode)
++                if (key !in this) put(key, minutes)
++            }
++        },
++        resolvedAtEpochMs = resolvedAtEpochMs,
++        partial = partial,
++    )
++
++private fun String.profileCompletedContentKind(): String? =
++    when (trim().lowercase()) {
++        "live-tv", "livetv", "live_tv", "channel", "tv-channel", "tv_channel", "iptv", "m3u", "stalker" -> null
++        "movie", "film" -> "movie"
++        "series", "show", "tv", "tvshow", "anime" -> "series"
++        else -> null
++    }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PublicMetaBrowser.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PublicMetaBrowser.kt
+index 1a678b48..ef2d9f59 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PublicMetaBrowser.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/PublicMetaBrowser.kt
+@@ -63,7 +63,7 @@ private fun MetaButton(label: String, click: () -> Unit) {
+ @Composable
+ internal fun PublicMetaBrowser() {
+     var open by remember { mutableStateOf(false) }
+-    MetaButton("PublicMetaDB library") { open = true }
++    SettingsNavigationRow(title = "PublicMetaDB", description = "Browse library and history", isTablet = false) { open = true }
+     if (!open) return
+     var credential by remember { mutableStateOf("") }
+     var target by remember { mutableStateOf<MetaTarget?>(null) }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
+index e57adb1d..724ca76c 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
+@@ -33,6 +33,7 @@ import com.nuvio.app.core.ui.accentBrush
+ import com.nuvio.app.core.ui.nuvio
+ import com.nuvio.app.core.ui.themePalette
+ import com.nuvio.app.features.profiles.ProfileRepository
++import com.nuvio.app.features.downloads.DownloadButtonPreference
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Groups
+ import androidx.compose.runtime.Composable
+@@ -107,6 +108,18 @@ internal fun LazyListScope.settingsRootContent(
+                             isTablet = isTablet,
+                             onPageClick = onPageClick,
+                         )
++                        if (DownloadButtonPreference.saveNetwork != null) {
++                            SettingsGroupDivider(isTablet = isTablet)
++                            SettingsSwitchRow(title = "Unmetered downloads only",
++                                description = "Pause transfers on metered networks",
++                                isTablet = isTablet, checked = DownloadButtonPreference.unmetered.value,
++                                onCheckedChange = DownloadButtonPreference::changeNetwork)
++                        }
++                        SettingsGroupDivider(isTablet = isTablet)
++                        SettingsSwitchRow(title = "Show download button",
++                            description = "Show Download beside Play on movies and series",
++                            isTablet = isTablet, checked = DownloadButtonPreference.visible,
++                            onCheckedChange = DownloadButtonPreference::update)
+                         SettingsGroupDivider(isTablet = isTablet)
+                         SettingsPageRow(
+                             page = SettingsPage.LiveTv,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
+index 6103f950..1ae54abd 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
+@@ -46,29 +46,9 @@ import kotlinx.coroutines.launch
+ import nuvio.composeapp.generated.resources.*
+ import org.jetbrains.compose.resources.stringResource
+ 
+-@Composable
+-internal fun WatchStatsSettingsRow(isTablet: Boolean) {
+-    val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
+-    val profile = profileState.activeProfile ?: return
+-    var showStats by remember(profile.userId, profile.id, profile.profileIndex) { mutableStateOf(false) }
+-
+-    SettingsGroup(isTablet = isTablet) {
+-        SettingsNavigationRow(
+-            title = stringResource(Res.string.watch_stats_title),
+-            description = stringResource(Res.string.watch_stats_settings_description),
+-            isTablet = isTablet,
+-            onClick = { showStats = true },
+-        )
+-    }
+-
+-    if (showStats) {
+-        WatchStatsDialog(profile, isTablet, onDismiss = { showStats = false })
+-    }
+-}
+-
+ @OptIn(ExperimentalLayoutApi::class)
+ @Composable
+-internal fun WatchStatsDialog(profile: NuvioProfile, isTablet: Boolean, onDismiss: () -> Unit) {
++internal fun WatchStatsPage(profile: NuvioProfile, isTablet: Boolean, onDismiss: () -> Unit) {
+     val scope = rememberCoroutineScope()
+     val trackingEnabled by WatchStatsRepository.trackingEnabled.collectAsStateWithLifecycle()
+     val revision by WatchStatsRepository.revisions.collectAsStateWithLifecycle()
+@@ -107,154 +87,160 @@ internal fun WatchStatsDialog(profile: NuvioProfile, isTablet: Boolean, onDismis
+         }
+     }
+ 
+-    DialogSurface(
+-        onDismissRequest = { if (!busy) onDismiss() },
+-        title = stringResource(Res.string.watch_stats_title),
+-        message = profile.name.ifBlank { null },
+-    ) {
+-        Column(
+-            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
+-        ) {
+-            androidx.compose.runtime.key(profile.profileIndex) { AnimeBrowser(); PublicMetaBrowser() }
+-            val library by com.nuvio.app.features.library.LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
+-            if (library.hasLoaded && library.token.profileId == profile.profileIndex) {
+-                Text(remember(library.items) { librarySummary(library.items.map { it.type to it.id }) })
+-                InsightPages("library", remember(library.items) {
+-                    insightRows(library.items.map { InsightProgress(it.type, it.id, it.name, "", null, null) })
+-                })
+-                val schedule = com.nuvio.app.features.calendar.CalendarRepository
+-                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) {
+-                    schedule.ensureSourcesLoaded()
+-                    schedule.refreshOnTargetChanges()
+-                }
+-                val calendar by schedule.uiState.collectAsStateWithLifecycle()
+-                InsightPages("upcoming episodes", remember(calendar, library.items) {
+-                    val saved = library.items.filterNot { it.type.equals("movie", true) }.map { it.id }.toSet()
+-                    upcomingShows(calendar.today, saved, calendar.daysByDate.values.asSequence().flatMap { day ->
+-                        day.entries.asSequence().map { entry ->
+-                            ScheduledShow(entry.contentId, entry.name, day.epochDay, entry.episode.season, entry.episode.episode)
++    com.nuvio.app.core.ui.NuvioScreen(topPadding = 0.dp) {
++        stickyHeader {
++            com.nuvio.app.core.ui.NuvioScreenHeader(title = stringResource(Res.string.watch_stats_title),
++                onBack = { if (!busy) onDismiss() })
++        }
++        item {
++            SettingsGroup(isTablet = isTablet) {
++                SettingsSwitchRow(
++                    title = stringResource(Res.string.watch_stats_tracking),
++                    description = stringResource(Res.string.watch_stats_tracking_description),
++                    checked = trackingEnabled, enabled = !busy, isTablet = isTablet,
++                    onCheckedChange = { enabled -> applyChange { WatchStatsRepository.setTrackingEnabled(enabled) } },
++                )
++            }
++        }
++        item {
++            com.nuvio.app.core.ui.NuvioSurfaceCard {
++                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
++                    FlowRow(
++                        modifier = Modifier.selectableGroup(),
++                        horizontalArrangement = Arrangement.spacedBy(8.dp),
++                    ) {
++                        WatchStatsRange.entries.forEach { period ->
++                            com.nuvio.app.core.ui.Chip(
++                                selected = period == range,
++                                onClick = { range = period },
++                                label = stringResource(when (period) {
++                                        WatchStatsRange.TODAY -> Res.string.watch_stats_today
++                                        WatchStatsRange.THIS_WEEK -> Res.string.watch_stats_this_week
++                                        WatchStatsRange.ALL_TIME -> Res.string.watch_stats_all_time
++                                    }),
++                            )
+                         }
+-                    })
+-                })
+-                val progressRepo = com.nuvio.app.features.watchprogress.WatchProgressRepository
+-                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { progressRepo.ensureLoaded() }
+-                val progress by progressRepo.uiState.collectAsStateWithLifecycle()
+-                val active = remember(progress.entries) {
+-                        progress.entries.filter {
+-                            !it.isEffectivelyCompleted && (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
+-                        }.sortedByDescending { it.lastUpdatedEpochMs }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) }
+-                }
+-                if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
+-                    Text(remember(active) { progressLabel(active) })
+-                    InsightPages("in progress", remember(active) { insightRows(active) }, true)
+-                }
+-                val repo = com.nuvio.app.features.watched.WatchedRepository
+-                androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { repo.ensureLoaded() }
+-                val completedSeries by repo.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
+-                val history by repo.uiState.collectAsStateWithLifecycle()
+-                if (history.isLoaded && repo.ownsHistory(profile.profileIndex, history)) {
+-                    val comparison = remember(library.items, history.items) {
+-                        libraryHistory(library.items.map { it.type to it.id }, history.items.map { it.type to it.id })
+                     }
+-                    if (comparison.isNotEmpty()) Text(comparison)
+-                    val completeIds = remember(history.items, completedSeries) {
+-                        history.items.asSequence().filter { it.episode != null || it.season != null }
+-                            .map { it.type to it.id }.distinct().filter { (type, id) ->
+-                                com.nuvio.app.features.watched.watchedItemKeys(type, id).any { it in completedSeries }
+-                            }.map { it.second }.toSet()
++                    val loaded = summary
++                    when {
++                        loaded == null -> NuvioLoadingIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
++                        loaded.isFailure -> Text(stringResource(Res.string.watch_stats_load_failed))
++                        else -> WatchStatsResults(loaded.getOrThrow())
+                     }
+-                    val groups = remember(history.items, completeIds) {
+-                        historyPages(history.items.sortedByDescending { it.markedAtEpochMs }.map {
+-                            InsightProgress(it.type, it.id, it.name, "", it.season, it.episode)
+-                        }, completeIds)
++                    if (changeFailed) {
++                        Text(stringResource(Res.string.watch_stats_update_failed), color = MaterialTheme.colorScheme.error)
+                     }
+-                    ProfileCounts(groups)
+-                    if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
+-                        val (activitySummary, releases) = remember(profile.profileIndex, history.items, progress.entries, library.items, completedSeries) {
+-                            val week = WeeklyActivity(com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs())
+-                            history.items.forEach { week.record(it.type, it.id, it.name, it.season, it.episode, it.markedAtEpochMs) }
+-                            progress.entries.forEach {
+-                                if (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
+-                                    week.record(it.parentMetaType, it.parentMetaId, it.title, it.seasonNumber, it.episodeNumber, it.lastUpdatedEpochMs)
++                }
++            }
++        }
++        item {
++            SettingsSection(title = "Activity history", isTablet = isTablet) {
++                com.nuvio.app.core.ui.NuvioSurfaceCard {
++                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
++                        val library by com.nuvio.app.features.library.LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
++                        if (library.hasLoaded && library.token.profileId == profile.profileIndex) {
++                            Text(remember(library.items) { librarySummary(library.items.map { it.type to it.id }) })
++                            InsightPages("library", remember(library.items) {
++                                insightRows(library.items.map { InsightProgress(it.type, it.id, it.name, "", null, null) })
++                            })
++                            val schedule = com.nuvio.app.features.calendar.CalendarRepository
++                            androidx.compose.runtime.LaunchedEffect(profile.profileIndex) {
++                                schedule.ensureSourcesLoaded()
++                                schedule.refreshOnTargetChanges()
+                             }
+-                            val badges = ProfileMilestones(com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate())
+-                            library.items.forEach { badges.saved(it.type, it.id, it.releaseInfo, it.name) }
+-                            history.items.forEach { badges.watched(it.type, it.id, it.season, it.episode, it.id in completeIds) }
+-                            progress.entries.forEach {
+-                                if (it.isEffectivelyCompleted && it.parentMetaType.equals("movie", true))
+-                                    badges.watched(it.parentMetaType, it.parentMetaId, it.seasonNumber, it.episodeNumber)
++                            val calendar by schedule.uiState.collectAsStateWithLifecycle()
++                            InsightPages("upcoming episodes", remember(calendar, library.items) {
++                                val saved = library.items.filterNot { it.type.equals("movie", true) }.map { it.id }.toSet()
++                                upcomingShows(calendar.today, saved, calendar.daysByDate.values.asSequence().flatMap { day ->
++                                    day.entries.asSequence().map { entry ->
++                                        ScheduledShow(entry.contentId, entry.name, day.epochDay, entry.episode.season, entry.episode.episode)
++                                    }
++                                })
++                            })
++                            val progressRepo = com.nuvio.app.features.watchprogress.WatchProgressRepository
++                            androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { progressRepo.ensureLoaded() }
++                            val progress by progressRepo.uiState.collectAsStateWithLifecycle()
++                            val active = remember(progress.entries) {
++                                    progress.entries.filter {
++                                        !it.isEffectivelyCompleted && (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
++                                    }.sortedByDescending { it.lastUpdatedEpochMs }.map { InsightProgress(it.parentMetaType, it.parentMetaId, it.title, it.videoId, it.seasonNumber, it.episodeNumber) }
+                             }
+-                            week.label() + "\n" + badges.label() to badges.releases()
+-                        }
+-                        Text(activitySummary)
+-                        InsightPages("saved releases", releases)
+-                        Text(remember(library.items, history.items, progress.entries, completeIds, active) {
+-                            val balance = ProfileBalance()
+-                            history.items.forEach {
+-                                balance.record(it.type, it.id, it.season, it.episode,
+-                                    if (it.type.equals("movie", true)) true else it.id in completeIds ||
+-                                        (it.season == null && it.episode == null && !it.type.equals("tv", true)))
++                            if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
++                                Text(remember(active) { progressLabel(active) })
++                                InsightPages("in progress", remember(active) { insightRows(active) }, true)
+                             }
+-                            progress.entries.forEach {
+-                                balance.record(it.parentMetaType, it.parentMetaId, it.seasonNumber, it.episodeNumber,
+-                                    it.isEffectivelyCompleted && it.parentMetaType.equals("movie", true),
+-                                    it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
++                            val repo = com.nuvio.app.features.watched.WatchedRepository
++                            androidx.compose.runtime.LaunchedEffect(profile.profileIndex) { repo.ensureLoaded() }
++                            val completedSeries by repo.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
++                            val history by repo.uiState.collectAsStateWithLifecycle()
++                            if (history.isLoaded && repo.ownsHistory(profile.profileIndex, history)) {
++                                val comparison = remember(library.items, history.items) {
++                                    libraryHistory(library.items.map { it.type to it.id }, history.items.map { it.type to it.id })
++                                }
++                                if (comparison.isNotEmpty()) Text(comparison)
++                                val completeIds = remember(history.items, completedSeries) {
++                                    history.items.asSequence().filter { it.episode != null || it.season != null }
++                                        .map { it.type to it.id }.distinct().filter { (type, id) ->
++                                            com.nuvio.app.features.watched.watchedItemKeys(type, id).any { it in completedSeries }
++                                        }.map { it.second }.toSet()
++                                }
++                                val groups = remember(history.items, completeIds) {
++                                    historyPages(history.items.sortedByDescending { it.markedAtEpochMs }.map {
++                                        InsightProgress(it.type, it.id, it.name, "", it.season, it.episode)
++                                    }, completeIds)
++                                }
++                                ProfileCounts(groups)
++                                if (progressRepo.ownsProgressSummary(profile.profileIndex, progress)) {
++                                    val (activitySummary, releases) = remember(profile.profileIndex, history.items, progress.entries, library.items, completedSeries) {
++                                        val week = WeeklyActivity(com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs())
++                                        history.items.forEach { week.record(it.type, it.id, it.name, it.season, it.episode, it.markedAtEpochMs) }
++                                        progress.entries.forEach {
++                                            if (it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
++                                                week.record(it.parentMetaType, it.parentMetaId, it.title, it.seasonNumber, it.episodeNumber, it.lastUpdatedEpochMs)
++                                        }
++                                        val badges = ProfileMilestones(com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate())
++                                        library.items.forEach { badges.saved(it.type, it.id, it.releaseInfo, it.name) }
++                                        history.items.forEach { badges.watched(it.type, it.id, it.season, it.episode, it.id in completeIds) }
++                                        progress.entries.forEach {
++                                            if (it.isEffectivelyCompleted && it.parentMetaType.equals("movie", true))
++                                                badges.watched(it.parentMetaType, it.parentMetaId, it.seasonNumber, it.episodeNumber)
++                                        }
++                                        week.label() + "\n" + badges.label() to badges.releases()
++                                    }
++                                    Text(activitySummary)
++                                    InsightPages("saved releases", releases)
++                                    Text(remember(library.items, history.items, progress.entries, completeIds, active) {
++                                        val balance = ProfileBalance()
++                                        history.items.forEach {
++                                            balance.record(it.type, it.id, it.season, it.episode,
++                                                if (it.type.equals("movie", true)) true else it.id in completeIds ||
++                                                    (it.season == null && it.episode == null && !it.type.equals("tv", true)))
++                                        }
++                                        progress.entries.forEach {
++                                            balance.record(it.parentMetaType, it.parentMetaId, it.seasonNumber, it.episodeNumber,
++                                                it.isEffectivelyCompleted && it.parentMetaType.equals("movie", true),
++                                                it.lastPositionMs > 0L || (it.normalizedProgressPercent ?: 0f) > 0f)
++                                        }
++                                        tasteSummary(library.items.map { it.type to it.id }, emptyList(), active, balance.counts())
++                                    })
++                                }
+                             }
+-                            tasteSummary(library.items.map { it.type to it.id }, emptyList(), active, balance.counts())
+-                        })
++                        }
+                     }
+                 }
+             }
+-            SettingsSwitchRow(
+-                title = stringResource(Res.string.watch_stats_tracking),
+-                description = stringResource(Res.string.watch_stats_tracking_description),
+-                checked = trackingEnabled,
+-                enabled = !busy,
+-                isTablet = isTablet,
+-                horizontalPadding = 0.dp,
+-                onCheckedChange = { enabled -> applyChange { WatchStatsRepository.setTrackingEnabled(enabled) } },
+-            )
+-            FlowRow(
+-                modifier = Modifier.selectableGroup(),
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-            ) {
+-                WatchStatsRange.entries.forEach { period ->
+-                    FilterChip(
+-                        selected = period == range,
+-                        onClick = { range = period },
+-                        label = {
+-                            Text(stringResource(when (period) {
+-                                WatchStatsRange.TODAY -> Res.string.watch_stats_today
+-                                WatchStatsRange.THIS_WEEK -> Res.string.watch_stats_this_week
+-                                WatchStatsRange.ALL_TIME -> Res.string.watch_stats_all_time
+-                            }))
+-                        },
+-                    )
+-                }
+-            }
+-            val loaded = summary
+-            when {
+-                loaded == null -> NuvioLoadingIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+-                loaded.isFailure -> Text(stringResource(Res.string.watch_stats_load_failed))
+-                else -> WatchStatsResults(loaded.getOrThrow())
+-            }
+-            if (changeFailed) {
+-                Text(stringResource(Res.string.watch_stats_update_failed), color = MaterialTheme.colorScheme.error)
++        }
++        item {
++            SettingsGroup(isTablet = isTablet) {
++                androidx.compose.runtime.key(profile.profileIndex) { AnimeBrowser(); SettingsGroupDivider(isTablet); PublicMetaBrowser() }
+             }
+         }
+-        DialogButtons {
+-            DialogButton(
+-                text = stringResource(Res.string.watch_stats_clear),
+-                enabled = !busy,
+-                onClick = { confirmClear = true },
+-            )
+-            DialogButton(
+-                text = stringResource(Res.string.action_close),
+-                enabled = !busy,
+-                style = DialogButtonStyle.Primary,
+-                onClick = onDismiss,
+-            )
++        item {
++            SettingsGroup(isTablet = isTablet) {
++                SettingsNavigationRow(title = stringResource(Res.string.watch_stats_clear),
++                    description = profile.name, isTablet = isTablet, enabled = !busy,
++                    onClick = { confirmClear = true })
++            }
+         }
+     }
+ 
+@@ -281,9 +267,6 @@ private fun WatchStatsResults(summary: WatchStatsSummary) {
+ 
+     Text(stringResource(Res.string.watch_stats_total), style = MaterialTheme.typography.titleSmall)
+     Text(watchStatsDuration(total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+-    Text("Profile Insights")
+-    summary.profileInsights().filterNot { it.startsWith("Genre mix by play count") }.forEach { Text(it) }
+-    TasteRing(summary)
+     WatchStatsValue(stringResource(Res.string.watch_stats_live), watchStatsDuration(summary.liveMillis))
+     WatchStatsValue(stringResource(Res.string.watch_stats_on_demand), watchStatsDuration(summary.onDemandMillis))
+     WatchStatsValue(stringResource(Res.string.watch_stats_movies), summary.moviePlays.toString())
+@@ -323,51 +306,6 @@ private fun watchStatsDuration(millis: Long): String {
+     }
+ }
+ 
+-@Composable
+-private fun TasteRing(summary: WatchStatsSummary) {
+-    val ranked = remember(summary.genres) {
+-        summary.genres.filter { it.count > 0 && it.name.isNotBlank() }.sortedByDescending { it.count }
+-    }
+-    if (ranked.isEmpty()) return
+-    val total = ranked.sumOf { it.count }.toDouble()
+-    val slices = ranked.take(7).map { it.name to it.count } +
+-        if (ranked.size > 7) listOf("Other" to ranked.drop(7).sumOf { it.count }) else emptyList()
+-    val colors = listOf(0xffed6485, 0xfffa9942, 0xffffd05e, 0xff45c2bf, 0xff4ca5de, 0xff9771d3, 0xffc998ca, 0xff90909b)
+-    val leading = slices.first()
+-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-        Text("Taste DNA", style = MaterialTheme.typography.titleMedium)
+-        Text("Genre mix by play count", style = MaterialTheme.typography.bodySmall)
+-        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+-            androidx.compose.foundation.Canvas(Modifier.size(164.dp)) {
+-                val stroke = 22.dp.toPx()
+-                val diameter = size.minDimension - stroke
+-                var start = -90f
+-                slices.forEachIndexed { index, (_, count) ->
+-                    val angle = (360 * (count / total)).toFloat()
+-                    drawArc(androidx.compose.ui.graphics.Color(colors[index]), start,
+-                        if (slices.size == 1) angle else angle - minOf(1.2f, angle / 4),
+-                        false, androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
+-                        androidx.compose.ui.geometry.Size(diameter, diameter),
+-                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+-                    start += angle
+-                }
+-            }
+-            Text("${(leading.second / total * 100 + .5).toInt()}%", style = MaterialTheme.typography.titleLarge)
+-        }
+-        slices.forEachIndexed { index, (name, count) ->
+-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+-                androidx.compose.foundation.Canvas(Modifier.size(10.dp)) {
+-                    drawCircle(androidx.compose.ui.graphics.Color(colors[index]))
+-                }
+-                Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+-                val percent = (count / total * 100 + .5).toInt()
+-                Text(if (percent == 0) "<1%" else "$percent%", style = MaterialTheme.typography.bodyMedium)
+-            }
+-        }
+-    }
+-}
+-
+-
+ @Composable
+ private fun ProfileCounts(groups: List<List<String>>) {
+     val titles = listOf("Watched", "Completed", "Ongoing", "Movies", "Episodes")
+@@ -375,17 +313,8 @@ private fun ProfileCounts(groups: List<List<String>>) {
+     androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(),
+         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+         items(titles.size) { index ->
+-            androidx.compose.material3.Surface(
+-                onClick = { selected = if (selected == index) -1 else index },
+-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+-                color = if (selected == index) MaterialTheme.colorScheme.primaryContainer
+-                    else MaterialTheme.colorScheme.surfaceVariant,
+-            ) {
+-                Column(Modifier.padding(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+-                    Text(groups[index].size.toString(), style = MaterialTheme.typography.titleLarge)
+-                    Text(titles[index], style = MaterialTheme.typography.bodySmall)
+-                }
+-            }
++            com.nuvio.app.core.ui.Chip(label = "${titles[index]} · ${groups[index].size}",
++                selected = selected == index, onClick = { selected = if (selected == index) -1 else index })
+         }
+     }
+     if (selected in titles.indices) {
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/ProfileTasteHistoryTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/ProfileTasteHistoryTest.kt
+new file mode 100644
+index 00000000..90624eae
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/ProfileTasteHistoryTest.kt
+@@ -0,0 +1,29 @@
++package com.nuvio.app.features.settings
++
++import com.nuvio.app.features.watched.WatchedItem
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertTrue
++
++class ProfileTasteHistoryTest {
++    private fun item(kind: String, episode: Int? = null) = WatchedItem(
++        id = "1", type = kind, name = "Title", markedAtEpochMs = 1L,
++        season = episode?.let { 1 }, episode = episode,
++    )
++
++    @Test fun savedGenresCannotCreateActivity() {
++        val balance = buildProfileTypeBalance(emptyList(), emptyList(), emptySet())
++        assertTrue(buildProfileWatchedTitleGenreSegments(balance.titleKeys,
++            mapOf("movie:1" to listOf("Adventure")), emptyMap()).isEmpty())
++    }
++
++    @Test fun excludeLiveAndDuplicatesAndRequireTwoDistinctEpisodes() {
++        val first = listOf(item("movie"), item("movie"), item("iptv"), item("series", 1), item("series", 1))
++        val balance = buildProfileTypeBalance(first, emptyList(), emptySet())
++        assertEquals(listOf("movie:1"), balance.titleKeys)
++        val genres = mapOf("movie:1" to listOf("Action"), "series:1" to listOf("Adventure"))
++        assertEquals("Action", buildProfileWatchedTitleGenreSegments(balance.titleKeys, genres, emptyMap()).single().label)
++        val both = buildProfileTypeBalance(first + item("series", 2), emptyList(), emptySet())
++        assertEquals(0.5f, both.movieShare)
++    }
++}
