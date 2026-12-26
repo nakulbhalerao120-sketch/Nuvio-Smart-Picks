@@ -17,7 +17,9 @@ if [[ "$1" == android ]]; then
   git apply ../release/iptv/android-enhanced-ten.patch
   # Enhanced 54630d1a adapted for the official provider-specific sync branch.
   git apply ../release/iptv/android-series-history.patch
-  base=a798470469fdc1c2ab495d8d07891ca4ee6a8a70
+  # Enhanced beta 11 includes the official changes already merged above.
+  # Carry reviewed Enhanced ports separately from future deltas.
+  base=fd846a84f6f21347d92a9b9cb7ccd515ebd256a6
 fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
 if [[ "$1" == tv ]]; then

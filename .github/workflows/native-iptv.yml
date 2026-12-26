@@ -155,6 +155,7 @@ jobs:
             git apply ../release/iptv/tv-rtl-seven.patch
           fi
           git apply "../release/iptv/$TARGET-details-toolbar.patch"
+          git apply "../release/iptv/$TARGET-insight-ui.patch"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"

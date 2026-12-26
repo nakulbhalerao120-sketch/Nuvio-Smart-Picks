@@ -1,0 +1,97 @@
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMediaItems.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMediaItems.android.kt
+@@ -292,7 +292,6 @@
+ 
+ internal fun probeMimeType(url: String, headers: Map<String, String>, stalkerMediaPolicy: com.nuvio.app.features.livetv.stalker.StalkerMediaPolicy? = null): String? {
+     if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+-<<<<<<< ours
+     if (stalkerMediaPolicy != null) {
+         return runCatching {
+             val request = okhttp3.Request.Builder().url(url).head().apply {
+@@ -303,9 +302,7 @@
+             }
+         }.getOrNull()
+     }
+-=======
+     HlsParameterSetInitDataSource.videoFiles[url]?.let { return it }
+->>>>>>> theirs
+     val methods = listOf("HEAD", "GET")
+     methods.forEach { method ->
+         runCatching {
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt
+@@ -599,18 +599,13 @@
+             isLoading = playbackSnapshot.isLoading,
+             isEnded = playbackSnapshot.isEnded,
+         )
+-<<<<<<< ours
+         if (playbackSnapshot.isPlaying) LiveTvPlayback.onPlaying(activeSourceUrl)
+-        if (playbackSnapshot.isEnded) {
+-            flushWatchProgress(TrackingScrobbleAction.STOP, completionPercent = 100f)
+-=======
+         if (playbackSnapshot.isEnded || playbackSnapshot.endedEarly) {
+             // The end counts as 100%; a stream that died mid-way stops at its real position.
+             flushWatchProgress(
+                 TrackingScrobbleAction.STOP,
+                 completionPercent = 100f.takeIf { playbackSnapshot.isEnded },
+             )
+->>>>>>> theirs
+             previousIsPlaying = false
+             pendingSeekScrobbleRestart = false
+             return@LaunchedEffect
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
+@@ -24,12 +24,9 @@
+ import kotlinx.coroutines.NonCancellable
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+-<<<<<<< ours
+ import org.jetbrains.compose.resources.getString
+ import nuvio.composeapp.generated.resources.player_error_stream_ended_early
+-=======
+ import kotlinx.coroutines.withTimeoutOrNull
+->>>>>>> theirs
+ import nuvio.composeapp.generated.resources.Res
+ import nuvio.composeapp.generated.resources.player_engine_switching_automatic_message
+ import nuvio.composeapp.generated.resources.player_engine_switching_manual_message
+@@ -47,14 +44,9 @@
+     playbackKey: PlaybackKey = activePlaybackKey,
+ ): Boolean {
+     if (playbackKey != activePlaybackKey) return false
+-<<<<<<< ours
+     val rated = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
+     val reported = guardAbruptEnd(rated, playbackKey)
+-    playbackSnapshot = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
+-=======
+-    val reported = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
+     val timed = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
+->>>>>>> theirs
+         reported.copy(durationMs = playbackSnapshot.durationMs)
+     } else {
+         reported
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -1012,22 +1012,11 @@
+                         NuvioToastController.show(torrentNotSupportedText)
+                     }
+                 },
+-<<<<<<< ours
+                 onLongClick = if (downloadMode) null else {
+                     {
+-                        if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate) {
++                        if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate || stream.needsServerPreparation) {
+                             onStreamLongPress(stream)
+                         }
+-=======
+-                onLongClick = {
+-                    if (
+-                        stream.playableDirectUrl != null ||
+-                        stream.shouldOpenExternally ||
+-                        stream.isAddonDebridCandidate ||
+-                        stream.needsServerPreparation
+-                    ) {
+-                        onStreamLongPress(stream)
+->>>>>>> theirs
+                     }
+                 },
+             )
