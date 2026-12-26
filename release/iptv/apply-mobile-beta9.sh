@@ -30,5 +30,11 @@ if [[ "$official" != "$merged" ]]; then
 fi
 if [[ "$official" != "$merged" ]]; then
   git diff --binary "$merged" "$official" -- "${paths[@]}" > "$delta"
-  if [[ -s "$delta" ]]; then git apply --3way "$delta"; fi
+  if [[ -s "$delta" ]] && ! git apply --3way "$delta"; then
+    [[ "$official" == fac7ce0a23330177d83870b7e7c062a7c99fa27c ]] || exit 1
+    test "$(git diff --name-only --diff-filter=U | wc -l)" -eq 4
+    git apply ../release/iptv/android-eleven.resolve
+    if git diff --name-only --diff-filter=U -z | xargs -0 grep -nE '^(<<<<<<< |=======|>>>>>>> )'; then exit 1; fi
+    git add -A
+  fi
 fi

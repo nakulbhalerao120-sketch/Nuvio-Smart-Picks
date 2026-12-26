@@ -56,7 +56,7 @@
 +    if (PrivateViewing.enabled) return
      noteRecordingRetentionProgress(final = true)
 @@ -714,2 +720,3 @@
- internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {
+     reachedPosition.onSeek(targetMs)
 +    if (PrivateViewing.enabled) return
      val shouldRestartScrobbleAfterSeek = shouldPlay || playbackSnapshot.isPlaying
 @@ -771,2 +778,3 @@

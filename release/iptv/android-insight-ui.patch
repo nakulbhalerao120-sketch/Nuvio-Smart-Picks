@@ -1,0 +1,2106 @@
+diff --git a/composeApp/src/commonMain/composeResources/values/profile_insights.xml b/composeApp/src/commonMain/composeResources/values/profile_insights.xml
+new file mode 100644
+index 00000000..96d571ba
+--- /dev/null
++++ b/composeApp/src/commonMain/composeResources/values/profile_insights.xml
+@@ -0,0 +1,78 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="compose_settings_page_profile">Profile</string>
++    <string name="compose_settings_root_profile_title">Profile</string>
++    <string name="compose_settings_root_profile_description">View activity, library, and taste insights for the active profile</string>
++
++    <string name="profile_insights_title">%1$s</string>
++    <string name="profile_insights_subtitle">A snapshot of your viewing activity and saved content</string>
++    <string name="profile_insights_switch_profile">Switch profile</string>
++    <string name="profile_insights_edit_profile">Edit profile</string>
++
++    <string name="profile_insights_section_overview">Overview</string>
++    <string name="profile_insights_section_taste">Taste</string>
++
++    <string name="profile_insights_hero_continue">Watching</string>
++    <string name="profile_insights_hero_library">Saved</string>
++    <string name="profile_insights_hero_upcoming">Upcoming</string>
++    <string name="profile_insights_hero_watched">Watched</string>
++    <string name="profile_insights_hero_episodes">Episodes</string>
++
++    <string name="profile_insights_stat_continue">Continue Watching</string>
++    <string name="profile_insights_stat_continue_caption">Titles currently in progress</string>
++    <string name="profile_insights_stat_watched">Watched Movies</string>
++    <string name="profile_insights_stat_completed">Completed</string>
++    <string name="profile_insights_stat_completed_caption">Series you watched through to the end</string>
++    <string name="profile_insights_stat_ongoing">Ongoing</string>
++    <string name="profile_insights_stat_ongoing_caption">Series you started but have not finished</string>
++    <string name="profile_insights_stat_library">Library</string>
++    <string name="profile_insights_stat_library_caption">Titles saved to your library</string>
++    <string name="profile_insights_stat_time">Watch Time</string>
++    <string name="profile_insights_stat_time_caption">Approximate time tracked from title runtimes</string>
++    <string name="profile_insights_stat_upcoming">Upcoming</string>
++    <string name="profile_insights_stat_upcoming_caption">Saved titles with upcoming release dates</string>
++
++    <string name="profile_insights_collection_count">%1$d titles</string>
++    <string name="profile_insights_days_hours">%1$dd %2$dh</string>
++    <string name="profile_insights_days">%1$dd</string>
++    <string name="profile_insights_hours">%1$d h</string>
++    <string name="profile_insights_minutes">%1$d min</string>
++
++    <string name="profile_insights_taste_dna_title">Taste DNA</string>
++    <string name="profile_insights_taste_subtitle">Based on the genres and content types you have watched</string>
++    <string name="profile_insights_taste_empty">Still learning</string>
++    <string name="profile_insights_taste_balance_title">Movie and series balance</string>
++    <string name="profile_insights_type_movie">Movies</string>
++    <string name="profile_insights_type_series">Series</string>
++    <string name="profile_insights_genre_others">Others</string>
++    <string name="profile_insights_genre_chart_description">Genre breakdown: %1$s</string>
++    <string name="profile_insights_type_watch_time_split">Watch time: %1$d% movies · %2$d% series</string>
++    <string name="profile_insights_genre_partial">Based on %1$d of %2$d titles so far</string>
++    <string name="profile_insights_details_progress">Loading title details · %1$d of %2$d</string>
++    <string name="profile_insights_genre_failures">%1$d titles couldn't load genres</string>
++    <string name="profile_insights_genre_failures_single">1 title couldn't load genres</string>
++
++    <string name="profile_insights_refresh">Refresh</string>
++    <string name="profile_insights_refreshing">Refreshing…</string>
++    <string name="profile_insights_pull_to_refresh">Pull down to refresh from your account</string>
++    <string name="profile_insights_updated_just_now">Updated just now</string>
++    <string name="profile_insights_updated_minutes">Updated %1$d min ago</string>
++    <string name="profile_insights_updated_hours">Updated %1$d h ago</string>
++    <string name="profile_insights_updated_days">Updated %1$d d ago</string>
++
++    <string name="profile_insights_taste_balance_learning">Learning your taste</string>
++    <string name="profile_insights_taste_balance_movie">Movie leaning</string>
++    <string name="profile_insights_taste_balance_series">Series leaning</string>
++    <string name="profile_insights_taste_balance_balanced">Balanced</string>
++
++    <string name="profile_insights_taste_chip_learning">Learning</string>
++    <string name="profile_insights_taste_chip_movie">Movie fan</string>
++    <string name="profile_insights_taste_chip_series">Series fan</string>
++    <string name="profile_insights_taste_chip_balanced">Balanced viewer</string>
++    <string name="profile_insights_taste_chip_binge">Binge ready</string>
++    <string name="profile_insights_taste_chip_active">Highly active</string>
++    <string name="profile_insights_taste_chip_collector">Collector</string>
++    <string name="profile_insights_taste_chip_radar">Release radar</string>
++    <string name="profile_insights_taste_chip_completionist">Completionist</string>
++    <string name="profile_insights_details_progress_paused">Loading title details · %1$d of %2$d · continues in %3$d min</string>
++</resources>
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt
+index 5e60363a..44034c10 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/AppShellComponents.kt
+@@ -211,6 +211,7 @@ internal fun AppTabHost(
+             AppScreenTab.Settings -> {
+                 SettingsScreen(
+                     modifier = Modifier.fillMaxSize(),
++                    profilePosterClick = actions.onPosterClick,
+                     rootActionRequests = requests.settingsRootActionRequests,
+                     requestedPageName = state.requestedSettingsPageName,
+                     onRequestedPageConsumed = actions.onRequestedSettingsPageConsumed,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
+index e581c9c0..3fbd7db9 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ShelfComponents.kt
+@@ -306,11 +306,7 @@ private fun NuvioShelfSectionHeader(
+             } else {
+                 Modifier
+             }
+-            if (!showAccent && onViewAllClick != null) {
+-                androidx.compose.material3.TextButton(onClick = onViewAllClick) {
+-                    Text(stringResource(Res.string.home_view_all), color = tokens.colors.textPrimary)
+-                }
+-            } else NuvioViewAllPill(
++            NuvioViewAllPill(
+                 onClick = onViewAllClick,
+                 size = viewAllPillSize,
+                 modifier = viewAllPlaceholderModifier,
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt
+index d1342aa7..080e813e 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt
+@@ -418,11 +418,23 @@ fun MetaDetailsScreen(
+             return@LaunchedEffect
+         }
+ 
+-        episodeImdbRatings = ImdbEpisodeRatingsRepository.getEpisodeRatings(
++        val primaryScores = ImdbEpisodeRatingsRepository.getEpisodeRatings(
+             imdbId = imdbId,
+             tmdbId = tmdbId,
+             addonEpisodes = metaForRatings.videos.map { AddonEpisodeAirDate(it.season, it.episode, it.released) },
+         )
++        episodeImdbRatings = primaryScores
++        if (tmdbId != null) {
++            val missing = metaForRatings.videos.mapNotNull { video ->
++                val season = video.season ?: return@mapNotNull null
++                val number = video.episode ?: return@mapNotNull null
++                season.takeIf { it > 0 && (season to number) !in primaryScores && (video.rating ?: 0.0) <= 0.0 }
++            }.distinct()
++            if (missing.isNotEmpty()) {
++                val fallback = com.nuvio.app.features.tmdb.TmdbMetadataService.episodeScores(tmdbId, missing)
++                episodeImdbRatings = fallback + primaryScores
++            }
++        }
+     }
+ 
+     LaunchedEffect(type, id, displayedMeta, uiState.isLoading, autoLoadAttempted) {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/RelatedGridButton.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/RelatedGridButton.kt
+index 4888a5a4..7951f157 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/RelatedGridButton.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/RelatedGridButton.kt
+@@ -1,32 +1,52 @@
+ package com.nuvio.app.features.details
+ 
+ import com.nuvio.app.features.home.MetaPreview
+-import androidx.compose.foundation.*
+ import androidx.compose.foundation.layout.*
+-import androidx.compose.foundation.lazy.grid.*
+-import androidx.compose.foundation.text.BasicText
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.material3.*
+ import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.focus.onFocusChanged
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.layout.ContentScale
+-import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.sp
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
+-import coil3.compose.AsyncImage
++import com.nuvio.app.core.ui.NuvioBackButton
++import com.nuvio.app.core.ui.nuvio
++import com.nuvio.app.features.home.components.PosterGridRow
++import com.nuvio.app.features.home.components.windowPosterColumns
+ import kotlinx.coroutines.CancellationException
++import nuvio.composeapp.generated.resources.*
++import org.jetbrains.compose.resources.stringResource
+ 
+ internal fun <T> mergeRelated(current: List<T>, incoming: List<T>, key: (T) -> String) =
+     (current + incoming).distinctBy(key)
+ 
+ @Composable
+-private fun RelatedButton(text: String, click: () -> Unit) {
+-    var focused by remember { mutableStateOf(false) }
+-    BasicText(text, Modifier.onFocusChanged { focused = it.isFocused }
+-        .background(if (focused) Color(0xFF1166CC) else Color(0xFF202530))
+-        .clickable(onClick = click).padding(12.dp), style = TextStyle(color = Color.White, fontSize = 15.sp))
++internal fun PosterCollectionPage(
++    title: String, entries: List<MetaPreview>, dismiss: () -> Unit, select: (MetaPreview) -> Unit,
++    footer: @Composable () -> Unit = {},
++) {
++    val tokens = MaterialTheme.nuvio
++    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
++        BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = tokens.spacing.screenHorizontal)) {
++            val columns = windowPosterColumns(maxWidth)
++            val rows = remember(entries, columns) { entries.chunked(columns) }
++            Column {
++                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp),
++                    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
++                    NuvioBackButton(onClick = dismiss)
++                    Text(title, style = MaterialTheme.typography.headlineSmall, color = tokens.colors.textPrimary)
++                }
++                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp),
++                    contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp)) {
++                    items(rows.size) { index ->
++                        PosterGridRow(items = rows[index], columns = columns, onPosterClick = select)
++                    }
++                    item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { footer() } }
++                }
++            }
++        }
++    }
+ }
+ 
+ @Composable
+@@ -37,36 +57,22 @@ internal fun RelatedGridButton(id: String, initial: List<MetaPreview>, paged: Bo
+         var page by remember { mutableStateOf(1) }
+         var ended by remember { mutableStateOf(!paged) }
+         var failed by remember { mutableStateOf(false) }
+-        Column(Modifier.fillMaxSize().background(Color(0xFF101116)).safeDrawingPadding().padding(16.dp)) {
+-            RelatedButton("Close · More Like This") { dismiss() }
+-            LazyVerticalGrid(columns = GridCells.Adaptive(118.dp), modifier = Modifier.weight(1f),
+-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+-                items(entries.size) { index ->
+-                    val entry = entries[index]
+-                    var focused by remember { mutableStateOf(false) }
+-                    Column(Modifier.onFocusChanged { focused = it.isFocused }
+-                        .border(2.dp, if (focused) Color.Cyan else Color.Transparent)
+-                        .clickable { dismiss(); select(entry) }.padding(4.dp)) {
+-                        AsyncImage(model = entry.poster, contentDescription = null,
+-                            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentScale = ContentScale.Crop)
+-                        BasicText(entry.name, style = TextStyle(color = Color.White), maxLines = 2)
+-                    }
+-                }
+-                if (!ended) item(span = { GridItemSpan(maxLineSpan) }) {
+-                    if (failed) RelatedButton("Retry") { failed = false }
+-                    else {
+-                        BasicText("Loading…", style = TextStyle(color = Color.White))
+-                        LaunchedEffect(page) {
+-                            try {
+-                                val batch = load(page)
+-                                val merged = mergeRelated(entries, batch) { it.id + "|" + it.type }
+-                                ended = batch.isEmpty() || (page > 1 && merged.size == entries.size) || page >= 500
+-                                entries = merged
+-                                page++
+-                            } catch (cancelled: CancellationException) {
+-                                throw cancelled
+-                            } catch (_: Exception) { failed = true }
+-                        }
++        PosterCollectionPage(stringResource(Res.string.details_more_like_this), entries, dismiss,
++            { dismiss(); select(it) }) {
++            if (!ended) {
++                if (failed) TextButton(onClick = { failed = false }) { Text(stringResource(Res.string.action_retry)) }
++                else {
++                    CircularProgressIndicator()
++                    LaunchedEffect(page) {
++                        try {
++                            val batch = load(page)
++                            val merged = mergeRelated(entries, batch) { it.id + "|" + it.type }
++                            ended = batch.isEmpty() || (page > 1 && merged.size == entries.size) || page >= 500
++                            entries = merged
++                            page++
++                        } catch (cancelled: CancellationException) {
++                            throw cancelled
++                        } catch (_: Exception) { failed = true }
+                     }
+                 }
+             }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailEpisodeRatingMap.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailEpisodeRatingMap.kt
+index f24818ed..8868013c 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailEpisodeRatingMap.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailEpisodeRatingMap.kt
+@@ -67,7 +67,7 @@ import kotlin.math.floor
+ import kotlin.math.roundToInt
+ 
+ private enum class RatingMapSource(val label: String) {
+-    IMDB("IMDb"),
++    IMDB(""),
+     OTHER(""),
+ }
+ 
+@@ -124,12 +124,7 @@ private fun formatRatingMapScore(rating: Double): String {
+ 
+ internal fun MetaDetails.hasEpisodeRatingMap(scores: Map<Pair<Int, Int>, Double>): Boolean {
+     if (type == "movie") return false
+-    val rated = videos.count { video ->
+-        (video.season ?: SPECIALS_SEASON_NUMBER) > SPECIALS_SEASON_NUMBER &&
+-            video.episode != null &&
+-            video.ratingMapScore(scores) != null
+-    }
+-    return rated >= 2
++    return videos.any { (it.season ?: 0) > 0 && it.episode != null }
+ }
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt
+index e398defa..6fd29a38 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AccountSettingsPage.kt
+@@ -35,6 +35,8 @@ import com.nuvio.app.core.ui.NuvioTokens
+ import com.nuvio.app.core.ui.nuvio
+ import kotlinx.coroutines.launch
+ import nuvio.composeapp.generated.resources.Res
++import nuvio.composeapp.generated.resources.watch_stats_title
++import nuvio.composeapp.generated.resources.compose_settings_root_profile_description
+ import nuvio.composeapp.generated.resources.action_cancel
+ import nuvio.composeapp.generated.resources.compose_settings_page_account
+ import nuvio.composeapp.generated.resources.auth_account_deletion_failed
+@@ -113,7 +115,11 @@ private fun AccountSettingsBody(
+         }
+ 
+         if (authState is AuthState.Authenticated) {
+-            WatchStatsSettingsRow(isTablet = isTablet)
++            SettingsGroup(isTablet = isTablet) {
++                SettingsNavigationRow(title = stringResource(Res.string.watch_stats_title),
++                    description = stringResource(Res.string.compose_settings_root_profile_description),
++                    isTablet = isTablet, onClick = LocalProfilePage.current)
++            }
+         }
+ 
+         NuvioPrimaryButton(
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ProfileInsightsSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ProfileInsightsSettingsPage.kt
+new file mode 100644
+index 00000000..ac2f9738
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ProfileInsightsSettingsPage.kt
+@@ -0,0 +1,1510 @@
++@file:OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
++
++package com.nuvio.app.features.settings
++// UI adapted from luqmanfadlli/NuvioMobile-Enhanced a7984704, ProfileInsightsSettingsPage.kt
++import androidx.compose.foundation.layout.fillMaxSize
++
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.material.icons.automirrored.rounded.ArrowBack
++import androidx.compose.foundation.layout.statusBars
++import androidx.compose.foundation.layout.asPaddingValues
++import androidx.compose.foundation.layout.WindowInsets
++import com.nuvio.app.navigation.LocalUseNativeNavigation
++import androidx.compose.foundation.BorderStroke
++import androidx.compose.foundation.text.TextAutoSize
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.layout.calculateEndPadding
++import androidx.compose.foundation.layout.calculateStartPadding
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxHeight
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.offset
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.requiredHeight
++import androidx.compose.foundation.layout.requiredWidth
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.lazy.LazyListScope
++import androidx.compose.foundation.lazy.grid.GridCells
++import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
++import androidx.compose.foundation.lazy.grid.items
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.AutoAwesome
++import androidx.compose.material.icons.rounded.CalendarMonth
++import androidx.compose.material.icons.rounded.CollectionsBookmark
++import androidx.compose.material.icons.rounded.Edit
++import androidx.compose.material.icons.rounded.Favorite
++import androidx.compose.material.icons.rounded.Movie
++import androidx.compose.material.icons.rounded.People
++import androidx.compose.material.icons.rounded.PlayArrow
++import androidx.compose.material.icons.rounded.Refresh
++import androidx.compose.material.icons.rounded.Sync
++import androidx.compose.material.icons.rounded.Tv
++import androidx.compose.material3.ButtonDefaults
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.pulltorefresh.PullToRefreshBox
++import androidx.compose.material3.rememberModalBottomSheetState
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.foundation.Canvas
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.animation.animateContentSize
++import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.nuvio.app.core.ui.platformPhysicalTopInset
++import com.nuvio.app.core.ui.NuvioPrimaryButton
++import com.nuvio.app.core.ui.NuvioSurfaceCard
++import com.nuvio.app.core.ui.NuvioModalBottomSheet
++import com.nuvio.app.core.ui.accentBrush
++import com.nuvio.app.core.ui.gradientMask
++import com.nuvio.app.core.ui.nuvio
++import com.nuvio.app.core.ui.themePalette
++import coil3.compose.AsyncImage
++import com.nuvio.app.features.details.MetaDetailsRepository
++import com.nuvio.app.features.details.MetaDetails
++import com.nuvio.app.features.home.MetaPreview
++import com.nuvio.app.features.downloads.DownloadNetworkGuard
++import com.nuvio.app.features.library.LibraryItem
++import com.nuvio.app.features.library.LibraryRepository
++import com.nuvio.app.features.library.LibraryUiState
++import com.nuvio.app.features.profiles.AvatarCatalogItem
++import com.nuvio.app.features.profiles.AvatarRepository
++import com.nuvio.app.features.profiles.NuvioProfile
++import com.nuvio.app.features.profiles.ProfileBackgroundBackdrop
++import com.nuvio.app.features.profiles.ProfileRepository
++import com.nuvio.app.features.profiles.parseHexColor
++import com.nuvio.app.features.profiles.profileAvatarImageUrl
++import com.nuvio.app.features.watched.WatchedClock
++import com.nuvio.app.features.watched.WatchedItem
++import com.nuvio.app.features.watched.WatchedRepository
++import com.nuvio.app.features.watched.WatchedUiState
++import com.nuvio.app.features.watched.watchedItemKey
++import com.nuvio.app.features.watchprogress.CurrentDateProvider
++import com.nuvio.app.features.watchprogress.WatchProgressEntry
++import com.nuvio.app.features.watchprogress.WatchProgressRepository
++import com.nuvio.app.features.watchprogress.WatchProgressUiState
++import kotlin.coroutines.cancellation.CancellationException
++import kotlin.math.roundToInt
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Deferred
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.async
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.debounce
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.flow.mapLatest
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Semaphore
++import kotlinx.coroutines.sync.withPermit
++import kotlinx.coroutines.withContext
++import kotlinx.coroutines.yield
++import kotlinx.serialization.SerialName
++import kotlinx.serialization.Serializable
++import kotlinx.serialization.json.Json
++import nuvio.composeapp.generated.resources.Res
++import nuvio.composeapp.generated.resources.*
++import org.jetbrains.compose.resources.stringResource
++import com.nuvio.app.features.watchstats.*
++import com.nuvio.app.features.watched.watchedItemKeys
++
++@Composable
++internal fun EnhancedProfilePage(
++    isTablet: Boolean, switch: (() -> Unit)?, open: ((MetaPreview) -> Unit)?, back: () -> Unit,
++) {
++    val state by ProfileRepository.state.collectAsStateWithLifecycle()
++    val profile = state.activeProfile ?: return
++    val avatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
++    val pid = profile.profileIndex
++    var edit by remember(pid) { mutableStateOf(false) }
++    var refresh by remember(pid) { mutableStateOf(0) }
++    var collection by remember(pid) { mutableStateOf<ProfileInsightCollectionKind?>(null) }
++    com.nuvio.app.core.ui.PlatformBackHandler(true) {
++        when { edit -> edit = false; collection != null -> collection = null; else -> back() }
++    }
++    if (edit) {
++        com.nuvio.app.features.profiles.ProfileEditScreen(profile, { edit = false }, { edit = false })
++        return
++    }
++    val calendar = com.nuvio.app.features.calendar.CalendarRepository
++    val schedule by calendar.uiState.collectAsStateWithLifecycle()
++    val history by WatchedRepository.uiState.collectAsStateWithLifecycle()
++    val complete by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
++    val progress by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
++    val library by LibraryRepository.localSnapshots.collectAsStateWithLifecycle()
++    val summary by produceState<WatchStatsSummary?>(null, pid, refresh) {
++        value = null
++        WatchedRepository.ensureLoaded()
++        WatchProgressRepository.ensureLoaded()
++        LibraryRepository.ensureLoaded()
++        value = WatchStatsRepository.summary(pid, WatchStatsRange.ALL_TIME)
++    }
++    LaunchedEffect(pid, refresh) {
++        calendar.ensureSourcesLoaded()
++        calendar.refreshOnTargetChanges()
++    }
++    LaunchedEffect(pid) { AvatarRepository.fetchAvatars() }
++    val watched = if (history.isLoaded && WatchedRepository.ownsHistory(pid, history)) history.items else emptyList()
++    val saved = if (library.hasLoaded && library.token.profileId == pid) library.items else emptyList()
++    val playing = if (WatchProgressRepository.ownsProgressSummary(pid, progress)) progress.entries else emptyList()
++    val lists = remember(watched, saved, playing, complete, schedule) {
++        val continuing = playing.filter { !it.isEffectivelyCompleted && it.lastPositionMs > 0 }
++            .sortedByDescending { it.lastUpdatedEpochMs }
++            .map { MetaPreview(it.parentMetaId, it.parentMetaType, it.title, it.poster) }.distinctBy { it.id }
++        val titles = watched.sortedByDescending { it.markedAtEpochMs }
++            .map { MetaPreview(it.id, it.type, it.name, it.poster) }.distinctBy { it.id }
++        val (finished, ongoing) = titles.partition { title ->
++            title.type == "movie" || watchedItemKeys(title.type, title.id).any { it in complete }
++        }
++        val savedTitles = saved.map { MetaPreview(it.id, it.type, it.name, it.poster) }.distinctBy { it.id }
++        val byId = savedTitles.associateBy { it.id }
++        val upcoming = schedule.daysByDate.values.filter { it.epochDay in schedule.today until schedule.today + 7L }
++            .sortedBy { it.epochDay }.flatMap { day -> day.entries.mapNotNull { byId[it.contentId] } }.distinctBy { it.id }
++        mapOf(ProfileInsightCollectionKind.Continue to continuing, ProfileInsightCollectionKind.Library to savedTitles,
++            ProfileInsightCollectionKind.Upcoming to upcoming, ProfileInsightCollectionKind.Watched to titles.filter { it.type == "movie" },
++            ProfileInsightCollectionKind.Completed to finished, ProfileInsightCollectionKind.Ongoing to ongoing)
++    }
++    val titlesForGenres = remember(lists) { lists.values.flatten().distinctBy { it.id } }
++    val details by produceState<Map<String, List<String>>>(emptyMap(), pid, titlesForGenres, refresh) {
++        value = emptyMap()
++        val facts = mutableMapOf<String, List<String>>()
++        for (title in titlesForGenres.take(24)) {
++            if (saved.any { it.id == title.id && it.genres.isNotEmpty() }) continue
++            val meta = try {
++                MetaDetailsRepository.peek(title.type, title.id) ?: MetaDetailsRepository.fetch(title.type, title.id)
++            } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
++            if (meta != null && meta.genres.isNotEmpty()) {
++                facts[title.id] = meta.genres
++                value = facts.toMap()
++            }
++        }
++    }
++    val stats = remember(lists, watched, saved, summary, playing, details) {
++        val movies = lists.getValue(ProfileInsightCollectionKind.Watched).size
++        val done = lists.getValue(ProfileInsightCollectionKind.Completed).size
++        val ongoing = lists.getValue(ProfileInsightCollectionKind.Ongoing).size
++        val upcoming = lists.getValue(ProfileInsightCollectionKind.Upcoming).size
++        val active = lists.getValue(ProfileInsightCollectionKind.Continue).size
++        val episodes = watched.filter { it.episode != null }.distinctBy { Triple(it.id,it.season,it.episode) }.size
++        val titles = lists.values.flatten().distinctBy { it.id }
++        val share = titles.count { it.type == "movie" }.toFloat() / titles.size.coerceAtLeast(1)
++        val genres = titles.flatMap { title ->
++            details[title.id].orEmpty().ifEmpty {
++                saved.firstOrNull { it.id == title.id }?.genres.orEmpty()
++            }
++        }.groupingBy { it }.eachCount().mapValues { it.value.toLong() }.ifEmpty {
++            summary?.genres.orEmpty().associate { it.name to it.count }
++        }
++        val total = genres.values.sum().coerceAtLeast(1L)
++        val segments = genres.entries.filter { it.value > 0 }.sortedByDescending { it.value }
++            .map { ProfileTasteSegment(it.key, it.value.toFloat() / total) }
++        val balance = when {
++            titles.isEmpty() -> ProfileTasteBalanceLabel.Learning
++            share >= .62f -> ProfileTasteBalanceLabel.MovieLeaning
++            share <= .38f -> ProfileTasteBalanceLabel.SeriesLeaning
++            else -> ProfileTasteBalanceLabel.Balanced
++        }
++        val recent = watched.count { it.markedAtEpochMs > WatchedClock.nowEpochMs() - ProfileInsightsRecentWindowMs }
++        val duration = summary?.let { it.liveMillis + it.onDemandMillis }?.takeIf { it > 0 }
++            ?: ((movies * 115L + episodes * 42L) * 60000L + playing.filterNot { it.isEffectivelyCompleted }.sumOf { it.lastPositionMs })
++        ProfileInsightsStats(active, done, ongoing, saved.size, duration, recent, upcoming, movies, episodes,
++            segments.firstOrNull()?.label, null, segments, share, typeBalanceLabel = balance,
++            dnaChips = buildProfileTasteDnaChips(saved.size, active, done, recent, upcoming, share, titles.size))
++    }
++    val current = collection
++    if (current != null) {
++        com.nuvio.app.features.details.PosterCollectionPage(
++            current.name, lists.getValue(current), { collection = null }, { open?.invoke(it) })
++        return
++    }
++    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
++        item {
++            ProfileInsightsHero(profile, avatars.firstOrNull { it.id == profile.avatarId }, profile.name, isTablet, stats,
++                { lists[it].orEmpty().isNotEmpty() }, { collection = it }, { edit = true }, switch, back)
++        }
++        item {
++            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
++                verticalArrangement = Arrangement.spacedBy(14.dp)) {
++                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                    Text(stringResource(if (summary == null) Res.string.profile_insights_refreshing else Res.string.profile_insights_updated_just_now),
++                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.nuvio.colors.textMuted)
++                    androidx.compose.material3.IconButton(onClick = { refresh++ }) {
++                        Icon(Icons.Rounded.Refresh, stringResource(Res.string.profile_insights_refresh))
++                    }
++                }
++                ProfileWatchTimeRow(stats)
++                SettingsSection(title = stringResource(Res.string.profile_insights_section_taste), isTablet = isTablet) {
++                    ProfileTasteCard(stats)
++                }
++                var tools by remember { mutableStateOf(false) }
++                androidx.compose.material3.TextButton(onClick = { tools = true }) { Text("Tracking and activity history") }
++                if (tools) WatchStatsDialog(profile, isTablet) { tools = false }
++            }
++        }
++    }
++}
++@Composable
++private fun ProfileHeaderIconButton(
++    icon: ImageVector,
++    contentDescription: String,
++    onClick: () -> Unit,
++) {
++    Box(
++        modifier = Modifier
++            .size(40.dp)
++            .clip(CircleShape)
++            .background(Color.White.copy(alpha = 0.14f))
++            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
++            .clickable(onClick = onClick),
++        contentAlignment = Alignment.Center,
++    ) {
++        Icon(
++            imageVector = icon,
++            contentDescription = contentDescription,
++            tint = Color.White,
++            modifier = Modifier.size(18.dp),
++        )
++    }
++}
++
++@Composable
++private fun ProfileInsightsHero(
++    profile: NuvioProfile?,
++    avatarItem: AvatarCatalogItem?,
++    profileName: String,
++    isTablet: Boolean,
++    stats: ProfileInsightsStats,
++    isCollectionAvailable: (ProfileInsightCollectionKind) -> Boolean,
++    onCollectionClick: (ProfileInsightCollectionKind) -> Unit,
++    onEditProfile: (() -> Unit)?,
++    onSwitchProfile: (() -> Unit)?,
++    onBack: (() -> Unit)? = null,
++) {
++    if (isTablet) {
++        ProfileInsightsHeroBounded(
++            profile = profile,
++            avatarItem = avatarItem,
++            profileName = profileName,
++            stats = stats,
++            isCollectionAvailable = isCollectionAvailable,
++            onCollectionClick = onCollectionClick,
++            onEditProfile = onEditProfile,
++            onSwitchProfile = onSwitchProfile,
++        )
++    } else {
++        ProfileInsightsHeroCinematic(
++            profile = profile,
++            avatarItem = avatarItem,
++            profileName = profileName,
++            stats = stats,
++            isCollectionAvailable = isCollectionAvailable,
++            onCollectionClick = onCollectionClick,
++            onEditProfile = onEditProfile,
++            onSwitchProfile = onSwitchProfile,
++            onBack = onBack,
++        )
++    }
++}
++
++@Composable
++private fun ProfileInsightsHeroBounded(
++    profile: NuvioProfile?,
++    avatarItem: AvatarCatalogItem?,
++    profileName: String,
++    stats: ProfileInsightsStats,
++    isCollectionAvailable: (ProfileInsightCollectionKind) -> Boolean,
++    onCollectionClick: (ProfileInsightCollectionKind) -> Unit,
++    onEditProfile: (() -> Unit)?,
++    onSwitchProfile: (() -> Unit)?,
++) {
++    val tokens = MaterialTheme.nuvio
++    val accent = profile?.avatarColorHex?.let(::parseHexColor) ?: tokens.colors.accent
++    val avatarImageUrl = remember(profile, avatarItem) {
++        profile?.let { profileAvatarImageUrl(it, avatarItem) }
++    }
++    val shape = RoundedCornerShape(34.dp)
++
++    Box(
++        modifier = Modifier
++            .fillMaxWidth()
++            .height(320.dp)
++            .clip(shape)
++            .border(1.dp, Color.White.copy(alpha = 0.12f), shape),
++    ) {
++        if (profile != null) {
++            Box(
++                modifier = Modifier
++                    .matchParentSize()
++
++                    .background(tokens.colors.surface, shape),
++            )
++        } else {
++            Box(
++                modifier = Modifier
++                    .matchParentSize()
++                    .background(
++                        Brush.linearGradient(
++                            listOf(Color(0xFF0E1727), accent.copy(alpha = 0.42f), tokens.colors.surface),
++                        ),
++                    ),
++            )
++        }
++        Box(
++            modifier = Modifier
++                .matchParentSize()
++                .background(
++                    Brush.verticalGradient(
++                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f), Color.Black.copy(alpha = 0.88f)),
++                        startY = 0f,
++                        endY = Float.POSITIVE_INFINITY,
++                    ),
++                ),
++        )
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .align(Alignment.BottomStart)
++                .padding(24.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.spacedBy(10.dp),
++        ) {
++            ProfileHeroAvatar(
++                profileName = profileName,
++                avatarImageUrl = avatarImageUrl,
++                avatarColor = accent,
++                avatarBackgroundColor = avatarItem?.bgColor?.let(::parseHexColor) ?: accent,
++                isTablet = true,
++            )
++            Row(
++                horizontalArrangement = Arrangement.spacedBy(28.dp),
++                verticalAlignment = Alignment.CenterVertically,
++            ) {
++                if (onSwitchProfile != null) {
++                    ProfileHeaderIconButton(
++                        icon = Icons.Rounded.People,
++                        contentDescription = stringResource(Res.string.profile_insights_switch_profile),
++                        onClick = onSwitchProfile,
++                    )
++                }
++                Text(
++                    text = stringResource(Res.string.profile_insights_title, profileName),
++                    style = MaterialTheme.typography.displaySmall,
++                    color = Color.White,
++                    fontWeight = FontWeight.Bold,
++                    textAlign = TextAlign.Center,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                    modifier = Modifier.weight(1f, fill = false),
++                )
++                if (onEditProfile != null) {
++                    ProfileHeaderIconButton(
++                        icon = Icons.Rounded.Edit,
++                        contentDescription = stringResource(Res.string.profile_insights_edit_profile),
++                        onClick = onEditProfile,
++                    )
++                }
++            }
++            ProfileMetricPillRow(
++                stats = stats,
++                isCollectionAvailable = isCollectionAvailable,
++                onCollectionClick = onCollectionClick,
++                centerWhenFits = true,
++            )
++        }
++    }
++}
++
++@Composable
++private fun ProfileInsightsHeroCinematic(
++    profile: NuvioProfile?,
++    avatarItem: AvatarCatalogItem?,
++    profileName: String,
++    stats: ProfileInsightsStats,
++    isCollectionAvailable: (ProfileInsightCollectionKind) -> Boolean,
++    onCollectionClick: (ProfileInsightCollectionKind) -> Unit,
++    onEditProfile: (() -> Unit)?,
++    onSwitchProfile: (() -> Unit)?,
++    onBack: (() -> Unit)? = null,
++) {
++    val tokens = MaterialTheme.nuvio
++    val accent = profile?.avatarColorHex?.let(::parseHexColor) ?: tokens.colors.accent
++    val avatarImageUrl = remember(profile, avatarItem) {
++        profile?.let { profileAvatarImageUrl(it, avatarItem) }
++    }
++
++    val bleedsUnderNativeNavBar = LocalUseNativeNavigation.current
++    val floatingChromeTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp
++
++    Box(
++        modifier = Modifier
++            .fillMaxWidth()
++            .aspectRatio(1f),
++    ) {
++        BoxWithConstraints(modifier = Modifier.matchParentSize()) {
++            if (profile != null) {
++                Box(
++                    modifier = Modifier
++                        .matchParentSize()
++                        ,
++                )
++            }
++            val leftInset = tokens.spacing.screenHorizontal + 40.dp
++            val rightInset = tokens.spacing.screenHorizontal + 160.dp
++            val bleedWidth = maxWidth + leftInset + rightInset
++            val topExtension = if (bleedsUnderNativeNavBar) 56.dp else 0.dp
++            val extendedHeight = maxHeight + topExtension
++
++            Box(
++                modifier = Modifier
++                    .requiredWidth(bleedWidth)
++                    .requiredHeight(extendedHeight)
++                    .offset(x = -leftInset, y = -topExtension),
++            ) {
++                if (profile != null) {
++                    ProfileBackgroundBackdrop(profile, Modifier.matchParentSize())
++                } else {
++                    Box(
++                        modifier = Modifier
++                            .matchParentSize()
++                            .background(
++                                Brush.linearGradient(
++                                    listOf(
++                                        Color(0xFF0E1727),
++                                        accent.copy(alpha = 0.42f),
++                                        tokens.colors.surface,
++                                    ),
++                                ),
++                            ),
++                    )
++                }
++                Box(
++                    modifier = Modifier
++                        .matchParentSize()
++                        .background(
++                            Brush.verticalGradient(
++                                colors = listOf(
++                                    Color.Transparent,
++                                    Color.Black.copy(alpha = 0.20f),
++                                    Color.Black.copy(alpha = 0.88f),
++                                ),
++                                startY = 0f,
++                                endY = Float.POSITIVE_INFINITY,
++                            ),
++                        ),
++                )
++            }
++
++            Column(
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .align(Alignment.BottomStart)
++                    .padding(horizontal = 18.dp)
++                    .padding(bottom = 140.dp),
++                horizontalAlignment = Alignment.CenterHorizontally,
++                verticalArrangement = Arrangement.spacedBy(10.dp),
++            ) {
++                ProfileHeroAvatar(
++                    profileName = profileName,
++                    avatarImageUrl = avatarImageUrl,
++                    avatarColor = accent,
++                    avatarBackgroundColor = avatarItem?.bgColor?.let(::parseHexColor) ?: accent,
++                    isTablet = false,
++                )
++                Text(
++                    text = stringResource(Res.string.profile_insights_title, profileName),
++                    style = MaterialTheme.typography.headlineLarge,
++                    color = Color.White,
++                    fontWeight = FontWeight.Bold,
++                    textAlign = TextAlign.Center,
++                    maxLines = 2,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++
++            ProfileMetricPillRow(
++                stats = stats,
++                isCollectionAvailable = isCollectionAvailable,
++                onCollectionClick = onCollectionClick,
++                modifier = Modifier
++                    .align(Alignment.BottomStart)
++                    .padding(bottom = 18.dp),
++                edgeInset = 18.dp,
++            )
++
++            if (onBack != null) {
++                Box(
++                    modifier = Modifier
++                        .align(Alignment.TopStart)
++                        .padding(top = floatingChromeTop, start = 18.dp),
++                ) {
++                    ProfileHeaderIconButton(
++                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
++                        contentDescription = stringResource(Res.string.action_back),
++                        onClick = onBack,
++                    )
++                }
++                Text(
++                    text = stringResource(Res.string.compose_settings_page_profile),
++                    style = MaterialTheme.typography.titleMedium,
++                    color = Color.White,
++                    fontWeight = FontWeight.SemiBold,
++                    modifier = Modifier
++                        .align(Alignment.TopCenter)
++                        .padding(top = floatingChromeTop + 9.dp),
++                )
++            }
++
++            if (onEditProfile != null) {
++                Box(
++                    modifier = Modifier
++                        .align(Alignment.BottomEnd)
++                        .padding(bottom = 140.dp, end = 18.dp),
++                ) {
++                    ProfileHeaderIconButton(
++                        icon = Icons.Rounded.Edit,
++                        contentDescription = stringResource(Res.string.profile_insights_edit_profile),
++                        onClick = onEditProfile,
++                    )
++                }
++            }
++
++            if (onSwitchProfile != null) {
++                Box(
++                    modifier = Modifier
++                        .align(Alignment.BottomStart)
++                        .padding(bottom = 140.dp, start = 18.dp),
++                ) {
++                    ProfileHeaderIconButton(
++                        icon = Icons.Rounded.People,
++                        contentDescription = stringResource(Res.string.profile_insights_switch_profile),
++                        onClick = onSwitchProfile,
++                    )
++                }
++            }
++        }
++    }
++}
++
++@Composable
++internal fun ProfileHeroAvatar(
++    profileName: String,
++    avatarImageUrl: String?,
++    avatarColor: Color,
++    avatarBackgroundColor: Color,
++    isTablet: Boolean,
++) {
++    val size = if (isTablet) 92.dp else 78.dp
++    Box(
++        modifier = Modifier
++            .size(size)
++            .clip(CircleShape)
++            .background(
++                if (avatarImageUrl.isNullOrBlank()) {
++                    avatarColor.copy(alpha = 0.18f)
++                } else {
++                    avatarBackgroundColor
++                },
++            )
++            .border(1.5.dp, Color.White.copy(alpha = 0.28f), CircleShape),
++        contentAlignment = Alignment.Center,
++    ) {
++        if (!avatarImageUrl.isNullOrBlank()) {
++            AsyncImage(
++                model = avatarImageUrl,
++                contentDescription = profileName,
++                modifier = Modifier
++                    .fillMaxSize()
++                    .clip(CircleShape),
++                contentScale = ContentScale.Crop,
++
++            )
++        } else {
++            Text(
++                text = profileName.take(1).uppercase(),
++                style = MaterialTheme.typography.headlineMedium,
++                color = Color.White,
++                fontWeight = FontWeight.Bold,
++            )
++        }
++    }
++}
++
++@Composable
++private fun ProfileMetricPillRow(
++    stats: ProfileInsightsStats,
++    isCollectionAvailable: (ProfileInsightCollectionKind) -> Boolean,
++    onCollectionClick: (ProfileInsightCollectionKind) -> Unit,
++    modifier: Modifier = Modifier,
++    edgeInset: Dp = 18.dp,
++    centerWhenFits: Boolean = false,
++) {
++    val pills = listOf(
++        ProfileMetricPillSpec(
++            icon = Icons.Rounded.PlayArrow,
++            value = stats.continueCount.toString(),
++            label = stringResource(Res.string.profile_insights_hero_continue),
++            collectionKind = ProfileInsightCollectionKind.Continue,
++        ),
++        ProfileMetricPillSpec(
++            icon = Icons.Rounded.CollectionsBookmark,
++            value = stats.libraryCount.toString(),
++            label = stringResource(Res.string.profile_insights_hero_library),
++            collectionKind = ProfileInsightCollectionKind.Library,
++        ),
++        ProfileMetricPillSpec(
++            icon = Icons.Rounded.CalendarMonth,
++            value = stats.upcomingCount.toString(),
++            label = stringResource(Res.string.profile_insights_hero_upcoming),
++            collectionKind = ProfileInsightCollectionKind.Upcoming,
++        ),
++        ProfileMetricPillSpec(
++            icon = Icons.Rounded.Movie,
++            value = stats.watchedMovieCount.toString(),
++            label = stringResource(Res.string.profile_insights_hero_watched),
++            collectionKind = ProfileInsightCollectionKind.Watched,
++        ),
++        ProfileMetricPillSpec(
++            icon = Icons.Rounded.Favorite,
++            value = stats.completedCount.toString(),
++            label = stringResource(Res.string.profile_insights_stat_completed),
++            collectionKind = ProfileInsightCollectionKind.Completed,
++        ),
++        ProfileMetricPillSpec(
++            icon = Icons.Rounded.Sync,
++            value = stats.ongoingSeriesCount.toString(),
++            label = stringResource(Res.string.profile_insights_stat_ongoing),
++            collectionKind = ProfileInsightCollectionKind.Ongoing,
++        ),
++        ProfileMetricPillSpec(
++            icon = Icons.Rounded.Tv,
++            value = stats.episodesWatchedCount.toString(),
++            label = stringResource(Res.string.profile_insights_hero_episodes),
++            collectionKind = null,
++        ),
++    )
++
++    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
++        val pillCount = pills.size
++        val contentWidth = ProfileMetricPillWidth * pillCount + ProfileMetricPillGap * (pillCount - 1)
++        val fits = contentWidth + edgeInset * 2 <= maxWidth
++        val pillContent: @Composable () -> Unit = {
++            pills.forEach { pill ->
++                ProfileMetricPill(
++                    spec = pill,
++                    onClick = pill.collectionKind
++                        ?.takeIf(isCollectionAvailable)
++                        ?.let { kind -> { onCollectionClick(kind) } },
++                )
++            }
++        }
++        if (fits && centerWhenFits) {
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                horizontalArrangement = Arrangement.spacedBy(ProfileMetricPillGap, Alignment.CenterHorizontally),
++            ) { pillContent() }
++        } else {
++            Row(
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .profileHorizontalEdgeFade(edgeInset)
++                    .horizontalScroll(rememberScrollState()),
++                horizontalArrangement = Arrangement.spacedBy(ProfileMetricPillGap),
++            ) {
++                Spacer(modifier = Modifier.width((edgeInset - ProfileMetricPillGap).coerceAtLeast(0.dp)))
++                pillContent()
++                Spacer(modifier = Modifier.width((edgeInset - ProfileMetricPillGap).coerceAtLeast(0.dp)))
++            }
++        }
++    }
++}
++
++private val ProfileMetricPillWidth = 96.dp
++private val ProfileMetricPillGap = 10.dp
++
++private fun Modifier.profileHorizontalEdgeFade(fadeWidth: Dp): Modifier =
++    if (fadeWidth <= 0.dp) this else this
++        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
++        .drawWithContent {
++            drawContent()
++            val fade = fadeWidth.toPx().coerceAtMost(size.width / 2f)
++            drawRect(
++                brush = Brush.horizontalGradient(
++                    0f to Color.Transparent,
++                    (fade / size.width) to Color.Black,
++                    (1f - fade / size.width) to Color.Black,
++                    1f to Color.Transparent,
++                ),
++                blendMode = BlendMode.DstIn,
++            )
++        }
++
++private data class ProfileMetricPillSpec(
++    val icon: ImageVector,
++    val value: String,
++    val label: String,
++    val collectionKind: ProfileInsightCollectionKind?,
++)
++
++@Composable
++private fun ProfileMetricPill(
++    spec: ProfileMetricPillSpec,
++    onClick: (() -> Unit)?,
++) {
++    Column(
++        modifier = Modifier
++            .width(ProfileMetricPillWidth)
++            .clip(RoundedCornerShape(18.dp))
++            .background(Color.White.copy(alpha = 0.14f))
++            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
++            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
++            .padding(horizontal = 12.dp, vertical = 14.dp),
++        horizontalAlignment = Alignment.CenterHorizontally,
++        verticalArrangement = Arrangement.spacedBy(6.dp),
++    ) {
++        Icon(
++            imageVector = spec.icon,
++            contentDescription = null,
++            modifier = Modifier.size(18.dp),
++            tint = Color.White,
++        )
++        Text(
++            text = spec.value,
++            autoSize = TextAutoSize.StepBased(
++                minFontSize = 14.sp,
++                maxFontSize = MaterialTheme.typography.titleLarge.fontSize,
++            ),
++            style = MaterialTheme.typography.titleLarge,
++            color = Color.White,
++            fontWeight = FontWeight.SemiBold,
++            maxLines = 1,
++        )
++        Text(
++            text = spec.label,
++            style = MaterialTheme.typography.labelSmall,
++            color = Color.White.copy(alpha = 0.72f),
++            maxLines = 1,
++            overflow = TextOverflow.Ellipsis,
++        )
++    }
++}
++
++@Composable
++private fun ProfileWatchTimeRow(stats: ProfileInsightsStats) {
++    val tokens = MaterialTheme.nuvio
++    Surface(
++        modifier = Modifier.fillMaxWidth(),
++        color = tokens.colors.surface,
++        shape = tokens.shapes.card,
++        border = BorderStroke(1.dp, tokens.colors.borderSubtle),
++    ) {
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .padding(horizontal = 20.dp, vertical = 18.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.spacedBy(6.dp),
++        ) {
++            Text(
++                text = stringResource(Res.string.profile_insights_stat_time),
++                style = MaterialTheme.typography.titleMedium,
++                color = tokens.colors.textPrimary,
++                fontWeight = FontWeight.Medium,
++                textAlign = TextAlign.Center,
++            )
++            Text(
++                text = profileInsightDurationLabel(stats.trackedDurationMs),
++                style = MaterialTheme.typography.displayMedium,
++                color = tokens.colors.textPrimary,
++                fontWeight = FontWeight.SemiBold,
++                textAlign = TextAlign.Center,
++                maxLines = 1,
++            )
++            Text(
++                text = stringResource(Res.string.profile_insights_stat_time_caption),
++                style = MaterialTheme.typography.bodySmall,
++                color = tokens.colors.textMuted,
++                textAlign = TextAlign.Center,
++            )
++        }
++    }
++}
++
++@Composable
++private fun ProfileTasteCard(
++    stats: ProfileInsightsStats,
++    factsProgress: ProfileTitleFactsProgress? = null,
++) {
++    val tokens = MaterialTheme.nuvio
++    val fallbackType = when (stats.topType) {
++        "movie" -> stringResource(Res.string.profile_insights_type_movie)
++        "series" -> stringResource(Res.string.profile_insights_type_series)
++        null -> null
++        else -> stats.topType.fallbackDisplayLabel()
++    }
++    val topSignal = stats.topGenre ?: fallbackType ?: stringResource(Res.string.profile_insights_taste_empty)
++
++    NuvioSurfaceCard {
++        Column(
++            modifier = Modifier.fillMaxWidth(),
++            verticalArrangement = Arrangement.spacedBy(16.dp),
++        ) {
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                horizontalArrangement = Arrangement.spacedBy(14.dp),
++                verticalAlignment = Alignment.CenterVertically,
++            ) {
++                Surface(
++                    modifier = Modifier
++                        .size(52.dp)
++                        .background(
++                            brush = MaterialTheme.themePalette.accentBrush(),
++                            shape = RoundedCornerShape(18.dp),
++                        ),
++                    color = Color.Transparent,
++                    shape = RoundedCornerShape(18.dp),
++                ) {
++                    Box(contentAlignment = Alignment.Center) {
++                        Icon(
++                            imageVector = Icons.Rounded.AutoAwesome,
++                            contentDescription = null,
++                            modifier = Modifier.gradientMask(MaterialTheme.themePalette.accentBrush()),
++                            tint = tokens.colors.accent,
++                        )
++                    }
++                }
++                Column(
++                    modifier = Modifier.weight(1f),
++                    verticalArrangement = Arrangement.spacedBy(5.dp),
++                ) {
++                    Text(
++                        text = stringResource(Res.string.profile_insights_taste_dna_title),
++                        style = MaterialTheme.typography.labelMedium,
++                        color = tokens.colors.textMuted,
++                        fontWeight = FontWeight.SemiBold,
++                    )
++                    Text(
++                        text = topSignal,
++                        style = MaterialTheme.typography.titleLarge,
++                        color = tokens.colors.textPrimary,
++                        fontWeight = FontWeight.SemiBold,
++                        maxLines = 1,
++                        overflow = TextOverflow.Ellipsis,
++                    )
++                    Text(
++                        text = stringResource(Res.string.profile_insights_taste_subtitle),
++                        style = MaterialTheme.typography.bodyMedium,
++                        color = tokens.colors.textMuted,
++                    )
++                }
++            }
++            if (stats.tasteSegments.isNotEmpty()) {
++                ProfileTasteGenreDonut(segments = stats.tasteSegments)
++                if (factsProgress != null && factsProgress.genresPending) {
++                    Text(
++                        text = stringResource(
++                            Res.string.profile_insights_genre_partial,
++                            factsProgress.genreResolved,
++                            factsProgress.genreTotal,
++                        ),
++                        style = MaterialTheme.typography.labelSmall,
++                        color = MaterialTheme.nuvio.colors.textMuted,
++                        modifier = Modifier.fillMaxWidth(),
++                        textAlign = TextAlign.Center,
++                    )
++                }
++            }
++            ProfileTasteBalanceBar(stats = stats)
++            if (stats.dnaChips.isNotEmpty()) {
++                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    stats.dnaChips.chunked(2).forEach { rowChips ->
++                        Row(
++                            modifier = Modifier.fillMaxWidth(),
++                            horizontalArrangement = Arrangement.spacedBy(8.dp),
++                        ) {
++                            rowChips.forEach { chip ->
++                                ProfileTasteDnaChip(
++                                    text = chip.localizedLabel(),
++                                    modifier = Modifier.weight(1f),
++                                )
++                            }
++                            repeat(2 - rowChips.size) {
++                                Spacer(modifier = Modifier.weight(1f))
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++private const val PROFILE_TASTE_DONUT_MAX_GENRES = 7
++
++private val ProfileTasteDonutPalette = listOf(
++    Color(0xFFFF6384), // rose
++    Color(0xFFFF9F40), // orange
++    Color(0xFFFFCD56), // yellow
++    Color(0xFF4BC0C0), // teal
++    Color(0xFF36A2EB), // blue
++    Color(0xFF9966FF), // violet
++    Color(0xFFE879F9), // pink
++)
++private val ProfileTasteDonutOthersColor = Color(0xFF8A8A96)
++
++private class ProfileTasteDonutSlice(
++    val label: String,
++    val share: Float,
++    val color: Color,
++    val isOthers: Boolean = false,
++)
++
++private fun Float.profilePercentLabel(): String = "${(this * 100f).roundToInt().coerceIn(1, 100)}%"
++
++@Composable
++private fun ProfileTasteGenreDonut(segments: List<ProfileTasteSegment>) {
++    val othersLabel = stringResource(Res.string.profile_insights_genre_others)
++    val topSegments = segments.take(PROFILE_TASTE_DONUT_MAX_GENRES)
++    val otherSegments = segments.drop(PROFILE_TASTE_DONUT_MAX_GENRES)
++    val slices = remember(segments, othersLabel) {
++        buildList {
++            topSegments.forEachIndexed { index, segment ->
++                add(
++                    ProfileTasteDonutSlice(
++                        label = segment.label,
++                        share = segment.share,
++                        color = ProfileTasteDonutPalette[index % ProfileTasteDonutPalette.size],
++                    ),
++                )
++            }
++            val othersShare = otherSegments.sumOf { it.share.toDouble() }.toFloat()
++            if (othersShare > 0f) {
++                add(
++                    ProfileTasteDonutSlice(
++                        label = othersLabel,
++                        share = othersShare,
++                        color = ProfileTasteDonutOthersColor,
++                        isOthers = true,
++                    ),
++                )
++            }
++        }
++    }
++    var othersExpanded by remember { mutableStateOf(false) }
++    val chartDescription = stringResource(
++        Res.string.profile_insights_genre_chart_description,
++        slices.joinToString(", ") { "${it.label} ${it.share.profilePercentLabel()}" },
++    )
++
++    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
++        val wide = maxWidth >= 560.dp
++        val donutSize = if (wide) 220.dp else 188.dp
++        val donut: @Composable () -> Unit = {
++            ProfileTasteDonutCanvas(
++                slices = slices,
++                topLabel = topSegments.firstOrNull()?.label,
++                topShare = topSegments.firstOrNull()?.share,
++                modifier = Modifier
++                    .size(donutSize)
++                    .semantics { contentDescription = chartDescription },
++            )
++        }
++        val legend: @Composable (Modifier) -> Unit = { modifier ->
++            ProfileTasteDonutLegend(
++                slices = slices,
++                otherSegments = otherSegments,
++                othersExpanded = othersExpanded,
++                onToggleOthers = { othersExpanded = !othersExpanded },
++                columns = 2,
++                modifier = modifier,
++            )
++        }
++        if (wide) {
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                horizontalArrangement = Arrangement.spacedBy(28.dp),
++                verticalAlignment = Alignment.CenterVertically,
++            ) {
++                donut()
++                legend(Modifier.weight(1f))
++            }
++        } else {
++            Column(
++                modifier = Modifier.fillMaxWidth(),
++                horizontalAlignment = Alignment.CenterHorizontally,
++                verticalArrangement = Arrangement.spacedBy(18.dp),
++            ) {
++                donut()
++                legend(Modifier.fillMaxWidth())
++            }
++        }
++    }
++}
++
++@Composable
++private fun ProfileTasteDonutCanvas(
++    slices: List<ProfileTasteDonutSlice>,
++    topLabel: String?,
++    topShare: Float?,
++    modifier: Modifier = Modifier,
++) {
++    val tokens = MaterialTheme.nuvio
++    Box(modifier = modifier, contentAlignment = Alignment.Center) {
++        Canvas(modifier = Modifier.fillMaxSize()) {
++            val strokeWidth = size.minDimension * 0.18f
++            val inset = strokeWidth / 2f
++            val arcSize = androidx.compose.ui.geometry.Size(
++                size.minDimension - strokeWidth,
++                size.minDimension - strokeWidth,
++            )
++            val total = slices.sumOf { it.share.toDouble() }.toFloat().takeIf { it > 0f } ?: return@Canvas
++            val gapDegrees = if (slices.size > 1) 1.6f else 0f
++            var startAngle = -90f
++            slices.forEach { slice ->
++                val sweep = slice.share / total * 360f
++                val drawnSweep = (sweep - gapDegrees).coerceAtLeast(0.5f)
++                drawArc(
++                    color = slice.color,
++                    startAngle = startAngle + gapDegrees / 2f,
++                    sweepAngle = drawnSweep,
++                    useCenter = false,
++                    topLeft = Offset(inset, inset),
++                    size = arcSize,
++                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt),
++                )
++                startAngle += sweep
++            }
++        }
++        if (topLabel != null && topShare != null) {
++            Column(
++                horizontalAlignment = Alignment.CenterHorizontally,
++                modifier = Modifier.padding(horizontal = 40.dp),
++            ) {
++                Text(
++                    text = topShare.profilePercentLabel(),
++                    style = MaterialTheme.typography.titleLarge,
++                    color = tokens.colors.textPrimary,
++                    fontWeight = FontWeight.SemiBold,
++                    maxLines = 1,
++                )
++                Text(
++                    text = topLabel,
++                    style = MaterialTheme.typography.labelMedium,
++                    color = tokens.colors.textMuted,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                    textAlign = TextAlign.Center,
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun ProfileTasteDonutLegend(
++    slices: List<ProfileTasteDonutSlice>,
++    otherSegments: List<ProfileTasteSegment>,
++    othersExpanded: Boolean,
++    onToggleOthers: () -> Unit,
++    columns: Int,
++    modifier: Modifier = Modifier,
++) {
++    val tokens = MaterialTheme.nuvio
++    Column(
++        modifier = modifier.animateContentSize(),
++        verticalArrangement = Arrangement.spacedBy(10.dp),
++    ) {
++        slices.chunked(columns).forEach { rowSlices ->
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                horizontalArrangement = Arrangement.spacedBy(12.dp),
++            ) {
++                rowSlices.forEach { slice ->
++                    Row(
++                        modifier = Modifier
++                            .weight(1f)
++                            .clip(RoundedCornerShape(8.dp))
++                            .then(
++                                if (slice.isOthers) Modifier.clickable(onClick = onToggleOthers) else Modifier,
++                            )
++                            .padding(vertical = 2.dp),
++                        horizontalArrangement = Arrangement.spacedBy(8.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                    ) {
++                        Box(
++                            modifier = Modifier
++                                .size(10.dp)
++                                .clip(CircleShape)
++                                .background(slice.color),
++                        )
++                        Text(
++                            text = if (slice.isOthers) {
++                                "${slice.label} ${if (othersExpanded) "▴" else "▾"}"
++                            } else {
++                                slice.label
++                            },
++                            style = MaterialTheme.typography.labelMedium,
++                            color = tokens.colors.textPrimary,
++                            fontWeight = FontWeight.SemiBold,
++                            maxLines = 1,
++                            overflow = TextOverflow.Ellipsis,
++                            modifier = Modifier.weight(1f),
++                        )
++                        Text(
++                            text = slice.share.profilePercentLabel(),
++                            style = MaterialTheme.typography.labelSmall,
++                            color = tokens.colors.textMuted,
++                            maxLines = 1,
++                        )
++                    }
++                }
++                repeat(columns - rowSlices.size) {
++                    Spacer(modifier = Modifier.weight(1f))
++                }
++            }
++        }
++        if (othersExpanded && otherSegments.isNotEmpty()) {
++            Column(
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .clip(RoundedCornerShape(12.dp))
++                    .background(tokens.colors.borderSubtle.copy(alpha = 0.35f))
++                    .padding(horizontal = 12.dp, vertical = 10.dp),
++                verticalArrangement = Arrangement.spacedBy(6.dp),
++            ) {
++                otherSegments.forEach { segment ->
++                    Row(
++                        modifier = Modifier.fillMaxWidth(),
++                        horizontalArrangement = Arrangement.SpaceBetween,
++                    ) {
++                        Text(
++                            text = segment.label,
++                            style = MaterialTheme.typography.labelSmall,
++                            color = tokens.colors.textMuted,
++                            maxLines = 1,
++                            overflow = TextOverflow.Ellipsis,
++                            modifier = Modifier.weight(1f),
++                        )
++                        Text(
++                            text = segment.share.profilePercentLabel(),
++                            style = MaterialTheme.typography.labelSmall,
++                            color = tokens.colors.textMuted,
++                            maxLines = 1,
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun ProfileTasteBalanceBar(stats: ProfileInsightsStats) {
++    val tokens = MaterialTheme.nuvio
++    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++        Row(
++            modifier = Modifier.fillMaxWidth(),
++            horizontalArrangement = Arrangement.SpaceBetween,
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Text(
++                text = stringResource(Res.string.profile_insights_taste_balance_title),
++                style = MaterialTheme.typography.labelMedium,
++                color = tokens.colors.textPrimary,
++                fontWeight = FontWeight.SemiBold,
++            )
++            Text(
++                text = stats.typeBalanceLabel.localizedLabel(),
++                style = MaterialTheme.typography.labelSmall,
++                color = tokens.colors.textMuted,
++                maxLines = 1,
++            )
++        }
++        Row(
++            modifier = Modifier
++                .fillMaxWidth()
++                .height(8.dp)
++                .clip(RoundedCornerShape(999.dp))
++                .background(tokens.colors.borderSubtle),
++        ) {
++            val movieLeaning = stats.movieShare >= 0.5f
++            val accentBrush = MaterialTheme.themePalette.accentBrush()
++            val mutedBrush = SolidColor(tokens.colors.textMuted.copy(alpha = 0.42f))
++            Box(
++                modifier = Modifier
++                    .weight(stats.movieShare.coerceIn(0.05f, 0.95f))
++                    .fillMaxSize()
++                    .background(if (movieLeaning) accentBrush else mutedBrush),
++            )
++            Box(
++                modifier = Modifier
++                    .weight((1f - stats.movieShare).coerceIn(0.05f, 0.95f))
++                    .fillMaxSize()
++                    .background(if (movieLeaning) mutedBrush else accentBrush),
++            )
++        }
++        Row(
++            modifier = Modifier.fillMaxWidth(),
++            horizontalArrangement = Arrangement.SpaceBetween,
++        ) {
++            Text(
++                text = stringResource(Res.string.profile_insights_type_movie),
++                style = MaterialTheme.typography.labelSmall,
++                color = tokens.colors.textMuted,
++            )
++            Text(
++                text = stringResource(Res.string.profile_insights_type_series),
++                style = MaterialTheme.typography.labelSmall,
++                color = tokens.colors.textMuted,
++            )
++        }
++        stats.movieWatchTimeShare?.let { movieTimeShare ->
++            val moviePercent = (movieTimeShare * 100f).roundToInt().coerceIn(0, 100)
++            Text(
++                text = stringResource(
++                    Res.string.profile_insights_type_watch_time_split,
++                    moviePercent,
++                    100 - moviePercent,
++                ),
++                style = MaterialTheme.typography.labelSmall,
++                color = tokens.colors.textMuted,
++                maxLines = 1,
++            )
++        }
++    }
++}
++
++@Composable
++private fun ProfileTasteDnaChip(
++    text: String,
++    modifier: Modifier = Modifier,
++) {
++    val tokens = MaterialTheme.nuvio
++    Row(
++        modifier = modifier
++            .clip(RoundedCornerShape(999.dp))
++            .background(MaterialTheme.themePalette.accentBrush())
++            .border(1.dp, MaterialTheme.themePalette.accentBrush(), RoundedCornerShape(999.dp))
++            .padding(horizontal = 10.dp, vertical = 8.dp),
++        horizontalArrangement = Arrangement.spacedBy(6.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Icon(
++            imageVector = Icons.Rounded.AutoAwesome,
++            contentDescription = null,
++            modifier = Modifier
++                .size(14.dp)
++                .gradientMask(MaterialTheme.themePalette.accentBrush()),
++            tint = tokens.colors.accent,
++        )
++        Text(
++            text = text,
++            style = MaterialTheme.typography.labelSmall,
++            color = tokens.colors.textPrimary,
++            fontWeight = FontWeight.SemiBold,
++            maxLines = 1,
++            overflow = TextOverflow.Ellipsis,
++        )
++    }
++}
++
++@Composable
++private fun profileInsightDurationLabel(durationMs: Long): String {
++    val totalMinutes = (durationMs / ProfileInsightsMinuteMs).coerceAtLeast(0L)
++    if (totalMinutes <= 0L) return stringResource(Res.string.profile_insights_minutes, 0)
++
++    val formatted = if (totalMinutes < 60L) {
++        stringResource(Res.string.profile_insights_minutes, totalMinutes.toInt())
++    } else {
++        val totalHours = (totalMinutes + 30L) / 60L
++        val days = totalHours / 24L
++        val hours = totalHours % 24L
++        when {
++            days > 0L && hours > 0L ->
++                stringResource(Res.string.profile_insights_days_hours, days.toInt(), hours.toInt())
++            days > 0L -> stringResource(Res.string.profile_insights_days, days.toInt())
++            else -> stringResource(Res.string.profile_insights_hours, totalHours.toInt())
++        }
++    }
++    return "~$formatted"
++}
++
++private class ProfileTitleFactsProgress(
++    val detailsResolved: Int,
++    val detailsTotal: Int,
++    val detailsPending: Boolean,
++    val genreResolved: Int,
++    val genreTotal: Int,
++    val genresPending: Boolean,
++)
++private fun buildProfileTasteDnaChips(
++    libraryCount: Int,
++    continueCount: Int,
++    completedCount: Int,
++    recentActivityCount: Int,
++    upcomingCount: Int,
++    movieShare: Float,
++    movieSeriesTotal: Int,
++): List<ProfileTasteDnaChip> = buildList {
++    when {
++        movieSeriesTotal == 0 -> add(ProfileTasteDnaChip.Learning)
++        movieShare >= 0.62f -> add(ProfileTasteDnaChip.MovieLeaning)
++        movieShare <= 0.38f -> add(ProfileTasteDnaChip.SeriesLeaning)
++        else -> add(ProfileTasteDnaChip.Balanced)
++    }
++    if (continueCount >= 3) add(ProfileTasteDnaChip.BingeReady)
++    if (recentActivityCount >= 5) add(ProfileTasteDnaChip.HighActivity)
++    if (libraryCount >= 12) add(ProfileTasteDnaChip.Collector)
++    if (upcomingCount > 0) add(ProfileTasteDnaChip.RadarWatcher)
++    if (completedCount >= 10) add(ProfileTasteDnaChip.Completionist)
++}.distinct().take(4)
++private fun String.fallbackDisplayLabel(): String {
++    val clean = trim()
++    if (clean.isBlank()) return clean
++    return clean.replaceFirstChar { char ->
++        if (char.isLowerCase()) char.titlecase() else char.toString()
++    }
++}
++
++private data class ProfileInsightsStats(
++    val continueCount: Int,
++    val completedCount: Int,
++    val ongoingSeriesCount: Int,
++    val libraryCount: Int,
++    val trackedDurationMs: Long,
++    val recentActivityCount: Int,
++    val upcomingCount: Int,
++    val watchedMovieCount: Int = 0,
++    val episodesWatchedCount: Int = 0,
++    val topGenre: String?,
++    val topType: String?,
++    val tasteSegments: List<ProfileTasteSegment>,
++    val movieShare: Float,
++    val movieWatchTimeShare: Float? = null,
++    val typeBalanceLabel: ProfileTasteBalanceLabel,
++    val dnaChips: List<ProfileTasteDnaChip>,
++)
++
++private enum class ProfileInsightCollectionKind {
++    Continue,
++    Watched,
++    Completed,
++    Ongoing,
++    Library,
++    Upcoming,
++}
++private data class ProfileTasteSegment(
++    val label: String,
++    val share: Float,
++)
++
++private enum class ProfileTasteBalanceLabel {
++    Learning,
++    MovieLeaning,
++    SeriesLeaning,
++    Balanced,
++}
++
++private enum class ProfileTasteDnaChip {
++    Learning,
++    MovieLeaning,
++    SeriesLeaning,
++    Balanced,
++    BingeReady,
++    HighActivity,
++    Collector,
++    RadarWatcher,
++    Completionist,
++}
++
++@Composable
++private fun ProfileTasteBalanceLabel.localizedLabel(): String =
++    when (this) {
++        ProfileTasteBalanceLabel.Learning -> stringResource(Res.string.profile_insights_taste_balance_learning)
++        ProfileTasteBalanceLabel.MovieLeaning -> stringResource(Res.string.profile_insights_taste_balance_movie)
++        ProfileTasteBalanceLabel.SeriesLeaning -> stringResource(Res.string.profile_insights_taste_balance_series)
++        ProfileTasteBalanceLabel.Balanced -> stringResource(Res.string.profile_insights_taste_balance_balanced)
++    }
++
++@Composable
++private fun ProfileTasteDnaChip.localizedLabel(): String =
++    when (this) {
++        ProfileTasteDnaChip.Learning -> stringResource(Res.string.profile_insights_taste_chip_learning)
++        ProfileTasteDnaChip.MovieLeaning -> stringResource(Res.string.profile_insights_taste_chip_movie)
++        ProfileTasteDnaChip.SeriesLeaning -> stringResource(Res.string.profile_insights_taste_chip_series)
++        ProfileTasteDnaChip.Balanced -> stringResource(Res.string.profile_insights_taste_chip_balanced)
++        ProfileTasteDnaChip.BingeReady -> stringResource(Res.string.profile_insights_taste_chip_binge)
++        ProfileTasteDnaChip.HighActivity -> stringResource(Res.string.profile_insights_taste_chip_active)
++        ProfileTasteDnaChip.Collector -> stringResource(Res.string.profile_insights_taste_chip_collector)
++        ProfileTasteDnaChip.RadarWatcher -> stringResource(Res.string.profile_insights_taste_chip_radar)
++        ProfileTasteDnaChip.Completionist -> stringResource(Res.string.profile_insights_taste_chip_completionist)
++    }
++
++private const val ProfileInsightsMinuteMs = 60_000L
++private const val ProfileInsightsRecentWindowMs = 7L * 24L * 60L * 60L * 1000L
++
++private const val ProfileInsightsFallbackMovieMinutes = 115L
++private const val ProfileInsightsFallbackEpisodeMinutes = 42L
++private val profileHourTokenRegex = Regex("""(?i)(\d+)\s*h(?:ours?)?""")
++private val profileMinuteTokenRegex = Regex("""(?i)(\d+)\s*m(?:in(?:ute)?s?)?""")
++private val profileHourMinuteColonRegex = Regex("""^\s*(\d+)\s*:\s*(\d{1,2})\s*$""")
++private val profileDigitsOnlyRegex = Regex("""^\s*(\d+)\s*$""")
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsFullScreenPages.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsFullScreenPages.kt
+index f8be6144..eaeab043 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsFullScreenPages.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsFullScreenPages.kt
+@@ -221,6 +221,12 @@ fun PluginsSettingsScreen(
+ fun AccountSettingsScreen(
+     onBack: () -> Unit,
+ ) {
++    val show = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
++    if (show.value) {
++        EnhancedProfilePage(false, null, null) { show.value = false }
++        return
++    }
++    androidx.compose.runtime.CompositionLocalProvider(LocalProfilePage provides { show.value = true }) {
+     NuvioScreen(
+         modifier = Modifier.fillMaxSize(),
+     ) {
+@@ -234,4 +240,5 @@ fun AccountSettingsScreen(
+             isTablet = false,
+         )
+     }
++    }
+ }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
+index ad6717a7..e57adb1d 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
+@@ -1,8 +1,39 @@
+ package com.nuvio.app.features.settings
+ 
+ import androidx.compose.foundation.lazy.LazyListScope
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
++import androidx.compose.material.icons.rounded.People
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.nuvio.app.features.profiles.AvatarRepository
++import com.nuvio.app.features.profiles.profileAvatarImageUrl
++import com.nuvio.app.features.profiles.parseHexColor
++import com.nuvio.app.core.ui.accentBrush
++import com.nuvio.app.core.ui.nuvio
++import com.nuvio.app.core.ui.themePalette
++import com.nuvio.app.features.profiles.ProfileRepository
+ import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.People
+ import androidx.compose.material.icons.rounded.Groups
+ import androidx.compose.runtime.Composable
+ import nuvio.composeapp.generated.resources.*
+@@ -16,6 +47,11 @@ internal fun LazyListScope.settingsRootContent(
+     onWatchPartyClick: (() -> Unit)? = null,
+     category: SettingsCategory? = null,
+ ) {
++    if (category == null || category == SettingsCategory.You) {
++        item(key = "profile_card") {
++            SettingsProfileCard(isTablet, LocalProfilePage.current)
++        }
++    }
+     SettingsCategory.entries.filter { category == null || it == category }.forEach { group ->
+         item(key = group.name) {
+             SettingsGroup(isTablet = isTablet) {
+@@ -31,16 +67,6 @@ internal fun LazyListScope.settingsRootContent(
+                             SettingsGroupDivider(isTablet=isTablet)
+                             SettingsPageRow(page=SettingsPage.Sharing,description=Res.string.settings_sharing_description,isTablet=isTablet,onPageClick=onPageClick)
+                         }
+-                        if (onSwitchProfileClick != null) {
+-                            SettingsGroupDivider(isTablet = isTablet)
+-                            SettingsNavigationRow(
+-                                title = stringResource(Res.string.compose_settings_root_switch_profile_title),
+-                                description = stringResource(Res.string.compose_settings_root_switch_profile_description),
+-                                icon = Icons.Default.People,
+-                                isTablet = isTablet,
+-                                onClick = onSwitchProfileClick,
+-                            )
+-                        }
+                         if (onWatchPartyClick != null) {
+                             SettingsGroupDivider(isTablet = isTablet)
+                             SettingsNavigationRow(
+@@ -149,3 +175,73 @@ private fun SettingsPageRow(
+         onClick = { onPageClick(page) },
+     )
+ }
++
++internal val LocalProfilePage = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
++@Composable
++private fun SettingsProfileCard(
++    isTablet: Boolean,
++    onClick: () -> Unit,
++) {
++    val tokens = MaterialTheme.nuvio
++    val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
++    val profile = profileState.activeProfile
++    val avatarSize = if (isTablet) 84.dp else 72.dp
++    SettingsGroup(
++        isTablet = isTablet,
++        modifier = Modifier.padding(top = if (isTablet) 12.dp else 8.dp),
++    ) {
++        Row(
++            modifier = Modifier
++                .fillMaxWidth()
++                .clickable(onClick = onClick)
++                .padding(horizontal = if (isTablet) 20.dp else 16.dp, vertical = 16.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Box(
++                modifier = Modifier
++                    .size(avatarSize)
++                    .border(2.5.dp, MaterialTheme.themePalette.accentBrush(), CircleShape)
++                    .padding(4.dp),
++            ) {
++                if (profile != null) {
++                    val avatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
++                    val avatar = avatars.firstOrNull { it.id == profile.avatarId }
++                    val accent = profile.avatarColorHex?.let(::parseHexColor) ?: tokens.colors.accent
++                    ProfileHeroAvatar(profile.name, profileAvatarImageUrl(profile, avatar), accent,
++                        avatar?.bgColor?.let(::parseHexColor) ?: accent, isTablet)
++                } else {
++                    Icon(
++                        imageVector = Icons.Rounded.People,
++                        contentDescription = null,
++                        tint = tokens.colors.accent,
++                        modifier = Modifier.align(Alignment.Center),
++                    )
++                }
++            }
++            Spacer(modifier = Modifier.width(16.dp))
++            Column(modifier = Modifier.weight(1f)) {
++                Text(
++                    text = profile?.name?.takeIf { it.isNotBlank() }
++                        ?: stringResource(Res.string.compose_settings_root_profile_title),
++                    style = MaterialTheme.typography.titleLarge,
++                    fontWeight = FontWeight.Bold,
++                    color = tokens.colors.textPrimary,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++                Spacer(modifier = Modifier.height(2.dp))
++                Text(
++                    text = stringResource(Res.string.compose_settings_root_profile_description),
++                    style = MaterialTheme.typography.bodyMedium,
++                    color = tokens.colors.textMuted,
++                )
++            }
++            Icon(
++                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
++                contentDescription = null,
++                tint = tokens.colors.textMuted,
++                modifier = Modifier.padding(start = 8.dp),
++            )
++        }
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsScreen.kt
+index 02fd4aab..2d6840d6 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsScreen.kt
+@@ -138,6 +138,7 @@ private fun settingsPageTitles(): Map<SettingsPage, String> {
+ fun SettingsScreen(
+     modifier: Modifier = Modifier,
+     rootActionRequests: Flow<Unit> = emptyFlow(),
++    profilePosterClick: ((com.nuvio.app.features.home.MetaPreview) -> Unit)? = null,
+     initialPageName: String = SettingsPage.Root.name,
+     requestedPageName: String? = null,
+     onRequestedPageConsumed: () -> Unit = {},
+@@ -162,6 +163,14 @@ fun SettingsScreen(
+     onCollectionsClick: () -> Unit = {},
+     onWatchPartyClick: () -> Unit = {},
+ ) {
++    val insights = rememberSaveable { mutableStateOf(false) }
++    if (insights.value && isSelectedTab) {
++        BoxWithConstraints(modifier.fillMaxSize()) {
++            EnhancedProfilePage(maxWidth >= 768.dp, onSwitchProfile, profilePosterClick) { insights.value = false }
++        }
++        return
++    }
++    androidx.compose.runtime.CompositionLocalProvider(LocalProfilePage provides { insights.value = true }) {
+     BoxWithConstraints(
+         modifier = modifier.fillMaxSize(),
+     ) {
+@@ -512,6 +521,7 @@ fun SettingsScreen(
+             }
+         }
+     }
++    }
+ }
+ 
+ @Composable
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
+index b40c6cf7..6103f950 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/WatchStatsSettings.kt
+@@ -68,7 +68,7 @@ internal fun WatchStatsSettingsRow(isTablet: Boolean) {
+ 
+ @OptIn(ExperimentalLayoutApi::class)
+ @Composable
+-private fun WatchStatsDialog(profile: NuvioProfile, isTablet: Boolean, onDismiss: () -> Unit) {
++internal fun WatchStatsDialog(profile: NuvioProfile, isTablet: Boolean, onDismiss: () -> Unit) {
+     val scope = rememberCoroutineScope()
+     val trackingEnabled by WatchStatsRepository.trackingEnabled.collectAsStateWithLifecycle()
+     val revision by WatchStatsRepository.revisions.collectAsStateWithLifecycle()
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
+index 0af33557..f2f7b1d9 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/TmdbMetadataService.kt
+@@ -882,6 +882,7 @@ object TmdbMetadataService {
+                                 video.overview
+                             },
+                             released = video.released,
++                            rating = video.rating?.takeIf { it > 0.0 } ?: enrichmentForEpisode.voteAverage,
+                             thumbnail = if (settings.useEpisodes) {
+                                 enrichmentForEpisode.thumbnail ?: video.thumbnail
+                             } else {
+@@ -1189,6 +1190,15 @@ object TmdbMetadataService {
+         return fetchEnrichment(tmdbId, "movie", settings.language, settings)?.description
+     }
+ 
++    internal suspend fun episodeScores(id: Int, seasons: List<Int>): Map<Pair<Int, Int>, Double> {
++        val language = TmdbSettingsRepository.snapshot().language
++        return seasons.distinct().chunked(4).flatMap { batch ->
++            fetchEpisodeEnrichment(id.toString(), batch, language).mapNotNull { (key, value) ->
++                value.voteAverage?.let { key to it }
++            }
++        }.toMap()
++    }
++
+     private suspend fun fetchEpisodeEnrichment(
+         tmdbId: String,
+         seasonNumbers: List<Int>,
+@@ -1220,6 +1230,7 @@ object TmdbMetadataService {
+                                 seasonPoster = buildImageUrl(details.posterPath, "w500"),
+                                 airDate = episode.airDate?.trim()?.takeIf(String::isNotBlank),
+                                 runtimeMinutes = episode.runtime,
++                                voteAverage = episode.voteAverage?.takeIf { it > 0.0 },
+                             )
+                         }
+                         .toMap()
+@@ -1526,6 +1537,7 @@ private data class EnrichmentPayload(
+ )
+ 
+ internal data class TmdbEpisodeEnrichment(
++    val voteAverage: Double? = null,
+     val title: String?,
+     val overview: String?,
+     val thumbnail: String?,
+@@ -2162,6 +2174,7 @@ private data class TmdbSeasonDetailsResponse(
+ 
+ @Serializable
+ private data class TmdbEpisodeResponse(
++    @SerialName("vote_average") val voteAverage: Double? = null,
+     val name: String? = null,
+     val overview: String? = null,
+     @SerialName("still_path") val stillPath: String? = null,
