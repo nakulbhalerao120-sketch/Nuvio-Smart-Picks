@@ -298,3 +298,6 @@ Official Android beta 12 conflict resolution preserves Stalker playback, night f
 
 ### Android 190 / TV 1267 — remote navigation and playback
 Compared Enhanced 266a9aa114a5 PlayerControls, MetaDetailsScreen, SearchScreen and DownloadsScreen. Keep Glass mobile only. TV series now puts networks, production where present, cast and trailers before seasons. TV main, episode and shared live search fields require activation. Recheck Fire OS media and all-files grants separately. Both modern rows prioritize captions/audio/aspect and cap contextual shortcuts at 15 total, without Party or Skip Intro buttons. Hardware checks pending for remote focus, folder persistence, and SDR picture changes on mpv and Media3.
+
+### Android 191 / TV 1268 — Fire TV decoder and picture presets
+Reviewed Enhanced 266a9aa114a5 PlayerEngine.android.kt and PlayerControls. Retain the modern Tune control, labels and focus. Glass remains mobile only. Fire AFT devices prefer MediaCodec copy-back on upgrade except explicit software mode, with manual override. See mpv-player/mpv#19008 and mpv-android/mpv-android#1088 for device-specific tradeoffs. Verify green band and frame pacing on real AFT hardware. Classic preserves previous mpv tuning per platform. Five custom SDR presets cycle on both players. Test Off, persistence, subtitles and transitions offline with local video.

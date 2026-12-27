@@ -1,0 +1,174 @@
+diff --git a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+index 32fda0d..c663efc 100644
+--- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
++++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+@@ -145,8 +145,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
+             sharingPrefs.edit().putString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,it).commit()
+         }
+         val animePrefs = applicationContext.getSharedPreferences("anime_video", 0)
+-        com.nuvio.tv.ui.screens.player.QuickPrefs.load(animePrefs.getBoolean("speech", false), animePrefs.getBoolean("enhance", false)) { voice, picture ->
+-            animePrefs.edit().putBoolean("speech", voice).putBoolean("enhance", picture).apply()
++        com.nuvio.tv.ui.screens.player.QuickPrefs.load(animePrefs.getBoolean("speech", false), animePrefs.getString("picturePreset", if (animePrefs.getBoolean("enhance", false)) "CLASSIC" else "OFF")) { voice, picture ->
++            animePrefs.edit().putBoolean("speech", voice).putString("picturePreset", picture).apply()
+         }
+         com.nuvio.tv.ui.screens.player.AnimeOptions.initialize(animePrefs.getBoolean("upscale", false), animePrefs.getInt("sharpness", 0)) { on, level ->
+             animePrefs.edit().putBoolean("upscale", on).putInt("sharpness", level).apply()
+diff --git a/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt b/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt
+index 1fe9e43..048580e 100644
+--- a/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt
+@@ -747,6 +747,9 @@ class PlayerSettingsDataStore @Inject constructor(
+     private val chapterTitleEnabledKey = booleanPreferencesKey("chapter_title_enabled")
+     private val mpvHi10pGnextSoftwareFallbackEnabledKey =
+         booleanPreferencesKey("mpv_hi10p_gnext_software_fallback_enabled")
++    // Fire TV direct surfaces may include green allocation padding. Use copy-back
++    // on upgrade, but retain software mode and allow an explicit direct override.
++    private val fireDecoderSelected = booleanPreferencesKey("fire_decoder_selected_v2")
+     private val mpvHardwareDecodeModeKey = stringPreferencesKey("mpv_hardware_decode_mode")
+     private val frameRateMatchingKey = booleanPreferencesKey("frame_rate_matching")
+     private val frameRateMatchingModeKey = stringPreferencesKey("frame_rate_matching_mode")
+@@ -1175,7 +1178,12 @@ class PlayerSettingsDataStore @Inject constructor(
+                 chapterTitleEnabled = prefs[chapterTitleEnabledKey] ?: true,
+                 mpvHi10pGnextSoftwareFallbackEnabled =
+                     prefs[mpvHi10pGnextSoftwareFallbackEnabledKey] ?: false,
+-                mpvHardwareDecodeMode = parseMpvHardwareDecodeMode(prefs[mpvHardwareDecodeModeKey]),
++                mpvHardwareDecodeMode = if (
++                    android.os.Build.MODEL.startsWith("AFT", ignoreCase = true) &&
++                    prefs[fireDecoderSelected] != true &&
++                    prefs[mpvHardwareDecodeModeKey] != MpvHardwareDecodeMode.DISABLED.name
++                ) MpvHardwareDecodeMode.HARDWARE_COPY
++                else parseMpvHardwareDecodeMode(prefs[mpvHardwareDecodeModeKey]),
+                 frameRateMatchingMode = prefs[frameRateMatchingModeKey]?.let {
+                     runCatching { FrameRateMatchingMode.valueOf(it) }.getOrNull()
+                 } ?: if (prefs[frameRateMatchingKey] == true) FrameRateMatchingMode.START_STOP else FrameRateMatchingMode.OFF,
+@@ -1888,6 +1896,7 @@ class PlayerSettingsDataStore @Inject constructor(
+     suspend fun setMpvHardwareDecodeMode(mode: MpvHardwareDecodeMode) {
+         store().edit { prefs ->
+             prefs[mpvHardwareDecodeModeKey] = mode.name
++            prefs[fireDecoderSelected] = true
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+index f2a135b..94a7017 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+@@ -372,17 +372,17 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
+     }
+ 
+     private var quickVoice = false
+-    private var quickPicture: Boolean? = null
++    private var quickPicture: PicturePreset? = null
+     private var quickSharp = 0
+-    private fun quickFilters(voice: Boolean, picture: Boolean, sharp: Int) {
++    private fun quickFilters(voice: Boolean, picture: PicturePreset, sharp: Int) {
+         if (quickVoice != voice) runCatching {
+             if (voice) mpv.command("af", "add", "@nuvioSpeech:lavfi=[equalizer=f=1800:t=q:w=0.7:g=3]")
+             else mpv.command("af", "remove", "@nuvioSpeech")
+             quickVoice = voice
+         }
+         if (quickPicture != picture) runCatching {
+-            mpv.setPropertyString("contrast", if (picture) "15" else "0")
+-            mpv.setPropertyString("saturation", if (picture) "12" else "0")
++            mpv.setPropertyString("contrast", picture.contrast.toString())
++            mpv.setPropertyString("saturation", picture.saturation.toString())
+             quickPicture = picture
+         }
+         if (quickSharp != sharp) runCatching {
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
+index 08be08b..2f31db4 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
+@@ -1275,8 +1275,8 @@ internal fun PlayerRuntimeController.initializePlayer(
+                 ShortcutEffects.register(it, AnimeOptions.matches(currentVideoId, metaGenres, metaCountry) && AnimeOptions.enabled,
+                     combinedEffects.filterIsInstance<com.nuvio.tv.libass.media.effect.AssVideoEffectAsync>())
+             }
+-            if (!tunnelingActive && QuickPrefs.picture) {
+-                combinedEffects.add(0, androidx.media3.effect.Contrast(0.15f))
++            if (!tunnelingActive) {
++                combinedEffects.addAll(0, ShortcutEffects.pictureEffects(QuickPrefs.picture))
+             }
+             if (combinedEffects.isNotEmpty()) _exoPlayer?.setVideoEffects(combinedEffects)
+             _exoPlayer?.apply {
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+index 189b38e..09abd0f 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+@@ -65,24 +65,36 @@ internal fun quickKeys(
+             sleep = nextSleep(sleep)
+             deadline = if (sleep == 0) 0L else sleepClockMs() + sleep * 60000L
+         },
+-        QuickKey(Icons.Filled.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
++        QuickKey(Icons.Filled.Tune, "Video enhance", if (pictureAvailable) QuickPrefs.picture.label else "Unavailable", pictureAvailable && QuickPrefs.picture != PicturePreset.OFF) {
+             if (pictureAvailable) QuickPrefs.togglePicture()
+         },
+         QuickKey(Icons.Filled.PlaylistPlay, "Auto next", state(next), next, nextClick)
+     ).filterNot { it.name in ButtonOrder.hidden }.sortedBy { ButtonOrder.order.indexOf(it.name) }
+ }
+ 
++internal enum class PicturePreset(val label: String, val contrast: Int, val saturation: Int) {
++    OFF("Off", 0, 0),
++    CLASSIC("Classic", 15, 12),
++    NATURAL("Natural", 4, 2),
++    CINEMA("Cinema", 7, -4),
++    SHADOW("Shadow lift", -8, 3),
++    SPORTS("Sports", 9, 14),
++    VIVID("Vivid", 12, 20);
++
++    fun next() = entries[(ordinal + 1) % entries.size]
++}
++
+ internal object QuickPrefs {
+     var voice by mutableStateOf(false)
+         private set
+-    var picture by mutableStateOf(false)
++    var picture by mutableStateOf(PicturePreset.OFF)
+         private set
+-    private var save: (Boolean, Boolean) -> Unit = { _, _ -> }
+-    fun load(v: Boolean, p: Boolean, persist: (Boolean, Boolean) -> Unit) {
++    private var save: (Boolean, String) -> Unit = { _, _ -> }
++    fun load(v: Boolean, p: String?, persist: (Boolean, String) -> Unit) {
+         voice = v
+-        picture = p
++        picture = PicturePreset.entries.firstOrNull { it.name == p } ?: PicturePreset.OFF
+         save = persist
+     }
+-    fun toggleVoice() { voice = !voice; save(voice, picture) }
+-    fun togglePicture() { picture = !picture; save(voice, picture) }
++    fun toggleVoice() { voice = !voice; save(voice, picture.name) }
++    fun togglePicture() { picture = picture.next(); save(voice, picture.name) }
+ }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
+index 279c37f..8e148ae 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
+@@ -10,6 +10,13 @@ import androidx.media3.exoplayer.ExoPlayer
+ import java.util.WeakHashMap
+ 
+ internal object ShortcutEffects {
++    fun pictureEffects(preset: PicturePreset): List<Effect> = buildList {
++        if (preset != PicturePreset.OFF) {
++            add(androidx.media3.effect.Contrast(preset.contrast / 100f))
++            if (preset.saturation != 0) add(androidx.media3.effect.HslAdjustment.Builder().adjustSaturation(preset.saturation.toFloat()).build())
++        }
++    }
++
+     private data class Pipeline(val upscale: Boolean, val subtitles: List<java.lang.ref.WeakReference<Effect>>)
+     private val pipelines = WeakHashMap<ExoPlayer, Pipeline>()
+     fun register(player: ExoPlayer, upscale: Boolean, subtitles: List<Effect>) {
+@@ -58,12 +65,12 @@ internal object ShortcutEffects {
+             onDispose { player.removeListener(listener); clear() }
+         }
+         val pipeline = pipelines[player] ?: return
+-        var changed by remember(player) { mutableStateOf(QuickPrefs.picture) }
++        var changed by remember(player) { mutableStateOf(QuickPrefs.picture != PicturePreset.OFF) }
+         LaunchedEffect(player, QuickPrefs.picture, AnimeOptions.sharpness) {
+-            if (!changed && !QuickPrefs.picture && AnimeOptions.sharpness == 0) return@LaunchedEffect
++            if (!changed && QuickPrefs.picture == PicturePreset.OFF && AnimeOptions.sharpness == 0) return@LaunchedEffect
+             val list = mutableListOf<Effect>()
+             list.addAll(AnimeShaders.exoVideoEffects(context, pipeline.upscale, AnimeOptions.sharpness > 0))
+-            if (QuickPrefs.picture) list.add(androidx.media3.effect.Contrast(0.15f))
++            list.addAll(pictureEffects(QuickPrefs.picture))
+             list.addAll(pipeline.subtitles.mapNotNull { it.get() })
+             runCatching { player.setVideoEffects(list) }.onSuccess { changed = true }.onFailure {
+                 android.widget.Toast.makeText(context, "Video effects unavailable for this stream", android.widget.Toast.LENGTH_SHORT).show()

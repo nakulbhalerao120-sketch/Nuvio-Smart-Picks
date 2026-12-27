@@ -1,0 +1,130 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+index 0fbef99b1..34c1d8c10 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -265,8 +265,8 @@ open class MainActivity : AppCompatActivity() {
+             zoomPrefs.edit().putString(id.toString(), value).apply()
+         }
+         val animePrefs = applicationContext.getSharedPreferences("anime_video", 0)
+-        com.nuvio.app.features.player.QuickPrefs.load(animePrefs.getBoolean("speech", false), animePrefs.getBoolean("enhance", false)) { voice, picture ->
+-            animePrefs.edit().putBoolean("speech", voice).putBoolean("enhance", picture).apply()
++        com.nuvio.app.features.player.QuickPrefs.load(animePrefs.getBoolean("speech", false), animePrefs.getString("picturePreset", if (animePrefs.getBoolean("enhance", false)) "CLASSIC" else "OFF")) { voice, picture ->
++            animePrefs.edit().putBoolean("speech", voice).putString("picturePreset", picture).apply()
+         }
+         com.nuvio.app.features.player.AnimeOptions.initialize(animePrefs.getBoolean("upscale", false), animePrefs.getInt("sharpness", 0)) { on, level ->
+             animePrefs.edit().putBoolean("upscale", on).putInt("sharpness", level).apply()
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+index 4944d8eb3..4d5fcc21f 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+@@ -803,6 +803,7 @@ private fun ExoPlayerSurface(
+         }
+ 
+         if (!playerSettings.tunnelingEnabled && !continuousLive && clearKeys.isNullOrBlank()) {
++            combinedEffects.addAll(0, ShortcutEffects.pictureEffects(QuickPrefs.picture))
+             ShortcutEffects.register(player, animeContent && AnimeOptions.enabled, combinedEffects.filterIsInstance<com.nuvio.tv.libass.media.effect.AssVideoEffectAsync>())
+         }
+         if (combinedEffects.isNotEmpty()) player.setVideoEffects(combinedEffects)
+@@ -2531,16 +2532,17 @@ private class NuvioLibmpvView(
+     private var initialStartFraction: Float? = null
+ 
+     private var quickVoice = false
+-    private var quickPicture = false
++    private var quickPicture: PicturePreset? = null
+     private var quickSharp = 0
+-    private fun quickFilters(voice: Boolean, picture: Boolean, sharp: Int) {
++    private fun quickFilters(voice: Boolean, picture: PicturePreset, sharp: Int) {
+         if (quickVoice != voice) runCatching {
+             if (voice) mpv.command("af", "add", "@nuvioSpeech:lavfi=[equalizer=f=1800:t=q:w=0.7:g=3]")
+             else mpv.command("af", "remove", "@nuvioSpeech")
+             quickVoice = voice
+         }
+         if (quickPicture != picture) runCatching {
+-            mpv.setPropertyDouble("contrast", if (picture) 15.0 else 0.0)
++            mpv.setPropertyString("contrast", picture.contrast.toString())
++            mpv.setPropertyString("saturation", picture.saturation.toString())
+             quickPicture = picture
+         }
+         if (quickSharp != sharp) runCatching {
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt
+index 6477b0258..888d58e63 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt
+@@ -10,6 +10,13 @@ import androidx.media3.exoplayer.ExoPlayer
+ import java.util.WeakHashMap
+ 
+ internal object ShortcutEffects {
++    fun pictureEffects(preset: PicturePreset): List<Effect> = buildList {
++        if (preset != PicturePreset.OFF) {
++            add(androidx.media3.effect.Contrast(preset.contrast / 100f))
++            if (preset.saturation != 0) add(androidx.media3.effect.HslAdjustment.Builder().adjustSaturation(preset.saturation.toFloat()).build())
++        }
++    }
++
+     private data class Pipeline(val upscale: Boolean, val subtitles: List<java.lang.ref.WeakReference<Effect>>)
+     private val pipelines = WeakHashMap<ExoPlayer, Pipeline>()
+     fun register(player: ExoPlayer, upscale: Boolean, subtitles: List<Effect>) {
+@@ -58,12 +65,12 @@ internal object ShortcutEffects {
+             onDispose { player.removeListener(listener); clear() }
+         }
+         val pipeline = pipelines[player] ?: return
+-        var changed by remember(player) { mutableStateOf(false) }
++        var changed by remember(player) { mutableStateOf(QuickPrefs.picture != PicturePreset.OFF) }
+         LaunchedEffect(player, QuickPrefs.picture, AnimeOptions.sharpness) {
+-            if (!changed && !QuickPrefs.picture && AnimeOptions.sharpness == 0) return@LaunchedEffect
++            if (!changed && QuickPrefs.picture == PicturePreset.OFF && AnimeOptions.sharpness == 0) return@LaunchedEffect
+             val list = mutableListOf<Effect>()
+             list.addAll(AnimeShaders.exoVideoEffects(context, pipeline.upscale, AnimeOptions.sharpness > 0))
+-            if (QuickPrefs.picture) list.add(androidx.media3.effect.Contrast(0.15f))
++            list.addAll(pictureEffects(QuickPrefs.picture))
+             list.addAll(pipeline.subtitles.mapNotNull { it.get() })
+             runCatching { player.setVideoEffects(list) }.onSuccess { changed = true }.onFailure {
+                 android.widget.Toast.makeText(context, "Video effects unavailable for this stream", android.widget.Toast.LENGTH_SHORT).show()
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+index 5fcbeeff3..ee958dada 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+@@ -65,24 +65,36 @@ internal fun quickKeys(
+             sleep = nextSleep(sleep)
+             deadline = if (sleep == 0) 0L else sleepClockMs() + sleep * 60000L
+         },
+-        QuickKey(Icons.Rounded.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
++        QuickKey(Icons.Rounded.Tune, "Video enhance", if (pictureAvailable) QuickPrefs.picture.label else "Unavailable", pictureAvailable && QuickPrefs.picture != PicturePreset.OFF) {
+             if (pictureAvailable) QuickPrefs.togglePicture()
+         },
+         QuickKey(Icons.Rounded.PlaylistPlay, "Auto next", state(next), next, nextClick)
+     ).filterNot { it.name in ButtonOrder.hidden }.sortedBy { ButtonOrder.order.indexOf(it.name) }
+ }
+ 
++internal enum class PicturePreset(val label: String, val contrast: Int, val saturation: Int) {
++    OFF("Off", 0, 0),
++    CLASSIC("Classic", 15, 0),
++    NATURAL("Natural", 4, 2),
++    CINEMA("Cinema", 7, -4),
++    SHADOW("Shadow lift", -8, 3),
++    SPORTS("Sports", 9, 14),
++    VIVID("Vivid", 12, 20);
++
++    fun next() = entries[(ordinal + 1) % entries.size]
++}
++
+ internal object QuickPrefs {
+     var voice by mutableStateOf(false)
+         private set
+-    var picture by mutableStateOf(false)
++    var picture by mutableStateOf(PicturePreset.OFF)
+         private set
+-    private var save: (Boolean, Boolean) -> Unit = { _, _ -> }
+-    fun load(v: Boolean, p: Boolean, persist: (Boolean, Boolean) -> Unit) {
++    private var save: (Boolean, String) -> Unit = { _, _ -> }
++    fun load(v: Boolean, p: String?, persist: (Boolean, String) -> Unit) {
+         voice = v
+-        picture = p
++        picture = PicturePreset.entries.firstOrNull { it.name == p } ?: PicturePreset.OFF
+         save = persist
+     }
+-    fun toggleVoice() { voice = !voice; save(voice, picture) }
+-    fun togglePicture() { picture = !picture; save(voice, picture) }
++    fun toggleVoice() { voice = !voice; save(voice, picture.name) }
++    fun togglePicture() { picture = picture.next(); save(voice, picture.name) }
+ }
