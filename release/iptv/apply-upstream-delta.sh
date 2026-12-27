@@ -22,6 +22,12 @@ if [[ "$1" == android ]]; then
   base=fd846a84f6f21347d92a9b9cb7ccd515ebd256a6
 fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
+# Enhanced beta 12 duplicates official sync and player changes with unresolved
+# merge conflicts. Keep the last reviewed Enhanced base for this exact revision.
+if [[ "$1" == android && "$target" == 266a9aa114a5a4fa88daa9b484efb6bbb1e55c00 ]]; then
+  echo "Enhanced beta 12 pending manual integration. Using reviewed beta 11 ports."
+  target=$base
+fi
 if [[ "$1" == tv ]]; then
   seven=0beceefaaf0e091240f6d3b08933cc11cb406654
   bash ../release/iptv/fetch-source.sh "https://github.com/$repo.git" "$base" "$seven"
