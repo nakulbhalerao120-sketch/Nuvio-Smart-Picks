@@ -301,3 +301,6 @@ Compared Enhanced 266a9aa114a5 PlayerControls, MetaDetailsScreen, SearchScreen a
 
 ### Android 191 / TV 1268 — Fire TV decoder and picture presets
 Reviewed Enhanced 266a9aa114a5 PlayerEngine.android.kt and PlayerControls. Retain the modern Tune control, labels and focus. Glass remains mobile only. Fire AFT devices prefer MediaCodec copy-back on upgrade except explicit software mode, with manual override. See mpv-player/mpv#19008 and mpv-android/mpv-android#1088 for device-specific tradeoffs. Verify green band and frame pacing on real AFT hardware. Classic preserves previous mpv tuning per platform. Five custom SDR presets cycle on both players. Test Off, persistence, subtitles and transitions offline with local video.
+
+### Fire TV playback recovery candidate
+Reviewed Enhanced PlayerEngine.android.kt at 266a9aa114a5. Install an SDR matrix before ExoPlayer preparation, preserve subtitle effects and skip HDR adjustment. Keep Enhanced Glass mobile-only. Guard terminal resume seeks and try the existing engine switch once after 25 seconds of foreground buffering before the first frame. Verify delayed, disconnected, resumed and completed VOD links, SDR changes while playing, HDR passthrough and subtitles on Fire hardware before calling this resolved.
