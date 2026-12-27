@@ -295,3 +295,6 @@ Android beta.188 / TV 1265 — Enhanced a69544a06b9faf283939e5abbb1e4a5395b98d82
 
 ### Android 346 / TV 1266 — details and downloads
 Official Android beta 12 conflict resolution preserves Stalker playback, night filters and Trakt PKCE. Android Downloads gear uses Enhanced grouped switches. TV removes the switches from Downloads, targets the hero episode, routes Up to View all, defers keyboard activation, aligns detail rows, and requests TMDB season scores only for missing entries. Both players drop the Anime4K shortcut. Glass remains mobile-only, excluded from Fire TV and Fire Stick including future imports. Device checks pending for Fire OS folder grants, D-pad, ratings and downloads.
+
+### Android 190 / TV 1267 — remote navigation and playback
+Compared Enhanced 266a9aa114a5 PlayerControls, MetaDetailsScreen, SearchScreen and DownloadsScreen. Keep Glass mobile only. TV series now puts networks, production where present, cast and trailers before seasons. TV main, episode and shared live search fields require activation. Recheck Fire OS media and all-files grants separately. Both modern rows prioritize captions/audio/aspect and cap contextual shortcuts at 15 total, without Party or Skip Intro buttons. Hardware checks pending for remote focus, folder persistence, and SDR picture changes on mpv and Media3.
