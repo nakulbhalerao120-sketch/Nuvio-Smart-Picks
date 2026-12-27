@@ -86,7 +86,7 @@ index 08be08b..2f31db4 100644
 -            if (!tunnelingActive && QuickPrefs.picture) {
 -                combinedEffects.add(0, androidx.media3.effect.Contrast(0.15f))
 +            if (!tunnelingActive) {
-+                combinedEffects.addAll(0, ShortcutEffects.pictureEffects(QuickPrefs.picture))
++                combinedEffects.addAll(0, ShortcutEffects.pictureEffects())
              }
              if (combinedEffects.isNotEmpty()) _exoPlayer?.setVideoEffects(combinedEffects)
              _exoPlayer?.apply {
@@ -142,33 +142,109 @@ diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
 index 279c37f..8e148ae 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
-@@ -10,6 +10,13 @@ import androidx.media3.exoplayer.ExoPlayer
+@@ -10,6 +10,27 @@ import androidx.media3.exoplayer.ExoPlayer
  import java.util.WeakHashMap
  
  internal object ShortcutEffects {
-+    fun pictureEffects(preset: PicturePreset): List<Effect> = buildList {
-+        if (preset != PicturePreset.OFF) {
-+            add(androidx.media3.effect.Contrast(preset.contrast / 100f))
-+            if (preset.saturation != 0) add(androidx.media3.effect.HslAdjustment.Builder().adjustSaturation(preset.saturation.toFloat()).build())
++    // Install once before prepare. Preset changes only select an immutable matrix.
++    private val matrices = PicturePreset.entries.map { preset ->
++        val gain = 1f + preset.contrast / 100f
++        val sat = 1f + preset.saturation / 100f
++        val luma = floatArrayOf(.2126f, .7152f, .0722f)
++        FloatArray(16).also { m ->
++            for (c in 0..2) for (r in 0..2) {
++                m[c * 4 + r] = gain * (luma[c] * (1f - sat) + (if (c == r) sat else 0f))
++            }
++            for (r in 0..2) m[12 + r] = .18f * (1f - gain)
++            m[15] = 1f
 +        }
 +    }
++
++    private object LiveColor : androidx.media3.effect.RgbMatrix {
++        override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray =
++            matrices[if (useHdr) PicturePreset.OFF.ordinal else QuickPrefs.picture.ordinal]
++    }
++
++    fun pictureEffects(): List<Effect> = listOf(LiveColor)
 +
      private data class Pipeline(val upscale: Boolean, val subtitles: List<java.lang.ref.WeakReference<Effect>>)
      private val pipelines = WeakHashMap<ExoPlayer, Pipeline>()
      fun register(player: ExoPlayer, upscale: Boolean, subtitles: List<Effect>) {
-@@ -58,12 +65,12 @@ internal object ShortcutEffects {
+@@ -58,12 +79,12 @@ internal object ShortcutEffects {
              onDispose { player.removeListener(listener); clear() }
          }
          val pipeline = pipelines[player] ?: return
 -        var changed by remember(player) { mutableStateOf(QuickPrefs.picture) }
-+        var changed by remember(player) { mutableStateOf(QuickPrefs.picture != PicturePreset.OFF) }
-         LaunchedEffect(player, QuickPrefs.picture, AnimeOptions.sharpness) {
++        var changed by remember(player) { mutableStateOf(false) }
+-        LaunchedEffect(player, QuickPrefs.picture, AnimeOptions.sharpness) {
++        LaunchedEffect(player, AnimeOptions.sharpness) {
 -            if (!changed && !QuickPrefs.picture && AnimeOptions.sharpness == 0) return@LaunchedEffect
-+            if (!changed && QuickPrefs.picture == PicturePreset.OFF && AnimeOptions.sharpness == 0) return@LaunchedEffect
++            if (!changed && AnimeOptions.sharpness == 0) return@LaunchedEffect
              val list = mutableListOf<Effect>()
              list.addAll(AnimeShaders.exoVideoEffects(context, pipeline.upscale, AnimeOptions.sharpness > 0))
 -            if (QuickPrefs.picture) list.add(androidx.media3.effect.Contrast(0.15f))
-+            list.addAll(pictureEffects(QuickPrefs.picture))
++            list.addAll(pictureEffects())
              list.addAll(pipeline.subtitles.mapNotNull { it.get() })
              runCatching { player.setVideoEffects(list) }.onSuccess { changed = true }.onFailure {
                  android.widget.Toast.makeText(context, "Video effects unavailable for this stream", android.widget.Toast.LENGTH_SHORT).show()
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
+@@ -145,6 +145,7 @@
+         val initialResumePercent = pendingResumeProgress
+             ?.takeIf { initialResumePosition <= 0L && it.isPercentOnlyResume() }
+             ?.progressPercent
++            ?.takeIf { it > 0 && it < 100 }
+         mpvLastRequestedStartPositionMs = initialResumePosition.coerceAtLeast(0L)
+         mpvLastRequestedStartPercent = initialResumePercent
+         view.setMedia(url, effectiveHeaders, initialResumePosition, initialResumePercent)
+@@ -589,7 +590,7 @@
+         else -> queuedPosition.coerceAtLeast(0L)
+     }
+ 
+-    if (target <= 0L) {
++    if (target <= 0L || (durationMs > 0L && target >= durationMs)) {
+         _uiState.update { it.copy(pendingSeekPosition = null) }
+         pendingResumeProgress = null
+         return
+@@ -611,9 +612,9 @@
+     view.seekToMs(target)
+     view.setSubtitleDelayMs(mpvSubtitleDelayMs(state.subtitleDelayMs))
+     view.setAudioDelayMs(state.audioDelayMs)
+-    if (state.pendingSeekPosition != target) {
+-        _uiState.update { it.copy(pendingSeekPosition = target) }
+-    }
++    // The native seek is asynchronous. Do not re-submit it on each position tick.
++    pendingResumeProgress = null
++    _uiState.update { if (it.pendingSeekPosition == state.pendingSeekPosition) it.copy(pendingSeekPosition = null) else it }
+ }
+ 
+ internal fun PlayerRuntimeController.isUsingMpvEngine(): Boolean {
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -223,6 +223,24 @@
+ ) {
+     val uiState by viewModel.uiState.collectAsState()
+     val playerBadges = rememberPlayerBadges(viewModel, uiState)
++    val recovered = remember(viewModel, uiState.currentVideoId) { androidx.compose.runtime.mutableStateOf(false) }
++    val recoveryContext = LocalContext.current
++    val recoveryOwner = LocalLifecycleOwner.current
++    LaunchedEffect(uiState.currentStreamUrl, uiState.currentVideoId, uiState.internalPlayerEngine, uiState.isBuffering) {
++        if (recovered.value || uiState.isLive || !uiState.isBuffering ||
++            uiState.currentStreamUrl.isNullOrBlank() ||
++            uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER) return@LaunchedEffect
++        kotlinx.coroutines.delay(25000L)
++        val latest = viewModel.uiState.value
++        if (latest.isBuffering && !latest.isPlaying && !latest.playbackEnded && latest.error == null &&
++            latest.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER &&
++            !viewModel.controller.hasRenderedFirstFrame &&
++            recoveryOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
++            recovered.value = true
++            android.widget.Toast.makeText(recoveryContext, "Playback stalled. Trying ExoPlayer.", android.widget.Toast.LENGTH_SHORT).show()
++            viewModel.onEvent(PlayerEvent.OnSwitchInternalPlayerEngine)
++        }
++    }
+     val partyState by viewModel.party.state.collectAsState()
+     val partyPlayback by viewModel.party.playback.collectAsState()
+     val partyAvailable by viewModel.party.available.collectAsState()
