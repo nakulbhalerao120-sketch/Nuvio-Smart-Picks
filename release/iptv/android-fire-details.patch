@@ -1,0 +1,99 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+index 522a6a8bd..8ea9ef534 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt
+@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Download
+ import androidx.compose.material.icons.rounded.Folder
++import androidx.compose.material.icons.rounded.Settings
++import com.nuvio.app.features.settings.SettingsSwitchRow
+ import com.nuvio.app.features.settings.SettingsGroup
+ import com.nuvio.app.features.settings.SettingsGroupDivider
+ import com.nuvio.app.features.settings.SettingsNavigationRow
+@@ -507,6 +509,28 @@ private fun DownloadItem.toggleTransfer() {
+ 
+ @Composable
+ internal fun OpenDownloadsFolderButton() {
++    var settings by rememberSaveable(ProfileRepository.activeProfileId) { mutableStateOf(false) }
++    IconButton(onClick = { settings = true }) {
++        Icon(Icons.Rounded.Settings, "Download settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
++    }
++    if (settings) {
++        com.nuvio.app.core.ui.DialogSurface(onDismissRequest = { settings = false },
++            title = "Download settings", scrollContent = true) {
++            SettingsGroup(isTablet = false) {
++                if (DownloadButtonPreference.saveNetwork != null) {
++                    SettingsSwitchRow(title = "Unmetered downloads only",
++                        description = "Pause transfers on metered networks",
++                        isTablet = false, checked = DownloadButtonPreference.unmetered.value,
++                        onCheckedChange = DownloadButtonPreference::changeNetwork)
++                    SettingsGroupDivider(isTablet = false)
++                }
++                SettingsSwitchRow(title = "Show download button",
++                    description = "Show Download beside Play on movies and series",
++                    isTablet = false, checked = DownloadButtonPreference.visible,
++                    onCheckedChange = DownloadButtonPreference::update)
++            }
++        }
++    }
+     val openDownloadsDirectoryFailedText = stringResource(Res.string.downloads_open_directory_failed)
+     var visible by rememberSaveable(ProfileRepository.activeProfileId) { mutableStateOf(false) }
+     IconButton(onClick = { visible = true }) {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt
+index 19511351e..0def4f52b 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt
+@@ -11,7 +11,7 @@ internal fun actionNeighbor(order: List<String>, hidden: Set<String>, id: String
+ 
+ internal object ButtonOrder {
+     var edit: () -> Unit = {}
+-    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Episodes", "Speed", "Aspect ratio", "External player", "Stream info", "Video settings", "Submit intro", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Anime4K", "Skip intro", "Auto next")
++    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Episodes", "Speed", "Aspect ratio", "External player", "Stream info", "Video settings", "Submit intro", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Skip intro", "Auto next")
+     var order by mutableStateOf(defaults)
+     var hidden by mutableStateOf(emptySet<String>())
+     var limit by mutableStateOf(5)
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+index de739d27c..71c9528a6 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+@@ -68,8 +68,6 @@ internal fun quickKeys(
+         QuickKey(Icons.Rounded.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
+             if (pictureAvailable) QuickPrefs.togglePicture()
+         },
+-        QuickKey(Icons.Rounded.AutoAwesome, "Anime4K", if (pictureAvailable) AnimeOptions.labels[AnimeOptions.sharpness] else "Unavailable",
+-            pictureAvailable && AnimeOptions.sharpness > 0) { if (pictureAvailable) AnimeOptions.cycle() },
+         QuickKey(Icons.Rounded.SkipNext, "Skip intro", state(intro), intro, introClick),
+         QuickKey(Icons.Rounded.PlaylistPlay, "Auto next", state(next), next, nextClick)
+     ).filterNot { it.name in ButtonOrder.hidden }.sortedBy { ButtonOrder.order.indexOf(it.name) }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
+index 724ca76cb..e57adb1df 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsRootPage.kt
+@@ -33,7 +33,6 @@ import com.nuvio.app.core.ui.accentBrush
+ import com.nuvio.app.core.ui.nuvio
+ import com.nuvio.app.core.ui.themePalette
+ import com.nuvio.app.features.profiles.ProfileRepository
+-import com.nuvio.app.features.downloads.DownloadButtonPreference
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Groups
+ import androidx.compose.runtime.Composable
+@@ -108,18 +107,6 @@ internal fun LazyListScope.settingsRootContent(
+                             isTablet = isTablet,
+                             onPageClick = onPageClick,
+                         )
+-                        if (DownloadButtonPreference.saveNetwork != null) {
+-                            SettingsGroupDivider(isTablet = isTablet)
+-                            SettingsSwitchRow(title = "Unmetered downloads only",
+-                                description = "Pause transfers on metered networks",
+-                                isTablet = isTablet, checked = DownloadButtonPreference.unmetered.value,
+-                                onCheckedChange = DownloadButtonPreference::changeNetwork)
+-                        }
+-                        SettingsGroupDivider(isTablet = isTablet)
+-                        SettingsSwitchRow(title = "Show download button",
+-                            description = "Show Download beside Play on movies and series",
+-                            isTablet = isTablet, checked = DownloadButtonPreference.visible,
+-                            onCheckedChange = DownloadButtonPreference::update)
+                         SettingsGroupDivider(isTablet = isTablet)
+                         SettingsPageRow(
+                             page = SettingsPage.LiveTv,

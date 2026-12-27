@@ -158,6 +158,7 @@ jobs:
           git apply "../release/iptv/$TARGET-insight-ui.patch"
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-library-ui.patch; fi
           if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-profile-history.patch; fi
+          git apply "../release/iptv/$TARGET-fire-details.patch"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"

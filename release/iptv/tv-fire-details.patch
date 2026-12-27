@@ -1,0 +1,387 @@
+diff --git a/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbService.kt b/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbService.kt
+index dc5f9cd..26e1172 100644
+--- a/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbService.kt
++++ b/app/src/main/java/com/nuvio/tv/core/tmdb/TmdbService.kt
+@@ -292,6 +292,13 @@ class TmdbService @Inject constructor(
+     fun cachedTmdbId(imdbId: String): Int? =
+         imdbToTmdbCache["$imdbId:movie"] ?: imdbToTmdbCache["$imdbId:tv"]
+ 
++    suspend fun seasonScores(id: Int, season: Int): Map<Pair<Int, Int>, Double> =
++        tmdbApi.getTvSeasonDetails(id, season, TMDB_API_KEY).body()?.episodes.orEmpty().mapNotNull {
++            val number = it.episodeNumber ?: return@mapNotNull null
++            val score = it.episodeScore?.takeIf { value -> value > 0 && value <= 10 } ?: return@mapNotNull null
++            (season to number) to score
++        }.toMap()
++
+     fun apiKey(): String = TMDB_API_KEY
+ 
+     /**
+diff --git a/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt b/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
+index 86466f0..4033f90 100644
+--- a/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
++++ b/app/src/main/java/com/nuvio/tv/data/remote/api/TmdbApi.kt
+@@ -625,6 +625,7 @@ data class TmdbSeasonResponse(
+ 
+ @JsonClass(generateAdapter = true)
+ data class TmdbEpisode(
++    @Json(name = "vote_average") val episodeScore: Double? = null,
+     @Json(name = "episode_number") val episodeNumber: Int? = null,
+     @Json(name = "name") val name: String? = null,
+     @Json(name = "overview") val overview: String? = null,
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt
+index 2cc3390..ad9cb26 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt
+@@ -80,12 +80,21 @@ internal fun PlaylistDownloadFolderPicker(
+             }
+         }
+     }
++    val requestStorage = androidx.activity.compose.rememberLauncherForActivityResult(
++        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
++    ) { granted ->
++        if (granted && DriveFolders.hasAccess(context)) {
++            problem = null
++            browse = true
++        } else if (DriveFolders.openAccessSettings(context)) waitingForAccess = true
++        else problem = context.getString(R.string.iptv_od_no_file_settings)
++    }
+     val lifecycle = LocalLifecycleOwner.current.lifecycle
+     DisposableEffect(lifecycle) {
+         val listener = LifecycleEventObserver { _, event ->
+             if (waitingForAccess && event == Lifecycle.Event.ON_RESUME) {
+                 waitingForAccess = false
+-                if (DriveFolders.hasAccess(context)) browse = true
++                if (DriveFolders.hasAccess(context)) { problem = null; browse = true }
+                 else problem = context.getString(R.string.iptv_od_allow_files)
+             }
+         }
+@@ -127,7 +136,10 @@ internal fun PlaylistDownloadFolderPicker(
+             })
+             if (DriveFolders.supported()) {
+                 SettingsActionRow(stringResource(R.string.iptv_od_browse_drives), subtitle = stringResource(R.string.iptv_od_browse_drives_hint), enabled = !saving, onClick = {
+-                    if (DriveFolders.hasAccess(context)) browse = true
++                    if (DriveFolders.hasAccess(context)) { problem = null; browse = true }
++                    else if (android.os.Build.VERSION.SDK_INT < 30) {
++                        requestStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
++                    }
+                     else if (DriveFolders.openAccessSettings(context)) waitingForAccess = true
+                     else problem = context.getString(R.string.iptv_od_no_file_settings)
+                 })
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt
+index 1c285f4..b87ae43 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadsScreen.kt
+@@ -199,20 +199,6 @@ internal fun PlaylistDownloadsScreen(
+                     onMenu = { pickFolder = true }
+                 )
+             }
+-            val unmetered = DownloadButtonPreference.unmetered(context)
+-            com.nuvio.tv.ui.screens.settings.SettingsToggleRow(
+-                title = "Unmetered downloads only",
+-                subtitle = "Allow Ethernet or unmetered Wi-Fi. Retry interrupted downloads after reconnecting.",
+-                checked = unmetered,
+-                onToggle = { DownloadButtonPreference.setUnmetered(context, !unmetered) }
+-            )
+-            val showDownloadButton = DownloadButtonPreference.visible(context)
+-            com.nuvio.tv.ui.screens.settings.SettingsToggleRow(
+-                title = "Show download button",
+-                subtitle = "Show Download on movie and episode pages.",
+-                checked = showDownloadButton,
+-                onToggle = { DownloadButtonPreference.update(context, !showDownloadButton) }
+-            )
+             Spacer(Modifier.height(12.dp))
+ 
+             if (entries.isEmpty()) {
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/record/DriveFolders.kt b/app/src/main/java/com/nuvio/tv/livetv/record/DriveFolders.kt
+index 03c6e50..42000ce 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/record/DriveFolders.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/record/DriveFolders.kt
+@@ -192,8 +192,7 @@ object DriveFolders {
+         val pkg = Uri.parse("package:" + context.packageName)
+         val tries = if (Build.VERSION.SDK_INT >= 30) listOf(
+             Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg),
+-            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
++            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+         ) else listOf(
+             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+         )
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+index a467fbf..159b6eb 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.BasicTextField
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.input.key.onPreviewKeyEvent
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.foundation.lazy.LazyColumn
+@@ -64,14 +65,27 @@ internal fun EpisodeToolbar(
+             Text(text, color = if (focused) Color.Black else ink, fontSize = 14.sp, maxLines = 1)
+         }
+     }
+-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
++    Column(Modifier.fillMaxWidth().padding(horizontal = com.nuvio.tv.ui.theme.NuvioTheme.spacing.xxxl, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+             verticalAlignment = Alignment.CenterVertically) {
+             var active by remember { mutableStateOf(false) }
++            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+             BasicTextField(value = query, onValueChange = change, singleLine = true,
++                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
++                    showKeyboardOnFocus = false, imeAction = androidx.compose.ui.text.input.ImeAction.Search),
++                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
+                 cursorBrush = androidx.compose.ui.graphics.SolidColor(ink),
+-                modifier = Modifier.weight(1f).then(searchModifier).onFocusChanged { active = it.hasFocus }
++                modifier = Modifier.weight(1f).then(searchModifier).onFocusChanged {
++                    active = it.hasFocus
++                    if (!active) keyboard?.hide()
++                }.onPreviewKeyEvent {
++                    val key = it.nativeKeyEvent
++                    if (key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || key.keyCode == android.view.KeyEvent.KEYCODE_ENTER) {
++                        if (key.action == android.view.KeyEvent.ACTION_UP) keyboard?.show()
++                        true
++                    } else false
++                }
+                     .background(ink.copy(alpha = .055f), shape)
+                     .border(1.dp, if (active) ink else ink.copy(alpha = .16f), shape),
+                 decorationBox = { field ->
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt
+index abc6897..e07b116 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeRatingsSection.kt
+@@ -49,6 +49,7 @@ import com.nuvio.tv.domain.model.Video
+ @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
+ @Composable
+ fun EpisodeRatingsSection(
++    loadSeasonScores: (Int) -> Unit = {},
+     episodes: List<Video>,
+     ratings: Map<Pair<Int, Int>, Double>,
+     isLoading: Boolean,
+@@ -87,6 +88,9 @@ fun EpisodeRatingsSection(
+         }
+     }
+ 
++    LaunchedEffect(selectedSeason, isLoading, episodes) {
++        if (!isLoading && selectedSeason > 0) loadSeasonScores(selectedSeason)
++    }
+     val episodesForSeason = remember(episodes, selectedSeason) {
+         episodes
+             .filter { it.season == selectedSeason && it.episode != null }
+@@ -292,7 +296,7 @@ fun EpisodeRatingsSection(
+                         ) {
+                             Column(
+                                 modifier = Modifier
+-                                    .size(width = 72.dp, height = 46.dp)
++                                    .size(width = 72.dp, height = 58.dp)
+                                     .padding(horizontal = NuvioTheme.spacing.sm, vertical = 6.dp),
+                                 horizontalAlignment = Alignment.CenterHorizontally,
+                                 verticalArrangement = Arrangement.Center
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
+index dffbb72..fffbe12 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
+@@ -324,7 +324,7 @@ fun HeroContentSection(
+                         onDownloadMovie?.let {
+                             ActionIconButton(
+                                 icon = Icons.Default.GetApp,
+-                                contentDescription = "Download movie",
++                                contentDescription = if (isSeriesApi) "Download episode" else "Download movie",
+                                 onClick = it,
+                                 onFocused = onHeroActionFocused
+                             )
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+index b3e822c..bdff255 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -1070,6 +1070,7 @@ fun MetaDetailsScreen(
+                     collectionName = uiState.collectionName,
+                     relatedWatchedStatus = uiState.relatedWatchedStatus,
+                     episodeImdbRatings = uiState.episodeImdbRatings,
++                    loadSeasonScores = { viewModel.fillSeasonScores(meta, it) },
+                     isEpisodeRatingsLoading = uiState.isEpisodeRatingsLoading,
+                     episodeRatingsError = uiState.episodeRatingsError,
+                     mdbListRatings = uiState.mdbListRatings,
+@@ -1092,7 +1093,6 @@ fun MetaDetailsScreen(
+                     onEpisodeManualPlayClick = playEpisodeManually,
+                     onPlayClick = playTitle,
+                     onDownload = onDownload?.takeIf {
+-                        com.nuvio.tv.livetv.ondemand.DownloadButtonPreference.visible(context) &&
+                             (meta.apiType.equals("movie", ignoreCase = true) || isSeriesLikeType(meta.apiType))
+                     }?.let { download -> { video -> download(meta, video) } },
+                     onPlayManuallyClick = playTitleManually,
+@@ -1425,6 +1425,7 @@ private fun MetaDetailsContent(
+     collectionName: String?,
+     relatedWatchedStatus: Map<String, Boolean> = emptyMap(),
+     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
++    loadSeasonScores: (Int) -> Unit,
+     isEpisodeRatingsLoading: Boolean,
+     episodeRatingsError: String?,
+     mdbListRatings: MDBListRatings?,
+@@ -1572,6 +1573,7 @@ private fun MetaDetailsContent(
+     val ratingsGridFocusRequester = remember { FocusRequester() }
+     val castSectionFocusRequester = remember { FocusRequester() }
+     val moreLikeSectionFocusRequester = remember { FocusRequester() }
++    val viewAllFocus = remember { FocusRequester() }
+     val trailerSectionFocusRequester = remember { FocusRequester() }
+     val collectionSectionFocusRequester = remember { FocusRequester() }
+     val commentsTitleModeFocusRequester = remember { FocusRequester() }
+@@ -2244,7 +2246,7 @@ private fun MetaDetailsContent(
+         if (hasTrailerSection) put("trailers", trailerSectionFocusRequester)
+         if (detailFacts.isNotEmpty()) put("facts", factsFocus)
+         if (collection.isNotEmpty()) put("collection_section", collectionSectionFocusRequester)
+-        if (hasMoreLikeThisSection) put("related", moreLikeSectionFocusRequester)
++        if (hasMoreLikeThisSection) put("related", viewAllFocus)
+         if (hasRatingsSection) put("ratings", ratingsContentFocusRequester)
+         if (meta.networks.isNotEmpty()) put("networks", networkSectionFocusRequester)
+     }
+@@ -2710,7 +2712,9 @@ private fun MetaDetailsContent(
+                         meta = meta,
+                         nextEpisode = nextEpisode,
+                         nextToWatch = nextToWatch,
+-                        onDownloadMovie = if (isSeries) null else onDownload?.let { { it(null) } },
++                        onDownloadMovie = onDownload?.takeIf { !isSeries || heroVideo != null }?.let { download ->
++                            { download(if (isSeries) heroVideo else null) }
++                        },
+                         onPlayClick = { if (shufflePoolEmpty) showRandomEpisodeOverlay = true else heroPlayClick() },
+                         isPlayEnabled = shufflePoolEmpty || isPlayEnabled,
+                         onPlayLongPress = if (!shufflePoolEmpty && isPlayEnabled && (showManualPlayOption || nextToWatch?.isResume == true)) {
+@@ -3059,7 +3063,7 @@ private fun MetaDetailsContent(
+             if (hasTrailerSection) {
+                 item(key = "trailers") {
+                     Column {
+-                        Text(strTabTrailer, style = MaterialTheme.typography.titleLarge)
++                        Text(strTabTrailer, modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl), style = MaterialTheme.typography.titleLarge)
+                         TrailerSection(
+                             trailers = meta.trailers,
+                             listState = trailerListState,
+@@ -3081,14 +3085,15 @@ private fun MetaDetailsContent(
+             if (detailFacts.isNotEmpty()) {
+                 item(key = "facts") {
+                     var focused by remember { mutableStateOf(false) }
+-                    Column(Modifier.fillMaxWidth().focusRequester(factsFocus).onFocusChanged { focused = it.isFocused }
++                    Column(Modifier.fillMaxWidth().padding(horizontal = NuvioTheme.spacing.xxxl).focusRequester(factsFocus).onFocusChanged { focused = it.isFocused }
+                         .border(1.dp, if (focused) NuvioTheme.colors.Primary else Color.Transparent, RoundedCornerShape(8.dp))
+-                        .focusable().padding(12.dp)) {
++                        .focusable().padding(vertical = 12.dp)) {
+                         Text(if (isTvShow) "Series Details" else "Movie Details", style = MaterialTheme.typography.titleLarge)
+                         detailFacts.forEach { (label, value) ->
+                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+-                                Text(label)
+-                                Text(value)
++                                Text(label, modifier = Modifier.weight(0.4f))
++                                Text(value, modifier = Modifier.weight(0.6f),
++                                    textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                             }
+                             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                         }
+@@ -3130,9 +3135,10 @@ private fun MetaDetailsContent(
+             if (hasMoreLikeThisSection) {
+                 item(key = "related") {
+                     Column {
+-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                        Row(Modifier.fillMaxWidth().padding(horizontal = NuvioTheme.spacing.xxxl), verticalAlignment = Alignment.CenterVertically) {
+                             Text(strTabMoreLikeThis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                             RelatedGridButton(meta.id, moreLikeThis, moreLikeThisSource == MoreLikeThisSource.TMDB,
++                                modifier = Modifier.focusRequester(viewAllFocus).focusProperties { down = moreLikeSectionFocusRequester },
+                                 load = loadRelatedPage, select = { onNavigateToDetail(it.id, it.apiType, null) })
+                         }
+                         MoreLikeThisSection(
+@@ -3141,6 +3147,7 @@ private fun MetaDetailsContent(
+                             sourceLabel = moreLikeThisSourceLabel,
+                             posterCardCornerRadius = posterCardCornerRadiusDp.dp,
+                             sectionFocusRequester = moreLikeSectionFocusRequester,
++                            upFocusRequester = viewAllFocus,
+                             restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) pendingRestoreMoreLikeItemId else null,
+                             restoreFocusToken = if (pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) restoreFocusToken else 0,
+                             blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.MORE_LIKE_THIS,
+@@ -3170,6 +3177,7 @@ private fun MetaDetailsContent(
+                     EpisodeRatingsSection(
+                         episodes = meta.videos,
+                         ratings = visibleEpisodeImdbRatings,
++                        loadSeasonScores = loadSeasonScores,
+                         isLoading = isEpisodeRatingsLoading,
+                         error = episodeRatingsError,
+                         title = strTabRatings,
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+index 280cbb2..9e7d5a3 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsViewModel.kt
+@@ -1626,7 +1626,32 @@ class MetaDetailsViewModel @Inject constructor(
+         }
+     }
+ 
++    private val requestedScores = mutableSetOf<Pair<String, Int>>()
++
++    fun fillSeasonScores(meta: Meta, season: Int) {
++        val known = _uiState.value.episodeImdbRatings
++        if (meta.videos.none { it.season == season && it.episode?.let { n -> (season to n) !in known } == true }) return
++        val request = meta.id to season
++        if (!requestedScores.add(request)) return
++        viewModelScope.launch {
++            try {
++                val id = tmdbService.ensureTmdbId(meta.id, "tv", fallbackImdbId = meta.imdbId)
++                    ?.toIntOrNull() ?: return@launch
++                val scores = tmdbService.seasonScores(id, season)
++                if (scores.isNotEmpty()) _uiState.update { state ->
++                    if (state.meta?.id != meta.id) state
++                    else state.copy(episodeImdbRatings = scores + state.episodeImdbRatings, episodeRatingsError = null)
++                }
++            } catch (cancelled: CancellationException) {
++                throw cancelled
++            } catch (_: Exception) {
++                requestedScores.remove(request)
++            }
++        }
++    }
++
+     private fun loadEpisodeRatingsAsync(meta: Meta) {
++        requestedScores.clear()
+         episodeRatingsJob?.cancel()
+ 
+         val isSeries = meta.type == ContentType.SERIES || meta.type == ContentType.TV || isSeriesLikeType(meta.apiType)
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt
+index 54832a8..47748a8 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/RelatedGridButton.kt
+@@ -27,10 +27,10 @@ private fun RelatedButton(text: String, click: () -> Unit) {
+ }
+ 
+ @Composable
+-internal fun RelatedGridButton(id: String, initial: List<MetaPreview>, paged: Boolean,
++internal fun RelatedGridButton(id: String, initial: List<MetaPreview>, paged: Boolean, modifier: Modifier,
+     load: suspend (Int) -> List<MetaPreview>, select: (MetaPreview) -> Unit) {
+     var open by remember(id, paged) { mutableStateOf(false) }
+-    androidx.tv.material3.Button(onClick = { open = true }) {
++    androidx.tv.material3.Button(modifier = modifier, onClick = { open = true }) {
+         androidx.tv.material3.Text("View all")
+     }
+     if (!open) return
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
+index 703bff1..2f5082d 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
+@@ -11,7 +11,7 @@ internal fun actionNeighbor(order: List<String>, hidden: Set<String>, id: String
+ 
+ internal object ButtonOrder {
+     var edit: () -> Unit = {}
+-    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Disc titles", "Episodes", "Party", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Anime4K", "Skip intro", "Auto next")
++    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Disc titles", "Episodes", "Party", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Skip intro", "Auto next")
+     var order by mutableStateOf(defaults)
+     var hidden by mutableStateOf(emptySet<String>())
+     var limit by mutableStateOf(5)
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+index 57b7d8d..b4cd459 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+@@ -68,8 +68,6 @@ internal fun quickKeys(
+         QuickKey(Icons.Filled.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
+             if (pictureAvailable) QuickPrefs.togglePicture()
+         },
+-        QuickKey(Icons.Filled.AutoAwesome, "Anime4K", if (pictureAvailable) AnimeOptions.labels[AnimeOptions.sharpness] else "Unavailable",
+-            pictureAvailable && AnimeOptions.sharpness > 0) { if (pictureAvailable) AnimeOptions.cycle() },
+         QuickKey(Icons.Filled.SkipNext, "Skip intro", state(intro), intro, introClick),
+         QuickKey(Icons.Filled.PlaylistPlay, "Auto next", state(next), next, nextClick)
+     ).filterNot { it.name in ButtonOrder.hidden }.sortedBy { ButtonOrder.order.indexOf(it.name) }

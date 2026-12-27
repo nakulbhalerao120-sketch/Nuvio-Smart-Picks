@@ -1,0 +1,248 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMediaItems.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMediaItems.android.kt
+index ebcc95d3a..4ef93b573 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMediaItems.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlaybackMediaItems.android.kt
+@@ -292,7 +292,6 @@ private fun inferMimeTypeFromDelimitedToken(value: String): String? =
+ 
+ internal fun probeMimeType(url: String, headers: Map<String, String>, stalkerMediaPolicy: com.nuvio.app.features.livetv.stalker.StalkerMediaPolicy? = null): String? {
+     if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+-<<<<<<< ours
+     if (stalkerMediaPolicy != null) {
+         return runCatching {
+             val request = okhttp3.Request.Builder().url(url).head().apply {
+@@ -303,9 +302,7 @@ internal fun probeMimeType(url: String, headers: Map<String, String>, stalkerMed
+             }
+         }.getOrNull()
+     }
+-=======
+     HlsParameterSetInitDataSource.videoFiles[url]?.let { return it }
+->>>>>>> theirs
+     val methods = listOf("HEAD", "GET")
+     methods.forEach { method ->
+         runCatching {
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt
+index f0783805b..8fcf1e652 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt
+@@ -601,18 +601,13 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
+             isLoading = playbackSnapshot.isLoading,
+             isEnded = playbackSnapshot.isEnded,
+         )
+-<<<<<<< ours
+         if (playbackSnapshot.isPlaying) LiveTvPlayback.onPlaying(activeSourceUrl)
+-        if (playbackSnapshot.isEnded) {
+-            flushWatchProgress(TrackingScrobbleAction.STOP, completionPercent = 100f)
+-=======
+         if (playbackSnapshot.isEnded || playbackSnapshot.endedEarly) {
+             // The end counts as 100%; a stream that died mid-way stops at its real position.
+             flushWatchProgress(
+                 TrackingScrobbleAction.STOP,
+                 completionPercent = 100f.takeIf { playbackSnapshot.isEnded },
+             )
+->>>>>>> theirs
+             previousIsPlaying = false
+             pendingSeekScrobbleRestart = false
+             return@LaunchedEffect
+@@ -1312,13 +1307,8 @@ private fun PlayerScreenRuntime.retryServerSourceAfterError(message: String?): B
+         externalSubtitles = playback.subtitles
+         activeSourceUrl = playback.url
+         activeSourceHeaders = playback.headers
+-<<<<<<< ours
+         activeStalkerMediaPolicy = null
+-        activeInitialPositionMs = savedPositionMs
+-        activeInitialProgressFraction = null
+-=======
+         continueFrom(reachedPositionMs)
+->>>>>>> theirs
+     }
+     return true
+ }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
+index a97ca61b9..9a989932b 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimePlaybackActions.kt
+@@ -24,12 +24,9 @@ import com.nuvio.app.features.livetv.record.LiveTvRecorder
+ import kotlinx.coroutines.NonCancellable
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+-<<<<<<< ours
+ import org.jetbrains.compose.resources.getString
+ import nuvio.composeapp.generated.resources.player_error_stream_ended_early
+-=======
+ import kotlinx.coroutines.withTimeoutOrNull
+->>>>>>> theirs
+ import nuvio.composeapp.generated.resources.Res
+ import nuvio.composeapp.generated.resources.player_engine_switching_automatic_message
+ import nuvio.composeapp.generated.resources.player_engine_switching_manual_message
+@@ -47,14 +44,9 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
+     playbackKey: PlaybackKey = activePlaybackKey,
+ ): Boolean {
+     if (playbackKey != activePlaybackKey) return false
+-<<<<<<< ours
+     val rated = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
+     val reported = guardAbruptEnd(rated, playbackKey)
+-    playbackSnapshot = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
+-=======
+-    val reported = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
+     val timed = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
+->>>>>>> theirs
+         reported.copy(durationMs = playbackSnapshot.durationMs)
+     } else {
+         reported
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt
+index 9bc61d24a..0b285b113 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt
+@@ -120,13 +120,8 @@ private fun PlayerScreenRuntime.restartServerStream(
+         externalSubtitles = playback.subtitles
+         activeSourceUrl = playback.url
+         activeSourceHeaders = playback.headers
+-<<<<<<< ours
+         activeStalkerMediaPolicy = null
+-        activeInitialPositionMs = positionMs
+-        activeInitialProgressFraction = null
+-=======
+         continueFrom(reachedPositionMs)
+->>>>>>> theirs
+         trackPreferenceRestoreApplied = false
+     }
+ }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ProviderFilterRow.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ProviderFilterRow.kt
+index f0b6a0e24..560afa83a 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ProviderFilterRow.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/ProviderFilterRow.kt
+@@ -70,17 +70,13 @@ internal fun ProviderFilterRow(
+         )
+     },
+ ) {
+-<<<<<<< ours
+     val addonGroups = androidx.compose.runtime.remember(groups) {
+-        val actual = groups.filter { it.streams.isNotEmpty() || it.isLoading }
++        val actual = groups.chipGroups().filter { it.streams.isNotEmpty() || it.isLoading }
+         val nights = actual.flatMap { it.streams }.groupBy { it.maniaNight() }
+         (1..2).mapNotNull { n ->
+             nights[n]?.let { AddonStreamGroup("Night $n", "wm:$n", it) }
+         } + actual
+     }
+-=======
+-    val addonGroups = groups.chipGroups().filter { it.streams.isNotEmpty() || it.isLoading }
+->>>>>>> theirs
+     LaunchedEffect(addonGroups, selectedFilter) {
+         if (selectedFilter != null && addonGroups.none { it.addonId == selectedFilter }) {
+             onFilterSelected(null)
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
+index ba90c912d..66de111bb 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamModels.kt
+@@ -35,16 +35,13 @@ data class StreamItem(
+     val externalSubtitles: List<StreamSubtitle> = emptyList(),
+     val badges: List<StreamBadge> = emptyList(),
+     val serverTarget: ServerPlaybackTarget? = null,
+-<<<<<<< ours
+     /** Local provider reference. Resolves only when played; never contains a portal session. */
+     val stalkerSourceId: String? = null,
+     val stalkerStream: com.nuvio.stalker.StalkerStreamRef? = null,
+     /** Ephemeral, internal-player-only context; excluded from every cache and external player. */
+     val stalkerMediaPolicy: com.nuvio.app.features.livetv.stalker.StalkerMediaPolicy? = null,
+-=======
+     /** A built-in Usenet result's label: the name its settings give, or its indexer's. Results are filtered by it. */
+     val usenetLabel: String? = null,
+->>>>>>> theirs
+     /** True when [url] was produced by Nuvio's own debrid resolver, not returned by the add-on. */
+     val debridResolved: Boolean = false,
+     /** Catalog identity for downloading this specific provider copy from the stream selector. */
+@@ -349,9 +346,7 @@ data class AddonStreamGroup(
+     val displayName: String? = null,
+ )
+ 
+-<<<<<<< ours
+ enum class StreamsSourceNotice { AddonsRetrying, AddonsFailed }
+-=======
+ /**
+  * The groups the source chips offer: built-in Usenet's results split by their labels, one chip per
+  * indexer unless the settings give Usenet one name. The list of all results keeps its group whole,
+@@ -368,7 +363,6 @@ fun List<AddonStreamGroup>.chipGroups(): List<AddonStreamGroup> = flatMap { grou
+             isLoading = group.isLoading)
+     }
+ }
+->>>>>>> theirs
+ 
+ enum class StreamsEmptyStateReason {
+     NoAddonsInstalled,
+@@ -402,19 +396,14 @@ data class StreamsUiState(
+     val smartAutoPlaySearch: SmartAutoPlaySearch? = null,
+ ) {
+     val filteredGroups: List<AddonStreamGroup>
+-<<<<<<< ours
+         get() {
+             val night = nightFilter(selectedFilter)
+             if (night != 0) return groups.mapNotNull { g ->
+                 val matches = g.streams.filter { it.maniaNight() == night }
+                 if (matches.isEmpty()) null else g.copy(streams = matches)
+             }
+-            return if (selectedFilter == null) groups else groups.filter { it.addonId == selectedFilter }
++            return if (selectedFilter == null) groups else groups.chipGroups().filter { it.addonId == selectedFilter }
+         }
+-=======
+-        get() = if (selectedFilter == null) groups
+-                else groups.chipGroups().filter { it.addonId == selectedFilter }
+->>>>>>> theirs
+ 
+     val allStreams: List<StreamItem>
+         get() = filteredGroups.flatMap { it.streams }
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+index e6df2fb29..768ec6ac9 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamsScreen.kt
+@@ -1012,22 +1012,11 @@ private fun LazyListScope.streamSection(
+                         NuvioToastController.show(torrentNotSupportedText)
+                     }
+                 },
+-<<<<<<< ours
+                 onLongClick = if (downloadMode) null else {
+                     {
+-                        if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate) {
++                        if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate || stream.needsServerPreparation) {
+                             onStreamLongPress(stream)
+                         }
+-=======
+-                onLongClick = {
+-                    if (
+-                        stream.playableDirectUrl != null ||
+-                        stream.shouldOpenExternally ||
+-                        stream.isAddonDebridCandidate ||
+-                        stream.needsServerPreparation
+-                    ) {
+-                        onStreamLongPress(stream)
+->>>>>>> theirs
+                     }
+                 },
+             )
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt
+index dfcc757cc..e0337ec97 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/trakt/TraktAuthRepository.kt
+@@ -127,22 +127,17 @@ object TraktAuthRepository : TrackingAuthProvider {
+         return _uiState.value
+     }
+ 
+-<<<<<<< ours
+     /** Trakt's PKCE apps have no client secret, so only the client ID is required. */
+     fun hasRequiredCredentials(): Boolean = TraktConfig.CLIENT_ID.isNotBlank()
+ 
+     fun authFlow(): TraktAuthFlow =
+         selectTraktAuthFlow(TraktConfig.REDIRECT_URI, traktLoopbackReceiverSupported)
+-=======
++
+     internal fun currentAccountKey(): String? {
+         val state = authState
+         return state.userSlug?.takeIf(String::isNotBlank) ?: state.username?.takeIf(String::isNotBlank)
+     }
+ 
+-    fun hasRequiredCredentials(): Boolean =
+-        TraktConfig.CLIENT_ID.isNotBlank() && TraktConfig.CLIENT_SECRET.isNotBlank()
+->>>>>>> theirs
+-
+     /**
+      * Starts Trakt sign-in. For the loopback flow this returns the authorize URL to open in
+      * the browser; for the device-code flow it requests a code (shown by the UI) and returns null.
