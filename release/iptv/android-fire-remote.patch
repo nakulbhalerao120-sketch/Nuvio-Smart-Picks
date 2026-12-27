@@ -1,0 +1,93 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt
+index 0def4f52b..7a31c3c25 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ButtonOrder.kt
+@@ -11,7 +11,7 @@ internal fun actionNeighbor(order: List<String>, hidden: Set<String>, id: String
+ 
+ internal object ButtonOrder {
+     var edit: () -> Unit = {}
+-    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Episodes", "Speed", "Aspect ratio", "External player", "Stream info", "Video settings", "Submit intro", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Skip intro", "Auto next")
++    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Episodes", "Speed", "Aspect ratio", "External player", "Stream info", "Video settings", "Submit intro", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Auto next")
+     var order by mutableStateOf(defaults)
+     var hidden by mutableStateOf(emptySet<String>())
+     var limit by mutableStateOf(5)
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
+index 0af5c6662..da2cd68db 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControlActions.kt
+@@ -82,14 +82,6 @@ internal fun PlayerToolbar(
+                 onClick = onSwitchEngineClick,
+             )
+         }
+-        if (onPartyClick != null) {
+-            PlayerAction(
+-                description = stringResource(Res.string.party_title),
+-                icon = Icons.Rounded.Groups,
+-                onClick = onPartyClick,
+-                tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
+-            )
+-        }
+         PlayerAction(
+             description = stringResource(
+                 if (isLocked) Res.string.compose_player_unlock_controls else Res.string.compose_player_lock_controls,
+@@ -149,13 +141,8 @@ internal fun PlayerControlActions(
+         onStreamInfoClick = onStreamInfoClick,
+         onSubmitIntroClick = onSubmitIntroClick,
+     )
+-    val hasOverflow = actions.size > ButtonOrder.limit || shortcuts.size > 2
+-    var expanded by remember(hasOverflow) { mutableStateOf(false) }
+     val scrollState = rememberScrollState()
+     val startOffset = 0.dp
+-    LaunchedEffect(expanded, scrollState.maxValue) {
+-        if (!expanded) scrollState.scrollTo(0)
+-    }
+     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+         Row(
+             modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerTimelineContentInset),
+@@ -171,7 +158,6 @@ internal fun PlayerControlActions(
+                 },
+                 verticalAlignment = Alignment.CenterVertically,
+             ) {
+-                val visible = actions.take(if (expanded) actions.size else ButtonOrder.limit)
+                 @Composable fun standard(action: PlayerControlAction) {
+                     LabeledAction(action.description, "", false, action.icon, action.painter, action.iconSize,
+                         action.onLongClick?.let { hold -> { onInteraction(); hold() } }) {
+@@ -185,18 +171,14 @@ internal fun PlayerControlActions(
+                         key.press()
+                     }
+                 }
+-                visible.take(3).forEach { standard(it) }
+-                shortcuts.take(2).forEach { shortcut(it) }
+-                if (expanded) shortcuts.drop(2).forEach { shortcut(it) }
+-                visible.drop(3).forEach { standard(it) }
+-            }
+-            if (hasOverflow) {
+-                LabeledAction(if (expanded) "Less" else "More", "", false,
+-                    if (expanded) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+-                    null, 24.dp) {
+-                    expanded = !expanded
+-                    onInteraction()
+-                }
++                actions.sortedBy { when (it.buttonId) {
++                    "Subtitles" -> 0
++                    "Audio" -> 1
++                    "Aspect ratio" -> 2
++                    else -> 3
++                } }.forEach { standard(it) }
++                shortcuts.sortedBy { if (it.name == "Night mode" || it.name == "Video enhance") 0 else 1 }
++                    .take((15 - actions.size).coerceAtLeast(0)).forEach { shortcut(it) }
+             }
+             Box(
+                 modifier = Modifier.height(48.dp).widthIn(min = 48.dp).clickable(
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+index 71c9528a6..5fcbeeff3 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+@@ -68,7 +68,6 @@ internal fun quickKeys(
+         QuickKey(Icons.Rounded.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
+             if (pictureAvailable) QuickPrefs.togglePicture()
+         },
+-        QuickKey(Icons.Rounded.SkipNext, "Skip intro", state(intro), intro, introClick),
+         QuickKey(Icons.Rounded.PlaylistPlay, "Auto next", state(next), next, nextClick)
+     ).filterNot { it.name in ButtonOrder.hidden }.sortedBy { ButtonOrder.order.indexOf(it.name) }
+ }

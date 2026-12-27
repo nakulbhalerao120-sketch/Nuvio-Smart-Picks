@@ -1,0 +1,860 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 17b38c8..a4d7dc8 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -41,7 +41,7 @@
+         android:maxSdkVersion="29"
+         tools:ignore="ScopedStorage" />
+     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+-        android:maxSdkVersion="29" />
++        android:maxSdkVersion="32" />
+ 
+     <uses-feature
+         android:name="android.hardware.touchscreen"
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt
+index ad9cb26..04077dd 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ondemand/PlaylistDownloadFolderPicker.kt
+@@ -80,6 +80,19 @@ internal fun PlaylistDownloadFolderPicker(
+             }
+         }
+     }
++    // Fire OS 8 also checks the Files and media runtime permission. It is
++    // never sufficient on its own for browsing arbitrary writable folders.
++    fun openDriveSettings() {
++        if (DriveFolders.hasAccess(context)) { problem = null; browse = true }
++        else if (DriveFolders.openAccessSettings(context)) waitingForAccess = true
++        else problem = context.getString(R.string.iptv_od_no_file_settings)
++    }
++    val requestMedia = androidx.activity.compose.rememberLauncherForActivityResult(
++        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
++    ) { granted ->
++        if (granted || DriveFolders.hasAccess(context)) openDriveSettings()
++        else problem = context.getString(R.string.iptv_od_no_access)
++    }
+     val requestStorage = androidx.activity.compose.rememberLauncherForActivityResult(
+         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+     ) { granted ->
+@@ -94,8 +107,19 @@ internal fun PlaylistDownloadFolderPicker(
+         val listener = LifecycleEventObserver { _, event ->
+             if (waitingForAccess && event == Lifecycle.Event.ON_RESUME) {
+                 waitingForAccess = false
+-                if (DriveFolders.hasAccess(context)) { problem = null; browse = true }
+-                else problem = context.getString(R.string.iptv_od_allow_files)
++                scope.launch {
++                    // Settings can finish before the updated app-op reaches this process.
++                    repeat(6) {
++                        if (DriveFolders.hasAccess(context)) {
++                            problem = null
++                            browse = true
++                            return@launch
++                        }
++                        kotlinx.coroutines.delay(150)
++                    }
++                    problem = context.getString(R.string.iptv_od_allow_files) + " " +
++                        "Select This Device below to download without all-files access."
++                }
+             }
+         }
+         lifecycle.addObserver(listener)
+@@ -140,8 +164,11 @@ internal fun PlaylistDownloadFolderPicker(
+                     else if (android.os.Build.VERSION.SDK_INT < 30) {
+                         requestStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                     }
+-                    else if (DriveFolders.openAccessSettings(context)) waitingForAccess = true
+-                    else problem = context.getString(R.string.iptv_od_no_file_settings)
++                    else if (android.os.Build.VERSION.SDK_INT in 30..32 &&
++                        android.os.Build.MANUFACTURER.equals("Amazon", true) &&
++                        context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED
++                    ) requestMedia.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
++                    else openDriveSettings()
+                 })
+             }
+             network?.let { choice ->
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvGuideScreen.kt b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvGuideScreen.kt
+index 0aa3630..25c7144 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvGuideScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvGuideScreen.kt
+@@ -5215,8 +5215,16 @@ internal fun LiveTextField(
+             .padding(horizontal = 14.dp, vertical = 12.dp)
+     ) {
+         if (value.isEmpty()) LiveText(hint, color = NuvioTheme.colors.TextTertiary)
++        var editing by remember { mutableStateOf(false) }
++        val remoteKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
++        androidx.compose.runtime.LaunchedEffect(editing) {
++            if (editing) {
++                androidx.compose.runtime.withFrameNanos { }
++                remoteKeyboard?.show()
++            }
++        }
+         BasicTextField(
+-            value = value,
++            readOnly = !editing, value = value,
+             onValueChange = onValueChange,
+             singleLine = true,
+             textStyle = TextStyle(color = NuvioTheme.colors.TextPrimary, fontSize = 16.sp),
+@@ -5232,7 +5240,16 @@ internal fun LiveTextField(
+             modifier = Modifier
+                 .fillMaxWidth()
+                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+-                .onFocusChanged { focused = it.isFocused }
++                .onFocusChanged { focused = it.isFocused; if (!focused) editing = false }
++                .onPreviewKeyEvent { event ->
++                    val key = event.nativeKeyEvent
++                    if (key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || key.keyCode == android.view.KeyEvent.KEYCODE_ENTER) {
++                        if (key.action == android.view.KeyEvent.ACTION_UP) {
++                            if (editing) remoteKeyboard?.show() else editing = true
++                        }
++                        true
++                    } else false
++                }
+         )
+     }
+ }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+index 159b6eb..cc61913 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+@@ -70,7 +70,14 @@ internal fun EpisodeToolbar(
+             verticalAlignment = Alignment.CenterVertically) {
+             var active by remember { mutableStateOf(false) }
+             val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+-            BasicTextField(value = query, onValueChange = change, singleLine = true,
++            var editing by remember { mutableStateOf(false) }
++        androidx.compose.runtime.LaunchedEffect(editing) {
++            if (editing) {
++                androidx.compose.runtime.withFrameNanos { }
++                keyboard?.show()
++            }
++        }
++        BasicTextField(readOnly = !editing, value = query, onValueChange = change, singleLine = true,
+                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                     showKeyboardOnFocus = false, imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+@@ -78,11 +85,11 @@ internal fun EpisodeToolbar(
+                 cursorBrush = androidx.compose.ui.graphics.SolidColor(ink),
+                 modifier = Modifier.weight(1f).then(searchModifier).onFocusChanged {
+                     active = it.hasFocus
+-                    if (!active) keyboard?.hide()
++                    if (!active) { editing = false; keyboard?.hide() }
+                 }.onPreviewKeyEvent {
+                     val key = it.nativeKeyEvent
+                     if (key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || key.keyCode == android.view.KeyEvent.KEYCODE_ENTER) {
+-                        if (key.action == android.view.KeyEvent.ACTION_UP) keyboard?.show()
++                        if (key.action == android.view.KeyEvent.ACTION_UP) { if (editing) keyboard?.show() else editing = true }
+                         true
+                     } else false
+                 }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+index bdff255..32b1124 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -1742,8 +1742,10 @@ private fun MetaDetailsContent(
+         }
+     }
+ 
++    val seasonIndex = 1 + listOf(meta.networks.isNotEmpty(), meta.productionCompanies.isNotEmpty(),
++        meta.castMembers.isNotEmpty() || meta.cast.isNotEmpty(), meta.trailers.any { it.playbackKey != null }).count { it }
+     suspend fun scrollToEpisodeRow() {
+-        listState.scrollToItem(1)
++        listState.scrollToItem(seasonIndex)
+         val episodesItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "episodes" }
+         if (episodesItem != null && seasonTabsHeightPx > 0 && episodesRowHeightPx > 0) {
+             val distance = detailPageBringIntoViewSpec.calculateScrollDistance(
+@@ -2241,6 +2243,7 @@ private fun MetaDetailsContent(
+     ).mapNotNull { (label, value) -> value?.takeIf { it.isNotBlank() }?.let { label to it } }
+     val factsFocus = remember { FocusRequester() }
+     val sectionFocus = buildMap<String, FocusRequester> {
++        if (isSeries && meta.networks.isNotEmpty()) put("networks", networkSectionFocusRequester)
+         if (meta.productionCompanies.isNotEmpty()) put("production", productionSectionFocusRequester)
+         if (hasCastSection) put("cast", castSectionFocusRequester)
+         if (hasTrailerSection) put("trailers", trailerSectionFocusRequester)
+@@ -2248,7 +2251,7 @@ private fun MetaDetailsContent(
+         if (collection.isNotEmpty()) put("collection_section", collectionSectionFocusRequester)
+         if (hasMoreLikeThisSection) put("related", viewAllFocus)
+         if (hasRatingsSection) put("ratings", ratingsContentFocusRequester)
+-        if (meta.networks.isNotEmpty()) put("networks", networkSectionFocusRequester)
++        if (!isSeries && meta.networks.isNotEmpty()) put("networks", networkSectionFocusRequester)
+     }
+     val commentsItemIndex = 1 + sectionFocus.size + (if (isSeries && seasons.isNotEmpty())
+         if (seasons.size == 1 && meta.apiType.equals("other", true)) 1 else 2 else 0)
+@@ -2664,7 +2667,7 @@ private fun MetaDetailsContent(
+                             return when {
+                                 name == "hero" -> heroPlayButtonFocusRequester
+                                 name == "season_tabs" -> selectedSeasonFocusRequester
+-                                name.startsWith("episodes_") ->
++                                name == "episodes" || name.startsWith("episodes_") ->
+                                     seasonDownFocusRequester ?: selectedSeasonFocusRequester
+                                 name in sectionFocus -> sectionFocus[name]
+                                 name == "trakt_comments" -> when {
+@@ -2782,6 +2785,111 @@ private fun MetaDetailsContent(
+                 }
+             }
+ 
++            fun androidx.compose.foundation.lazy.LazyListScope.networkRow() {
++                item(key = "networks") {
++                    CompanyLogosSection(
++                        title = stringResource(R.string.detail_section_network),
++                        companies = meta.networks,
++                        listState = networkLogosListState,
++                        restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
++                        restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
++                        lastFocusedCompanyId = { lastFocusedNetworkCompanyId },
++                        onLastFocusedCompanyIdChange = { lastFocusedNetworkCompanyId = it },
++                        onRestoreFocusHandled = { clearPendingRestore() },
++                        onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
++
++                        sectionFocusRequester = networkSectionFocusRequester,
++                        allowPageScroll = ::allowCompanyPageScroll,
++                        windowResetKey = meta.id,
++                        onCompanyClick = { company ->
++                            company.tmdbId?.let { entityId ->
++                                markCompanyRestore(entityId)
++                                onNavigateToTmdbEntityBrowse("network", entityId, company.name, meta.apiType)
++                            }
++                        }
++                    )
++                }
++            }
++            if (isSeries && meta.networks.isNotEmpty()) networkRow()
++            if (meta.productionCompanies.isNotEmpty()) {
++                item(key = "production") {
++                    CompanyLogosSection(
++                        title = stringResource(R.string.detail_section_production),
++                        companies = meta.productionCompanies,
++                        listState = productionLogosListState,
++                        restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
++                        restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
++                        lastFocusedCompanyId = { lastFocusedProductionCompanyId },
++                        onLastFocusedCompanyIdChange = { lastFocusedProductionCompanyId = it },
++                        onRestoreFocusHandled = { clearPendingRestore() },
++                        onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
++
++                        sectionFocusRequester = productionSectionFocusRequester,
++                        allowPageScroll = ::allowCompanyPageScroll,
++                        windowResetKey = meta.id,
++                        onCompanyClick = { company ->
++                            company.tmdbId?.let { entityId ->
++                                markCompanyRestore(entityId)
++                                onNavigateToTmdbEntityBrowse("company", entityId, company.name, meta.apiType)
++                            }
++                        }
++                    )
++                }
++            }
++            if (hasCastSection) {
++                item(key = "cast") {
++                    CastSection(
++                        cast = normalCastMembers,
++                        listState = castRowListState,
++                        title = strTabCast,
++                        leadingCast = directorWriterMembers,
++                        sectionFocusRequester = castSectionFocusRequester,
++                        restorePersonId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
++                        restoreFocusToken = if (pendingRestoreType == RestoreTarget.CAST_MEMBER) restoreFocusToken else 0,
++                        blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.CAST_MEMBER,
++                        lastFocusedPersonKey = { lastFocusedCastKey },
++                        onLastFocusedPersonKeyChange = { lastFocusedCastKey = it },
++                        onRestoreFocusHandled = {
++                            clearPendingRestore()
++                        },
++                        onCastMemberFocused = {
++                            restorePinnedDetailPageIfNudge()
++                        },
++                        windowResetKey = meta.id,
++                        onCastMemberClick = { member ->
++                            member.tmdbId?.let { id ->
++                                markCastMemberRestore(id)
++                                val preferCrew = member.character.equals("Creator", ignoreCase = true) ||
++                                    member.character.equals("Director", ignoreCase = true) ||
++                                    member.character.equals("Writer", ignoreCase = true)
++                                onNavigateToCastDetail(id, member.name, preferCrew)
++                            }
++                        }
++                    )
++                }
++            }
++            if (hasTrailerSection) {
++                item(key = "trailers") {
++                    Column {
++                        Text(strTabTrailer, modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl), style = MaterialTheme.typography.titleLarge)
++                        TrailerSection(
++                            trailers = meta.trailers,
++                            listState = trailerListState,
++                            posterCardCornerRadius = posterCardCornerRadiusDp.dp,
++                            sectionFocusRequester = trailerSectionFocusRequester,
++                            restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.ytId else null,
++                            restoreFocusToken = restoreSharedTrailerFocusToken,
++                            lastFocusedTrailerId = { lastFocusedTrailerId },
++                            onLastFocusedTrailerIdChange = { lastFocusedTrailerId = it },
++                            onRestoreFocusHandled = onSharedTrailerFocusRestored,
++                            windowResetKey = meta.id,
++                            onTrailerClick = { trailer ->
++                                onSharedTrailerSelected(trailer)
++                            }
++                        )
++                    }
++                }
++            }
+             // Season tabs and episodes for series
+             val showSeasonTabs = isSeries && seasons.isNotEmpty() && !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true))
+             val showEpisodesRow = isSeries && seasons.isNotEmpty()
+@@ -2796,7 +2904,7 @@ private fun MetaDetailsContent(
+                                 native.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+                                     native.action == KeyEvent.ACTION_DOWN &&
+                                     native.repeatCount == 0 &&
+-                                    focusHeroFromOffscreen()
++                                    (seasonIndex == 1 && focusHeroFromOffscreen())
+                             }
+                     ) {
+                         SeasonTabs(
+@@ -2808,7 +2916,7 @@ private fun MetaDetailsContent(
+                             },
+                             onSeasonLongPress = { seasonOptionsDialogSeason = it },
+                             selectedTabFocusRequester = selectedSeasonFocusRequester,
+-                            upFocusRequester = heroPlayFocusRequester,
++                            upFocusRequester = heroPlayFocusRequester.takeIf { seasonIndex == 1 },
+                             downFocusRequester = if (searchable) searchFocus else seasonDownFocusRequester,
+                             isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE &&
+                                 !awaitingEntryEpisodeFocus && !returnEpisodeRowPending,
+@@ -2884,7 +2992,7 @@ private fun MetaDetailsContent(
+                                         native.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+                                         native.action == KeyEvent.ACTION_DOWN &&
+                                         native.repeatCount == 0 &&
+-                                        focusHeroFromOffscreen()
++                                        (seasonIndex == 1 && focusHeroFromOffscreen())
+                                 }
+                                 .episodeRowFocusLanding(
+                                     landingFocusRequester = rowLandingFocusRequester,
+@@ -2926,7 +3034,7 @@ private fun MetaDetailsContent(
+                                 onOpenEpisodeComments = episodeCommentsClick,
+                                 showOpenEpisodeComments = shouldShowCommentsSection,
+                                 onMarkPreviousEpisodesWatched = onMarkPreviousEpisodesWatched,
+-                                upFocusRequester = if (searchable) searchFocus else if (showSeasonTabs) selectedSeasonFocusRequester else heroPlayFocusRequester,
++                                upFocusRequester = if (searchable) searchFocus else if (showSeasonTabs) selectedSeasonFocusRequester else heroPlayFocusRequester.takeIf { seasonIndex == 1 },
+                                 downFocusRequester = episodesDownFocusRequester,
+                                 episodeFocusRequesters = rowEpisodeFocusRequesters,
+                                 onSeasonEdgeReached = onSeasonEdgeReached@{ direction ->
+@@ -2960,7 +3068,7 @@ private fun MetaDetailsContent(
+                                 onEpisodeFocused = { episodeId ->
+                                     lastFocusedEpisodeIdBySeason[rowSeason] = episodeId
+                                     if (lastDetailDpadKey == KeyEvent.KEYCODE_DPAD_UP && !showSeasonTabs) {
+-                                        val episodeListItemIndex = 1 + if (showSeasonTabs) 1 else 0
++                                        val episodeListItemIndex = seasonIndex + if (showSeasonTabs) 1 else 0
+                                         val episodeItem = listState.layoutInfo.visibleItemsInfo
+                                             .firstOrNull { it.index == episodeListItemIndex }
+                                         if (episodeItem == null || episodeItem.offset < 0) {
+@@ -3003,85 +3111,6 @@ private fun MetaDetailsContent(
+         }
+ 
+ 
+-            if (meta.productionCompanies.isNotEmpty()) {
+-                item(key = "production") {
+-                    CompanyLogosSection(
+-                        title = stringResource(R.string.detail_section_production),
+-                        companies = meta.productionCompanies,
+-                        listState = productionLogosListState,
+-                        restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+-                        restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                        lastFocusedCompanyId = { lastFocusedProductionCompanyId },
+-                        onLastFocusedCompanyIdChange = { lastFocusedProductionCompanyId = it },
+-                        onRestoreFocusHandled = { clearPendingRestore() },
+-                        onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
+-
+-                        sectionFocusRequester = productionSectionFocusRequester,
+-                        allowPageScroll = ::allowCompanyPageScroll,
+-                        windowResetKey = meta.id,
+-                        onCompanyClick = { company ->
+-                            company.tmdbId?.let { entityId ->
+-                                markCompanyRestore(entityId)
+-                                onNavigateToTmdbEntityBrowse("company", entityId, company.name, meta.apiType)
+-                            }
+-                        }
+-                    )
+-                }
+-            }
+-            if (hasCastSection) {
+-                item(key = "cast") {
+-                    CastSection(
+-                        cast = normalCastMembers,
+-                        listState = castRowListState,
+-                        title = strTabCast,
+-                        leadingCast = directorWriterMembers,
+-                        sectionFocusRequester = castSectionFocusRequester,
+-                        restorePersonId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
+-                        restoreFocusToken = if (pendingRestoreType == RestoreTarget.CAST_MEMBER) restoreFocusToken else 0,
+-                        blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.CAST_MEMBER,
+-                        lastFocusedPersonKey = { lastFocusedCastKey },
+-                        onLastFocusedPersonKeyChange = { lastFocusedCastKey = it },
+-                        onRestoreFocusHandled = {
+-                            clearPendingRestore()
+-                        },
+-                        onCastMemberFocused = {
+-                            restorePinnedDetailPageIfNudge()
+-                        },
+-                        windowResetKey = meta.id,
+-                        onCastMemberClick = { member ->
+-                            member.tmdbId?.let { id ->
+-                                markCastMemberRestore(id)
+-                                val preferCrew = member.character.equals("Creator", ignoreCase = true) ||
+-                                    member.character.equals("Director", ignoreCase = true) ||
+-                                    member.character.equals("Writer", ignoreCase = true)
+-                                onNavigateToCastDetail(id, member.name, preferCrew)
+-                            }
+-                        }
+-                    )
+-                }
+-            }
+-            if (hasTrailerSection) {
+-                item(key = "trailers") {
+-                    Column {
+-                        Text(strTabTrailer, modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl), style = MaterialTheme.typography.titleLarge)
+-                        TrailerSection(
+-                            trailers = meta.trailers,
+-                            listState = trailerListState,
+-                            posterCardCornerRadius = posterCardCornerRadiusDp.dp,
+-                            sectionFocusRequester = trailerSectionFocusRequester,
+-                            restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.ytId else null,
+-                            restoreFocusToken = restoreSharedTrailerFocusToken,
+-                            lastFocusedTrailerId = { lastFocusedTrailerId },
+-                            onLastFocusedTrailerIdChange = { lastFocusedTrailerId = it },
+-                            onRestoreFocusHandled = onSharedTrailerFocusRestored,
+-                            windowResetKey = meta.id,
+-                            onTrailerClick = { trailer ->
+-                                onSharedTrailerSelected(trailer)
+-                            }
+-                        )
+-                    }
+-                }
+-            }
+             if (detailFacts.isNotEmpty()) {
+                 item(key = "facts") {
+                     var focused by remember { mutableStateOf(false) }
+@@ -3186,31 +3215,7 @@ private fun MetaDetailsContent(
+                     )
+                 }
+             }
+-            if (meta.networks.isNotEmpty()) {
+-                item(key = "networks") {
+-                    CompanyLogosSection(
+-                        title = stringResource(R.string.detail_section_network),
+-                        companies = meta.networks,
+-                        listState = networkLogosListState,
+-                        restoreCompanyId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) pendingRestoreCompanyId else null,
+-                        restoreFocusToken = if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) restoreFocusToken else 0,
+-                        lastFocusedCompanyId = { lastFocusedNetworkCompanyId },
+-                        onLastFocusedCompanyIdChange = { lastFocusedNetworkCompanyId = it },
+-                        onRestoreFocusHandled = { clearPendingRestore() },
+-                        onCompanyFocused = { overflow -> onCompanyRowFocused(overflow) },
+-
+-                        sectionFocusRequester = networkSectionFocusRequester,
+-                        allowPageScroll = ::allowCompanyPageScroll,
+-                        windowResetKey = meta.id,
+-                        onCompanyClick = { company ->
+-                            company.tmdbId?.let { entityId ->
+-                                markCompanyRestore(entityId)
+-                                onNavigateToTmdbEntityBrowse("network", entityId, company.name, meta.apiType)
+-                            }
+-                        }
+-                    )
+-                }
+-            }
++            if (!isSeries && meta.networks.isNotEmpty()) networkRow()
+             if (shouldShowCommentsSection) {
+                 item(key = "trakt_comments", contentType = "horizontal_row") {
+                     CommentsSection(
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
+index 2f5082d..39581f8 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ButtonOrder.kt
+@@ -11,7 +11,7 @@ internal fun actionNeighbor(order: List<String>, hidden: Set<String>, id: String
+ 
+ internal object ButtonOrder {
+     var edit: () -> Unit = {}
+-    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Disc titles", "Episodes", "Party", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Skip intro", "Auto next")
++    val defaults = listOf("Next episode", "Subtitles", "Audio", "Chapters", "Sources", "Disc titles", "Episodes", "Night mode", "Volume boost", "Dialogue boost", "Sleep timer", "Video enhance", "Auto next")
+     var order by mutableStateOf(defaults)
+     var hidden by mutableStateOf(emptySet<String>())
+     var limit by mutableStateOf(5)
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+index c596062..f2a135b 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+@@ -372,7 +372,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
+     }
+ 
+     private var quickVoice = false
+-    private var quickPicture = false
++    private var quickPicture: Boolean? = null
+     private var quickSharp = 0
+     private fun quickFilters(voice: Boolean, picture: Boolean, sharp: Int) {
+         if (quickVoice != voice) runCatching {
+@@ -381,7 +381,8 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
+             quickVoice = voice
+         }
+         if (quickPicture != picture) runCatching {
+-            mpv.setPropertyDouble("contrast", if (picture) 15.0 else 0.0)
++            mpv.setPropertyString("contrast", if (picture) "15" else "0")
++            mpv.setPropertyString("saturation", if (picture) "12" else "0")
+             quickPicture = picture
+         }
+         if (quickSharp != sharp) runCatching {
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
+index 8c221c4..08be08b 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
+@@ -1275,6 +1275,9 @@ internal fun PlayerRuntimeController.initializePlayer(
+                 ShortcutEffects.register(it, AnimeOptions.matches(currentVideoId, metaGenres, metaCountry) && AnimeOptions.enabled,
+                     combinedEffects.filterIsInstance<com.nuvio.tv.libass.media.effect.AssVideoEffectAsync>())
+             }
++            if (!tunnelingActive && QuickPrefs.picture) {
++                combinedEffects.add(0, androidx.media3.effect.Contrast(0.15f))
++            }
+             if (combinedEffects.isNotEmpty()) _exoPlayer?.setVideoEffects(combinedEffects)
+             _exoPlayer?.apply {
+                 val audioAttributes = AudioAttributes.Builder()
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+index ab15c4f..927c383 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+@@ -703,7 +703,7 @@ fun PlayerScreen(
+         }
+     }
+     LaunchedEffect(uiState.showStreamInfoOverlay, uiState.showControls, uiState.showMoreDialog) {
+-        if (!uiState.showStreamInfoOverlay && uiState.showControls && uiState.showMoreDialog && restoreStreamInfoFocus) {
++        if (!uiState.showStreamInfoOverlay && uiState.showControls && restoreStreamInfoFocus) {
+             delay(250)
+             runCatching { streamInfoFocusRequester.requestFocus() }
+             restoreStreamInfoFocus = false
+@@ -1686,7 +1686,7 @@ fun PlayerScreen(
+         val quickMpv = viewModel.controller.mpvView
+         if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) {
+             LaunchedEffect(quickMpv, QuickPrefs.voice, QuickPrefs.picture, AnimeOptions.sharpness) {
+-                quickMpv?.applyQuick()
++                viewModel.controller.mpvView?.applyQuick()
+             }
+         } else {
+             viewModel.exoPlayer?.let { ShortcutEffects.Bind(it) }
+@@ -3296,7 +3296,7 @@ private fun PlayerControlsOverlay(
+             ) {
+                 Row(
+                     modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
++                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                     verticalAlignment = Alignment.CenterVertically
+                 ) {
+                     val hasEpisodeContext = uiState.currentSeason != null && uiState.currentEpisode != null
+@@ -3313,6 +3313,7 @@ private fun PlayerControlsOverlay(
+                         iconPainter = if (canPause) customPausePainter else customPlayPainter,
+                         contentDescription = if (canPause) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
+                         onClick = onPlayPause,
++                        onLongClick = { ButtonOrder.edit() },
+                         focusRequester = playPauseFocusRequester,
+                         upFocusRequester = progressUpTarget,
+                         onDownKey = onHideControls,
+@@ -3330,10 +3331,24 @@ private fun PlayerControlsOverlay(
+                             contentColor = if (key.active) Color(0xFF70C5FF) else Color.White
+                         )
+                     }
+-                    shortcuts.take(2).forEach { shortcut(it) }
+-                    ButtonOrder.order.forEach { button ->
++
++                    val core = listOf("Subtitles", "Audio", "Aspect ratio")
++                    (core + ButtonOrder.order.filterNot { it in core }).forEach { button ->
+                         if (button !in ButtonOrder.hidden) androidx.compose.runtime.key(button) {
+                             when (button) {
++                                "Aspect ratio" -> {
++                            ControlButton(
++                                icon = Icons.Default.AspectRatio,
++                                iconPainter = customAspectPainter,
++                                contentDescription = stringResource(R.string.cd_aspect_ratio),
++                                onClick = {
++                                    onToggleAspectRatio()
++                                },
++                                upFocusRequester = progressUpTarget,
++                                onDownKey = onHideControls,
++                                onFocused = onResetHideTimer
++                            )
++                                }
+                                 "Next episode" -> {
+                                     if (showNextEpisodeButton) {
+                                         ControlButton(
+@@ -3422,119 +3437,76 @@ private fun PlayerControlsOverlay(
+                                         )
+                                     }
+                                 }
+-                                "Party" -> {
+-                                    if (onShowPartyPanel != null) {
+-                                        ControlButton(
+-                                            icon = Icons.Rounded.Groups,
+-                                            contentDescription = stringResource(R.string.party_title),
+-                                            onClick = onShowPartyPanel,
+-                                            upFocusRequester = progressUpTarget,
+-                                            onDownKey = onHideControls,
+-                                            onFocused = onResetHideTimer,
+-                                            contentColor = if (partyActive) NuvioTheme.colors.Secondary else Color.White
+-                                        )
+-                                    }
+-                                }
+                                 else -> Unit
+                             }
+                         }
+                     }
+ 
+-                    val moreDialogRtl = isRtlLayout()
+-                    AnimatedVisibility(
+-                        visible = uiState.showMoreDialog,
+-                        enter = slideInHorizontally(
+-                            animationSpec = tween(NuvioMotion.tokens.durations.fast),
+-                            initialOffsetX = { (it / 2).towardEnd(moreDialogRtl) }
+-                        ) + fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
+-                        exit = slideOutHorizontally(
+-                            animationSpec = tween(160),
+-                            targetOffsetX = { (it / 2).towardEnd(moreDialogRtl) }
+-                        ) + fadeOut(animationSpec = tween(160))
+-                    ) {
+-                        Row(
+-                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
+-                            verticalAlignment = Alignment.CenterVertically
+-                        ) {
+-                            shortcuts.drop(2).forEach { shortcut(it) }
+-                            ControlButton(
+-                                icon = Icons.Default.Speed,
+-                                contentDescription = stringResource(R.string.cd_playback_speed),
+-                                onClick = {
+-                                    onShowSpeedDialog()
+-                                },
+-                                upFocusRequester = progressUpTarget,
+-                                onDownKey = onHideControls,
+-                                onFocused = onResetHideTimer
+-                            )
+-                            ControlButton(
+-                                icon = Icons.Default.AspectRatio,
+-                                iconPainter = customAspectPainter,
+-                                contentDescription = stringResource(R.string.cd_aspect_ratio),
+-                                onClick = {
+-                                    onToggleAspectRatio()
+-                                },
+-                                upFocusRequester = progressUpTarget,
+-                                onDownKey = onHideControls,
+-                                onFocused = onResetHideTimer
+-                            )
+-                            ControlButton(
+-                                icon = Icons.Default.SwapHoriz,
+-                                contentDescription = stringResource(R.string.cd_switch_player_engine),
+-                                onClick = { showEngineSwitchConfirm = true },
+-                                upFocusRequester = progressUpTarget,
+-                                onDownKey = onHideControls,
+-                                onFocused = onResetHideTimer
+-                            )
+-                            onOpenInExternalPlayer?.let { openInExternalPlayer ->
+-                                ControlButton(
+-                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+-                                    contentDescription = stringResource(R.string.cd_open_external_player),
+-                                    onClick = openInExternalPlayer,
+-                                    upFocusRequester = progressUpTarget,
+-                                    onDownKey = onHideControls,
+-                                    onFocused = onResetHideTimer
+-                                )
+-                            }
+-                            ControlButton(
+-                                icon = Icons.Default.Info,
+-                                contentDescription = stringResource(R.string.cd_stream_info),
+-                                onClick = {
+-                                    onShowStreamInfo()
+-                                },
+-                                focusRequester = streamInfoFocusRequester,
+-                                upFocusRequester = progressUpTarget,
+-                                onDownKey = onHideControls,
+-                                onFocused = onResetHideTimer
+-                            )
+-                            if (uiState.playbackIssueReportsEnabled) {
+-                                ReportControlButton(
+-                                    reportId = uiState.playbackIssueReportId,
+-                                    showReportId = reportCodeVisible,
+-                                    onClick = onReportPlaybackIssue,
+-                                    enabled = uiState.playbackIssueReportStatus != PlaybackIssueReportStatus.Sending &&
+-                                        uiState.playbackIssueReportStatus != PlaybackIssueReportStatus.Sent,
+-                                    upFocusRequester = progressUpTarget,
+-                                    onDownKey = onHideControls,
+-                                    onFocused = onResetHideTimer
+-                                )
+-                            }
+-                        }
++                    ControlButton(
++                        icon = Icons.Default.Speed,
++                        contentDescription = stringResource(R.string.cd_playback_speed),
++                        onClick = {
++                            onShowSpeedDialog()
++                        },
++                        upFocusRequester = progressUpTarget,
++                        onDownKey = onHideControls,
++                        onFocused = onResetHideTimer
++                    )
++                    ControlButton(
++                        icon = Icons.Default.SwapHoriz,
++                        contentDescription = stringResource(R.string.cd_switch_player_engine),
++                        onClick = { showEngineSwitchConfirm = true },
++                        upFocusRequester = progressUpTarget,
++                        onDownKey = onHideControls,
++                        onFocused = onResetHideTimer
++                    )
++                    onOpenInExternalPlayer?.let { openInExternalPlayer ->
++                        ControlButton(
++                            icon = Icons.AutoMirrored.Filled.OpenInNew,
++                            contentDescription = stringResource(R.string.cd_open_external_player),
++                            onClick = openInExternalPlayer,
++                            upFocusRequester = progressUpTarget,
++                            onDownKey = onHideControls,
++                            onFocused = onResetHideTimer
++                        )
+                     }
+-
+                     ControlButton(
+-                        icon = if (uiState.showMoreDialog) {
+-                            Icons.AutoMirrored.Filled.KeyboardArrowLeft
+-                        } else {
+-                            Icons.AutoMirrored.Filled.KeyboardArrowRight
++                        icon = Icons.Default.Info,
++                        contentDescription = stringResource(R.string.cd_stream_info),
++                        onClick = {
++                            onShowStreamInfo()
+                         },
+-                        contentDescription = if (uiState.showMoreDialog) stringResource(R.string.cd_close_more_actions) else stringResource(R.string.cd_more_actions),
+-                        onClick = onToggleMoreActions,
+-                        onLongClick = { ButtonOrder.edit() },
++                        focusRequester = streamInfoFocusRequester,
+                         upFocusRequester = progressUpTarget,
+                         onDownKey = onHideControls,
+                         onFocused = onResetHideTimer
+                     )
++                    if (uiState.playbackIssueReportsEnabled) {
++                        ReportControlButton(
++                            reportId = uiState.playbackIssueReportId,
++                            showReportId = reportCodeVisible,
++                            onClick = onReportPlaybackIssue,
++                            enabled = uiState.playbackIssueReportStatus != PlaybackIssueReportStatus.Sending &&
++                                uiState.playbackIssueReportStatus != PlaybackIssueReportStatus.Sent,
++                            upFocusRequester = progressUpTarget,
++                            onDownKey = onHideControls,
++                            onFocused = onResetHideTimer
++                        )
++                    }
++                    val occupied = 5 + listOf(
++                        hasSubtitleControl && "Subtitles" !in ButtonOrder.hidden,
++                        hasAudioControl && "Audio" !in ButtonOrder.hidden,
++                        "Sources" !in ButtonOrder.hidden,
++                        showNextEpisodeButton && "Next episode" !in ButtonOrder.hidden,
++                        uiState.chapters.isNotEmpty() && !isLivePlayback && "Chapters" !in ButtonOrder.hidden,
++                        uiState.discTitles.size > 1 && uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER && "Disc titles" !in ButtonOrder.hidden,
++                        hasEpisodeContext && "Episodes" !in ButtonOrder.hidden,
++                        onOpenInExternalPlayer != null, uiState.playbackIssueReportsEnabled
++                    ).count { it }
++                    shortcuts.sortedBy { when (it.name) {
++                        "Night mode", "Video enhance" -> 0
++                        else -> 1
++                    } }.take((15 - occupied).coerceAtLeast(0)).forEach { shortcut(it) }
+                 }
+ 
+                 // Right side - Time display only
+@@ -3717,7 +3689,7 @@ private fun ControlButton(
+         onLongClick = onLongClick,
+         enabled = enabled,
+         modifier = Modifier
+-            .size(NuvioTheme.spacing.xxxl)
++            .size(44.dp)
+             .then(
+                 if (focusRequester != null) Modifier.focusRequester(focusRequester)
+                 else Modifier
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+index b4cd459..189b38e 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+@@ -68,7 +68,6 @@ internal fun quickKeys(
+         QuickKey(Icons.Filled.Tune, "Video enhance", if (pictureAvailable) state(QuickPrefs.picture) else "Unavailable", pictureAvailable && QuickPrefs.picture) {
+             if (pictureAvailable) QuickPrefs.togglePicture()
+         },
+-        QuickKey(Icons.Filled.SkipNext, "Skip intro", state(intro), intro, introClick),
+         QuickKey(Icons.Filled.PlaylistPlay, "Auto next", state(next), next, nextClick)
+     ).filterNot { it.name in ButtonOrder.hidden }.sortedBy { ButtonOrder.order.indexOf(it.name) }
+ }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
+index ef10fdc..279c37f 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
+@@ -58,7 +58,7 @@ internal object ShortcutEffects {
+             onDispose { player.removeListener(listener); clear() }
+         }
+         val pipeline = pipelines[player] ?: return
+-        var changed by remember(player) { mutableStateOf(false) }
++        var changed by remember(player) { mutableStateOf(QuickPrefs.picture) }
+         LaunchedEffect(player, QuickPrefs.picture, AnimeOptions.sharpness) {
+             if (!changed && !QuickPrefs.picture && AnimeOptions.sharpness == 0) return@LaunchedEffect
+             val list = mutableListOf<Effect>()
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
+index 64b8f6c..b00264f 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
+@@ -311,9 +311,11 @@ fun SearchScreen(
+             speechRecognizer?.destroy()
+         }
+     }
++    var searchEditing by remember { mutableStateOf(false) }
+     var dictationStart by remember { mutableStateOf<String?>(null) }
+     val launchVoiceSearch: () -> Unit = {
+         if (android.os.Build.MANUFACTURER.equals("Amazon", true) || speechRecognizer == null) {
++            searchEditing = true
+             dictationStart = uiState.query
+             searchFocusRequester.requestFocus()
+             coroutineScope.launch {
+@@ -787,6 +789,8 @@ fun SearchScreen(
+                     isVoiceListening = isVoiceListening,
+                     voiceRmsLevel = voiceRmsLevel,
+                     onVoiceSearch = launchVoiceSearch,
++                    editing = searchEditing,
++                    setEditing = { searchEditing = it },
+                     onMoveToResults = {
+                         // D-pad down from the text field is the user's confirmation that the
+                         // live-search results are useful, even before a particular card opens.
+@@ -1367,6 +1371,8 @@ private fun RecentSearchesSection(
+ 
+ @Composable
+ private fun SearchInputField(
++    editing: Boolean,
++    setEditing: (Boolean) -> Unit,
+     modifier: Modifier = Modifier,
+     query: String,
+     canMoveToResults: Boolean,
+@@ -1542,8 +1548,14 @@ private fun SearchInputField(
+             fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+         }
+ 
++        androidx.compose.runtime.LaunchedEffect(editing) {
++            if (editing) {
++                androidx.compose.runtime.withFrameNanos { }
++                keyboardController?.show()
++            }
++        }
+         OutlinedTextField(
+-            value = fieldValue,
++            readOnly = !editing, value = fieldValue,
+             onValueChange = { newValue ->
+                 val isImeResetOnFocus = newValue.text.isEmpty() && fieldValue.text.isNotEmpty() &&
+                     SystemClock.uptimeMillis() - focusGainedAtMs < IME_FOCUS_RESET_WINDOW_MS
+@@ -1560,6 +1572,7 @@ private fun SearchInputField(
+                 }
+                 .onFocusChanged { focusState ->
+                     if (focusState.isFocused) focusGainedAtMs = SystemClock.uptimeMillis()
++                    if (!focusState.isFocused) setEditing(false)
+                     onSearchFieldFocusChanged(focusState.isFocused)
+                 }
+                 .onPreviewKeyEvent { keyEvent ->
+@@ -1571,7 +1584,7 @@ private fun SearchInputField(
+                     }
+                     when (keyEvent.nativeKeyEvent.keyCode) {
+                         KeyEvent.KEYCODE_DPAD_CENTER -> {
+-                            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) keyboardController?.show()
++                            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) { if (editing) keyboardController?.show() else setEditing(true) }
+                             return@onPreviewKeyEvent true
+                         }
+                         KeyEvent.KEYCODE_ENTER,
