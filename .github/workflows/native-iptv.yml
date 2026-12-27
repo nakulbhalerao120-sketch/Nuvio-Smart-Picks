@@ -7,7 +7,7 @@ on:
         default: false
         description: Build the official Android beta for Smart Picks
   push:
-    branches: [feature/full-iptv, feature/sports-priority, main]
+    branches: [feature/full-iptv, feature/sports-priority, main, integration/fire-playback-recovery]
     paths: [release/iptv/**, .github/workflows/native-iptv.yml]
 permissions:
   contents: read
