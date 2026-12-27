@@ -190,15 +190,7 @@ index 279c37f..8e148ae 100644
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt
-@@ -145,6 +145,7 @@
-         val initialResumePercent = pendingResumeProgress
-             ?.takeIf { initialResumePosition <= 0L && it.isPercentOnlyResume() }
-             ?.progressPercent
-+            ?.takeIf { it > 0 && it < 100 }
-         mpvLastRequestedStartPositionMs = initialResumePosition.coerceAtLeast(0L)
-         mpvLastRequestedStartPercent = initialResumePercent
-         view.setMedia(url, effectiveHeaders, initialResumePosition, initialResumePercent)
-@@ -589,7 +590,7 @@
+@@ -589,7 +589,7 @@
          else -> queuedPosition.coerceAtLeast(0L)
      }
  
@@ -207,7 +199,7 @@ diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeContr
          _uiState.update { it.copy(pendingSeekPosition = null) }
          pendingResumeProgress = null
          return
-@@ -611,9 +612,9 @@
+@@ -611,9 +611,9 @@
      view.seekToMs(target)
      view.setSubtitleDelayMs(mpvSubtitleDelayMs(state.subtitleDelayMs))
      view.setAudioDelayMs(state.audioDelayMs)
@@ -223,28 +215,28 @@ diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeContr
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-@@ -223,6 +223,24 @@
- ) {
-     val uiState by viewModel.uiState.collectAsState()
-     val playerBadges = rememberPlayerBadges(viewModel, uiState)
-+    val recovered = remember(viewModel, uiState.currentVideoId) { androidx.compose.runtime.mutableStateOf(false) }
-+    val recoveryContext = LocalContext.current
-+    val recoveryOwner = LocalLifecycleOwner.current
-+    LaunchedEffect(uiState.currentStreamUrl, uiState.currentVideoId, uiState.internalPlayerEngine, uiState.isBuffering) {
-+        if (recovered.value || uiState.isLive || !uiState.isBuffering ||
-+            uiState.currentStreamUrl.isNullOrBlank() ||
-+            uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER) return@LaunchedEffect
-+        kotlinx.coroutines.delay(25000L)
-+        val latest = viewModel.uiState.value
-+        if (latest.isBuffering && !latest.isPlaying && !latest.playbackEnded && latest.error == null &&
-+            latest.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER &&
-+            !viewModel.controller.hasRenderedFirstFrame &&
-+            recoveryOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-+            recovered.value = true
-+            android.widget.Toast.makeText(recoveryContext, "Playback stalled. Trying ExoPlayer.", android.widget.Toast.LENGTH_SHORT).show()
-+            viewModel.onEvent(PlayerEvent.OnSwitchInternalPlayerEngine)
+@@ -1685,6 +1685,24 @@
+         val introOn by viewModel.quickIntro.collectAsState(initial = false)
+         val quickMpv = viewModel.controller.mpvView
++        val recovered = remember(viewModel, uiState.currentVideoId) { androidx.compose.runtime.mutableStateOf(false) }
++        val recoveryContext = LocalContext.current
++        val recoveryOwner = LocalLifecycleOwner.current
++        LaunchedEffect(uiState.currentStreamUrl, uiState.currentVideoId, uiState.internalPlayerEngine, uiState.isBuffering) {
++            if (recovered.value || uiState.isLive || !uiState.isBuffering ||
++                uiState.currentStreamUrl.isNullOrBlank() ||
++                uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER) return@LaunchedEffect
++            kotlinx.coroutines.delay(25000L)
++            val latest = viewModel.uiState.value
++            if (latest.isBuffering && !latest.isPlaying && !latest.playbackEnded && latest.error == null &&
++                latest.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER &&
++                !viewModel.controller.hasRenderedFirstFrame &&
++                recoveryOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
++                recovered.value = true
++                android.widget.Toast.makeText(recoveryContext, "Playback stalled. Trying ExoPlayer.", android.widget.Toast.LENGTH_SHORT).show()
++                viewModel.onEvent(PlayerEvent.OnSwitchInternalPlayerEngine)
++            }
 +        }
-+    }
-     val partyState by viewModel.party.state.collectAsState()
-     val partyPlayback by viewModel.party.playback.collectAsState()
-     val partyAvailable by viewModel.party.available.collectAsState()
+         if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) {
+             LaunchedEffect(quickMpv, QuickPrefs.voice, QuickPrefs.picture, AnimeOptions.sharpness) {
+                 viewModel.controller.mpvView?.applyQuick()
+             }
