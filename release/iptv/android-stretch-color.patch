@@ -1,0 +1,138 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+index 4d5fcc2..3a3abe7 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt
+@@ -803,7 +803,7 @@ private fun ExoPlayerSurface(
+         }
+ 
+         if (!playerSettings.tunnelingEnabled && !continuousLive && clearKeys.isNullOrBlank()) {
+-            combinedEffects.addAll(0, ShortcutEffects.pictureEffects(QuickPrefs.picture))
++            combinedEffects.addAll(0, ShortcutEffects.pictureEffects())
+             ShortcutEffects.register(player, animeContent && AnimeOptions.enabled, combinedEffects.filterIsInstance<com.nuvio.tv.libass.media.effect.AssVideoEffectAsync>())
+         }
+         if (combinedEffects.isNotEmpty()) player.setVideoEffects(combinedEffects)
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt
+index 888d58e..fd66ef1 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/ShortcutEffects.kt
+@@ -10,13 +10,33 @@ import androidx.media3.exoplayer.ExoPlayer
+ import java.util.WeakHashMap
+ 
+ internal object ShortcutEffects {
+-    fun pictureEffects(preset: PicturePreset): List<Effect> = buildList {
+-        if (preset != PicturePreset.OFF) {
+-            add(androidx.media3.effect.Contrast(preset.contrast / 100f))
+-            if (preset.saturation != 0) add(androidx.media3.effect.HslAdjustment.Builder().adjustSaturation(preset.saturation.toFloat()).build())
++    // Media3 passes linear RGB. Keep a separate BT.2020 transform for HDR
++    // and never clamp its highlights to the SDR range.
++    private fun colors(hdr: Boolean): List<FloatArray> {
++        val weights = if (hdr) floatArrayOf(.2627f, .6780f, .0593f) else floatArrayOf(.2126f, .7152f, .0722f)
++        return PicturePreset.entries.map { preset ->
++            val gain = 1f + preset.contrast * (if (hdr) .01f else .016f)
++            val saturation = 1f + preset.saturation * (if (hdr) .012f else .018f)
++            val pivot = if (hdr) .04f else .14f
++            FloatArray(16).apply {
++                for (c in 0..2) for (r in 0..2) {
++                    this[c * 4 + r] = gain * (weights[c] * (1f - saturation) + if (c == r) saturation else 0f)
++                }
++                for (r in 0..2) this[12 + r] = pivot * (1f - gain)
++                this[15] = 1f
++            }
+         }
+     }
+ 
++    private object LiveColor : androidx.media3.effect.RgbMatrix {
++        private val sdr = colors(false)
++        private val hdr = colors(true)
++        override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray =
++            (if (useHdr) hdr else sdr)[QuickPrefs.renderPreset.ordinal]
++    }
++
++    fun pictureEffects(): List<Effect> = listOf(LiveColor)
++
+     private data class Pipeline(val upscale: Boolean, val subtitles: List<java.lang.ref.WeakReference<Effect>>)
+     private val pipelines = WeakHashMap<ExoPlayer, Pipeline>()
+     fun register(player: ExoPlayer, upscale: Boolean, subtitles: List<Effect>) {
+@@ -65,12 +85,12 @@ internal object ShortcutEffects {
+             onDispose { player.removeListener(listener); clear() }
+         }
+         val pipeline = pipelines[player] ?: return
+-        var changed by remember(player) { mutableStateOf(QuickPrefs.picture != PicturePreset.OFF) }
+-        LaunchedEffect(player, QuickPrefs.picture, AnimeOptions.sharpness) {
+-            if (!changed && QuickPrefs.picture == PicturePreset.OFF && AnimeOptions.sharpness == 0) return@LaunchedEffect
++        var changed by remember(player) { mutableStateOf(false) }
++        LaunchedEffect(player, AnimeOptions.sharpness) {
++            if (!changed && AnimeOptions.sharpness == 0) return@LaunchedEffect
+             val list = mutableListOf<Effect>()
+             list.addAll(AnimeShaders.exoVideoEffects(context, pipeline.upscale, AnimeOptions.sharpness > 0))
+-            list.addAll(pictureEffects(QuickPrefs.picture))
++            list.addAll(pictureEffects())
+             list.addAll(pipeline.subtitles.mapNotNull { it.get() })
+             runCatching { player.setVideoEffects(list) }.onSuccess { changed = true }.onFailure {
+                 android.widget.Toast.makeText(context, "Video effects unavailable for this stream", android.widget.Toast.LENGTH_SHORT).show()
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
+index 5b4d7ab..1f38fb9 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsRepository.kt
+@@ -39,7 +39,7 @@ data class PlayerSettingsUiState(
+     val showPlayerLoadingStatus: Boolean = true,
+     val pauseOverlayEnabled: Boolean = true,
+     val showParentalGuide: Boolean = true,
+-    val resizeMode: PlayerResizeMode = PlayerResizeMode.Fit,
++    val resizeMode: PlayerResizeMode = PlayerResizeMode.Fill,
+     val holdToSpeedEnabled: Boolean = true,
+     val holdToSpeedValue: Float = 2f,
+     val touchGesturesEnabled: Boolean = true,
+@@ -163,7 +163,7 @@ object PlayerSettingsRepository {
+     private var showPlayerLoadingStatus = true
+     private var pauseOverlayEnabled = true
+     private var showParentalGuide = true
+-    private var resizeMode = PlayerResizeMode.Fit
++    private var resizeMode = PlayerResizeMode.Fill
+     private var holdToSpeedEnabled = true
+     private var holdToSpeedValue = 2f
+     private var touchGesturesEnabled = true
+@@ -273,7 +273,7 @@ object PlayerSettingsRepository {
+         showPlayerLoadingStatus = true
+         pauseOverlayEnabled = true
+         showParentalGuide = true
+-        resizeMode = PlayerResizeMode.Fit
++        resizeMode = PlayerResizeMode.Fill
+         holdToSpeedEnabled = true
+         holdToSpeedValue = 2f
+         touchGesturesEnabled = true
+@@ -379,7 +379,7 @@ object PlayerSettingsRepository {
+         showParentalGuide = PlayerSettingsStorage.loadShowParentalGuide() ?: true
+         resizeMode = PlayerSettingsStorage.loadResizeMode()
+             ?.let { runCatching { PlayerResizeMode.valueOf(it) }.getOrNull() }
+-            ?: PlayerResizeMode.Fit
++            ?: PlayerResizeMode.Fill
+         holdToSpeedEnabled = PlayerSettingsStorage.loadHoldToSpeedEnabled() ?: true
+         holdToSpeedValue = PlayerSettingsStorage.loadHoldToSpeedValue() ?: 2f
+         touchGesturesEnabled = PlayerSettingsStorage.loadTouchGesturesEnabled() ?: true
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+index ee958da..c857d0b 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+@@ -85,6 +85,10 @@ internal enum class PicturePreset(val label: String, val contrast: Int, val satu
+ }
+ 
+ internal object QuickPrefs {
++    // The GL thread must not depend on a Compose snapshot to pick up changes.
++    @kotlin.concurrent.Volatile
++    var renderPreset = PicturePreset.OFF
++        private set
+     var voice by mutableStateOf(false)
+         private set
+     var picture by mutableStateOf(PicturePreset.OFF)
+@@ -93,8 +97,9 @@ internal object QuickPrefs {
+     fun load(v: Boolean, p: String?, persist: (Boolean, String) -> Unit) {
+         voice = v
+         picture = PicturePreset.entries.firstOrNull { it.name == p } ?: PicturePreset.OFF
++        renderPreset = picture
+         save = persist
+     }
+     fun toggleVoice() { voice = !voice; save(voice, picture.name) }
+-    fun togglePicture() { picture = picture.next(); save(voice, picture.name) }
++    fun togglePicture() { picture = picture.next(); renderPreset = picture; save(voice, picture.name) }
+ }

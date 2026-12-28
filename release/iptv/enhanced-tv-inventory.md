@@ -304,3 +304,6 @@ Reviewed Enhanced 266a9aa114a5 PlayerEngine.android.kt and PlayerControls. Retai
 
 ### Fire TV playback recovery candidate
 Reviewed Enhanced PlayerEngine.android.kt at 266a9aa114a5. Install an SDR matrix before ExoPlayer preparation, preserve subtitle effects and skip HDR adjustment. Keep Enhanced Glass mobile-only. Guard terminal resume seeks and try the existing engine switch once after 25 seconds of foreground buffering before the first frame. Verify delayed, disconnected, resumed and completed VOD links, SDR changes while playing, HDR passthrough and subtitles on Fire hardware before calling this resolved.
+
+### TV 1271 / Android 194
+Reviewed Enhanced PlayerEngine.android.kt at 266a9aa114a5. Use native mpv keepaspect for Stretch. TV persists a separate libmpv aspect, mobile defaults to Fill for profiles without a saved choice. Reuse the current Video Enhance action and read a volatile preset on the Media3 render thread for BT.709 and BT.2020. Tunneling still bypasses processing. Verify local and streamed videos, toggling Fit and Stretch, HDR highlights and subtitle placement on hardware. Glass stays mobile only.
