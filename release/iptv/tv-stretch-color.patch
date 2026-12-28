@@ -1,0 +1,195 @@
+diff --git a/app/src/main/java/com/nuvio/tv/data/local/DeviceLocalPlayerPreferences.kt b/app/src/main/java/com/nuvio/tv/data/local/DeviceLocalPlayerPreferences.kt
+index 9749c75..0f608c6 100644
+--- a/app/src/main/java/com/nuvio/tv/data/local/DeviceLocalPlayerPreferences.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/DeviceLocalPlayerPreferences.kt
+@@ -48,6 +48,15 @@ class DeviceLocalPlayerPreferences @Inject constructor(
+     private val playerStatsHudActiveKey = booleanPreferencesKey("player_stats_hud_active")
+     private val releaseDecoderOnBackgroundKey = booleanPreferencesKey("release_decoder_on_background")
+ 
++    private val mpvAspectKey = stringPreferencesKey("mpv_aspect_v1")
++    val mpvAspect: Flow<AspectMode> = store.data.map { prefs ->
++        AspectMode.values().firstOrNull { it.name == prefs[mpvAspectKey] } ?: AspectMode.STRETCH
++    }
++
++    suspend fun setMpvAspect(mode: AspectMode) {
++        store.edit { it[mpvAspectKey] = mode.name }
++    }
++
+     val aspectMode: Flow<AspectMode> = store.data.map { prefs ->
+         prefs[aspectModeKey]?.let {
+             runCatching { AspectMode.valueOf(it) }.getOrDefault(AspectMode.ORIGINAL)
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+index 94a7017..5375989 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
+@@ -59,7 +59,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
+     private var hi10pGnextSoftwareFallbackActive = false
+     private var appliedHi10pGnextSoftwareFallback: Boolean? = null
+     private var cachedTrackList: MpvTrackListCache? = null
+-    private var currentAspectMode: AspectMode = AspectMode.ORIGINAL
++    private var currentAspectMode: AspectMode = AspectMode.STRETCH
+     private var pendingAspectRetryCount = 0
+     private var styledSubtitlesEnabled = false
+     private var lastAppliedSubtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings()
+@@ -535,6 +535,18 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
+     }
+ 
+     private fun applyAspectModeInternal(mode: AspectMode, allowRetry: Boolean) {
++        // Stretch the decoded picture once, without zooming or cropping the surface.
++        if (initialized) {
++            val stretch = mode == AspectMode.STRETCH
++            val applied = runCatching {
++                mpv.setPropertyString("keepaspect", if (stretch) "no" else "yes")
++            }.isSuccess
++            if (stretch && applied) {
++                scaleX = 1f
++                scaleY = 1f
++                return
++            }
++        }
+         val viewAspect = readViewAspectRatio(width, height)
+         val videoAspect = readVideoAspectRatio()
+         val scale = resolveAspectScale(
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
+index 7dc9899..e9464af 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
+@@ -382,7 +382,9 @@ internal fun PlayerRuntimeController.initializePlayer(
+                 startPositionMs = null
+             )
+             flushPendingPlaybackRawEventLines()
+-            val deviceAspectMode = deviceLocalPlayerPreferences.aspectMode.first()
++            val deviceAspectMode = if (effectiveInternalPlayerEngine == InternalPlayerEngine.MVP_PLAYER)
++                deviceLocalPlayerPreferences.mpvAspect.first()
++            else deviceLocalPlayerPreferences.aspectMode.first()
+             val tunneledSurfaceFill = deviceLocalPlayerPreferences.tunneledSurfaceFill.first()
+             _uiState.update {
+                 it.copy(
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerObservers.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerObservers.kt
+index ab89b7b..462884e 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerObservers.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerObservers.kt
+@@ -1149,7 +1149,7 @@ internal fun PlayerRuntimeController.observeDeviceLocalAspectMode() {
+             .distinctUntilChanged()
+             .collect { mode ->
+                 val currentState = _uiState.value
+-                if (currentState.aspectMode != mode) {
++                if (currentState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER && currentState.aspectMode != mode) {
+                     Log.d(
+                         PlayerRuntimeController.TAG,
+                         "Aspect mode restored from device-local prefs: ${currentState.aspectMode} -> $mode"
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt
+index b0e9f9a..ad4344d 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt
+@@ -2528,7 +2528,9 @@ fun PlayerRuntimeController.onEvent(
+             }
+             scope.launch {
+                 Log.d(PlayerRuntimeController.TAG, "Persisting aspect mode: $newMode")
+-                deviceLocalPlayerPreferences.setAspectMode(newMode)
++                if (state.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER)
++                    deviceLocalPlayerPreferences.setMpvAspect(newMode)
++                else deviceLocalPlayerPreferences.setAspectMode(newMode)
+             }
+             hideAspectRatioIndicatorJob?.cancel()
+             hideAspectRatioIndicatorJob = scope.launch {
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+index 09abd0f..19eddd0 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+@@ -85,6 +85,10 @@ internal enum class PicturePreset(val label: String, val contrast: Int, val satu
+ }
+ 
+ internal object QuickPrefs {
++    // The GL thread must not depend on a Compose snapshot to pick up changes.
++    @kotlin.concurrent.Volatile
++    var renderPreset = PicturePreset.OFF
++        private set
+     var voice by mutableStateOf(false)
+         private set
+     var picture by mutableStateOf(PicturePreset.OFF)
+@@ -93,8 +97,9 @@ internal object QuickPrefs {
+     fun load(v: Boolean, p: String?, persist: (Boolean, String) -> Unit) {
+         voice = v
+         picture = PicturePreset.entries.firstOrNull { it.name == p } ?: PicturePreset.OFF
++        renderPreset = picture
+         save = persist
+     }
+     fun toggleVoice() { voice = !voice; save(voice, picture.name) }
+-    fun togglePicture() { picture = picture.next(); save(voice, picture.name) }
++    fun togglePicture() { picture = picture.next(); renderPreset = picture; save(voice, picture.name) }
+ }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
+index 779802f..dd0da5a 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/ShortcutEffects.kt
+@@ -10,23 +10,29 @@ import androidx.media3.exoplayer.ExoPlayer
+ import java.util.WeakHashMap
+ 
+ internal object ShortcutEffects {
+-    // Install once before prepare. Preset changes only select an immutable matrix.
+-    private val matrices = PicturePreset.entries.map { preset ->
+-        val gain = 1f + preset.contrast / 100f
+-        val sat = 1f + preset.saturation / 100f
+-        val luma = floatArrayOf(.2126f, .7152f, .0722f)
+-        FloatArray(16).also { m ->
+-            for (c in 0..2) for (r in 0..2) {
+-                m[c * 4 + r] = gain * (luma[c] * (1f - sat) + (if (c == r) sat else 0f))
++    // Media3 passes linear RGB. Keep a separate BT.2020 transform for HDR
++    // and never clamp its highlights to the SDR range.
++    private fun colors(hdr: Boolean): List<FloatArray> {
++        val weights = if (hdr) floatArrayOf(.2627f, .6780f, .0593f) else floatArrayOf(.2126f, .7152f, .0722f)
++        return PicturePreset.entries.map { preset ->
++            val gain = 1f + preset.contrast * (if (hdr) .01f else .016f)
++            val saturation = 1f + preset.saturation * (if (hdr) .012f else .018f)
++            val pivot = if (hdr) .04f else .14f
++            FloatArray(16).apply {
++                for (c in 0..2) for (r in 0..2) {
++                    this[c * 4 + r] = gain * (weights[c] * (1f - saturation) + if (c == r) saturation else 0f)
++                }
++                for (r in 0..2) this[12 + r] = pivot * (1f - gain)
++                this[15] = 1f
+             }
+-            for (r in 0..2) m[12 + r] = .18f * (1f - gain)
+-            m[15] = 1f
+         }
+     }
+ 
+     private object LiveColor : androidx.media3.effect.RgbMatrix {
++        private val sdr = colors(false)
++        private val hdr = colors(true)
+         override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray =
+-            matrices[if (useHdr) PicturePreset.OFF.ordinal else QuickPrefs.picture.ordinal]
++            (if (useHdr) hdr else sdr)[QuickPrefs.renderPreset.ordinal]
+     }
+ 
+     fun pictureEffects(): List<Effect> = listOf(LiveColor)
+diff --git a/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt b/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
+index 506e89e..a5de781 100644
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
+@@ -4,6 +4,24 @@ import org.junit.Assert.*
+ import org.junit.Test
+ 
+ class ButtonOrderTest {
++    @Test fun colorChangesReachAnExistingRenderer() {
++        val matrix = ShortcutEffects.pictureEffects().single() as androidx.media3.effect.RgbMatrix
++        val seen = mutableSetOf<List<Float>>()
++        val hdr = mutableSetOf<List<Float>>()
++        val identity = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
++        QuickPrefs.load(false, "OFF") { _, _ -> }
++        for (preset in PicturePreset.entries) {
++            assertEquals(preset, QuickPrefs.picture)
++            seen.add(matrix.getMatrix(0L, false).toList())
++            hdr.add(matrix.getMatrix(1L, true).toList())
++            QuickPrefs.togglePicture()
++        }
++        assertEquals(PicturePreset.entries.size, seen.size)
++        assertEquals(PicturePreset.entries.size, hdr.size)
++        assertArrayEquals(identity, matrix.getMatrix(2L, false), 0f)
++        assertArrayEquals(identity, matrix.getMatrix(2L, true), 0f)
++    }
++
+     @Test fun shortcutCyclesAndMigration() {
+         assertEquals(listOf(3,6,9,0), listOf(0,3,6,9).map(::nextBoost))
+         assertEquals(listOf(15,30,45,60,0), listOf(0,15,30,45,60).map(::nextSleep))

@@ -161,6 +161,7 @@ jobs:
           git apply "../release/iptv/$TARGET-fire-details.patch"
           git apply "../release/iptv/$TARGET-fire-remote.patch"
           git apply "../release/iptv/$TARGET-fire-picture.patch"
+          git apply "../release/iptv/$TARGET-stretch-color.patch"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
