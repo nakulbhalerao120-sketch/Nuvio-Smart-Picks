@@ -20,7 +20,7 @@ index b69dd1b..037bab1 100644
 +            fireCreditVisible = true
 +            // Independent of animation completion, navigation and network readiness.
 +            lifecycleScope.launch {
-+                kotlinx.coroutines.delay(3000L)
++                kotlinx.coroutines.delay(6000L)
 +                fireCreditVisible = false
 +            }
 +        }
@@ -33,7 +33,7 @@ index b69dd1b..037bab1 100644
                      )
 +                    if (fireCreditVisible && splashPreference && motionScale?.scaleFactor != 0f) {
 +                        LaunchedEffect(Unit) {
-+                            kotlinx.coroutines.delay(2400L)
++                            kotlinx.coroutines.delay(5200L)
 +                            fireCreditVisible = false
 +                        }
 +                        com.nuvio.tv.ui.components.FireLaunchCredit(
@@ -71,16 +71,19 @@ diff --git a/app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt
 index 3fde1be..b7f3411 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt
-@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
+@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
  import androidx.compose.foundation.layout.height
  import androidx.compose.foundation.layout.size
  import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.foundation.layout.offset
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.semantics.clearAndSetSemantics
++import androidx.compose.ui.semantics.contentDescription
  import androidx.compose.runtime.remember
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
-@@ -128,3 +130,63 @@ fun StartupSplashScreen(
+@@ -128,3 +133,118 @@ fun StartupSplashScreen(
          }
      }
  }
@@ -91,11 +94,11 @@ index 3fde1be..b7f3411 100644
 +    val entrance = remember { androidx.compose.animation.core.Animatable(0f) }
 +    val opacity = remember { androidx.compose.animation.core.Animatable(1f) }
 +    LaunchedEffect(Unit) {
-+        entrance.animateTo(1f, androidx.compose.animation.core.tween(760))
++        entrance.animateTo(1f, androidx.compose.animation.core.tween(1050))
 +    }
 +    LaunchedEffect(Unit) {
-+        kotlinx.coroutines.delay(2050)
-+        opacity.animateTo(0f, androidx.compose.animation.core.tween(350))
++        kotlinx.coroutines.delay(4720)
++        opacity.animateTo(0f, androidx.compose.animation.core.tween(480))
 +    }
 +    Box(
 +        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value }
@@ -116,31 +119,86 @@ index 3fde1be..b7f3411 100644
 +
 +@Composable
 +private fun LaunchCredit() {
-+    val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
++    val label = remember { androidx.compose.animation.core.Animatable(0f) }
++    val title = remember { androidx.compose.animation.core.Animatable(0f) }
++    val light = remember { androidx.compose.animation.core.Animatable(0f) }
++    val exit = remember { androidx.compose.animation.core.Animatable(0f) }
++    val white = androidx.compose.ui.graphics.Color.White
++    val accent = androidx.tv.material3.MaterialTheme.colorScheme.primary.let { if (it.red > .88f && it.green > .88f && it.blue > .88f) androidx.compose.ui.graphics.Color(0xFF2196F3) else it }
 +    LaunchedEffect(Unit) {
-+        kotlinx.coroutines.delay(650)
-+        reveal.animateTo(1f, androidx.compose.animation.core.tween(510))
-+        kotlinx.coroutines.delay(840)
-+        reveal.animateTo(0f, androidx.compose.animation.core.tween(300))
++        kotlinx.coroutines.delay(520)
++        label.animateTo(1f, androidx.compose.animation.core.tween(650))
++    }
++    LaunchedEffect(Unit) {
++        kotlinx.coroutines.delay(850)
++        title.animateTo(1f, androidx.compose.animation.core.tween(800))
++    }
++    LaunchedEffect(Unit) {
++        kotlinx.coroutines.delay(1720)
++        light.animateTo(1f, androidx.compose.animation.core.tween(1050, easing = androidx.compose.animation.core.LinearEasing))
++    }
++    LaunchedEffect(Unit) {
++        kotlinx.coroutines.delay(4420)
++        exit.animateTo(1f, androidx.compose.animation.core.tween(540))
 +    }
 +    androidx.compose.foundation.layout.Column(
-+        modifier = Modifier.offset(y = 112.dp).graphicsLayer {
-+            alpha = reveal.value
-+            translationY = (1f - reveal.value) * 9.dp.toPx()
-+        },
++        modifier = Modifier.offset(y = 118.dp)
++            .clearAndSetSemantics { contentDescription = "Made by Nakul" }
++            .graphicsLayer {
++                alpha = 1f - exit.value
++                translationY = -8.dp.toPx() * exit.value
++            },
 +        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
 +    ) {
 +        androidx.tv.material3.Text(
 +            text = "MADE BY",
-+            style = androidx.tv.material3.MaterialTheme.typography.labelSmall,
++            style = androidx.tv.material3.MaterialTheme.typography.labelMedium,
 +            letterSpacing = 3.sp,
-+            color = androidx.compose.ui.graphics.Color.White.copy(alpha = .68f)
++            color = white.copy(alpha = .84f),
++            modifier = Modifier.graphicsLayer { alpha = label.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.drawWithContent {
++                drawContent()
++                val gap = 13.dp.toPx()
++                val length = 38.dp.toPx() * label.value
++                val y = size.height / 2f
++                for (sign in listOf(-1f, 1f)) {
++                    val x = (if (sign < 0f) 0f else size.width) + sign * gap
++                    drawLine(accent, androidx.compose.ui.geometry.Offset(x, y),
++                        androidx.compose.ui.geometry.Offset(x + sign * length, y), 1.dp.toPx())
++                }
++            }
 +        )
 +        androidx.tv.material3.Text(
 +            text = "Nakul",
-+            style = androidx.tv.material3.MaterialTheme.typography.headlineSmall,
++            style = androidx.tv.material3.MaterialTheme.typography.headlineLarge,
++            fontSize = 44.sp,
++            lineHeight = 56.sp,
++            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
 +            letterSpacing = 1.sp,
-+            color = androidx.compose.ui.graphics.Color.White
++            color = white,
++            modifier = Modifier.graphicsLayer {
++                translationY = (1f - title.value) * 18.dp.toPx()
++                scaleX = .88f + .12f * title.value
++                scaleY = scaleX
++                alpha = title.value
++                // Only the small text layer needs a mask for the moving highlight.
++                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
++            }.drawWithContent {
++                drawContent()
++                val fraction = light.value
++                if (fraction > 0f && fraction < 1f) {
++                    val width = size.width * .48f
++                    val x = (size.width + width * 2f) * fraction - width
++                    drawRect(
++                        brush = androidx.compose.ui.graphics.Brush.linearGradient(
++                            colors = listOf(accent.copy(alpha = 0f), accent.copy(alpha = .8f),
++                                white, accent.copy(alpha = .55f), accent.copy(alpha = 0f)),
++                            start = androidx.compose.ui.geometry.Offset(x - width, size.height),
++                            end = androidx.compose.ui.geometry.Offset(x + width, 0f)
++                        ),
++                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
++                    )
++                }
++            }
 +        )
 +    }
 +}

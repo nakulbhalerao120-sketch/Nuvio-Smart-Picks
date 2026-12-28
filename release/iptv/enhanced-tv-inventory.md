@@ -310,3 +310,6 @@ Reviewed Enhanced PlayerEngine.android.kt at 266a9aa114a5. Use native mpv keepas
 
 ### Android 195 / Fire TV 1272 — launch credit
 Reviewed Enhanced c5dd4da9957d MainActivity and LaunchAnimation. Retain Android 220 dp animated logo and selected app icon. Fade the Made by Nakul credit under the mark and release the Android intro after 2.4 s independently of asset readiness. Fire uses the selected local splash drawable and existing typography. No GPU splash player, network load, focus request or startup gate on Fire. Dismiss on key press, pause, new intents, after 2.4 s or at the 3 s activity timeout. Keep Glass mobile only. Device checks pending for cold launches with and without profiles, offline startup, reduced motion and direct playback.
+
+### Android 196 / Fire TV 1273 — extended launch credit
+Reviewed Enhanced c5dd4da9957d LaunchAnimation. Retain original Android logo animation and Fire local icon. Reveal the credit with expanding accent rules, rising title and one light sweep masked to the lettering. Name settles at 1.65 s and holds until 4.42 s. Finish at 5.2 s, with a separate 6 s Fire timeout and remote dismissal. Preserve deep-link routing and startup recovery. Glass stays mobile only. Hardware checks pending for offline launches, reduced motion and profile selection.
