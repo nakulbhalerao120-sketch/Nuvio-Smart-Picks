@@ -1,0 +1,83 @@
+diff --git a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+index 34c1d8c..c83c6a8 100644
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -317,7 +317,10 @@ open class MainActivity : AppCompatActivity() {
+ 
+         var loadingAnimation = false
+         val launchIcon = AppIconOption.fromPlatformName(intent?.component?.className?.substringAfterLast('.'))
+-        splashScreen.setKeepOnScreenCondition { loadingAnimation }
++        val systemSplashDeadline = android.os.SystemClock.uptimeMillis() + 350L
++        splashScreen.setKeepOnScreenCondition {
++            loadingAnimation && android.os.SystemClock.uptimeMillis() < systemSplashDeadline
++        }
+         splashScreen.setOnExitAnimationListener {
+             it.remove()
+             applyEdgeToEdge()
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/LaunchAnimation.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/LaunchAnimation.kt
+index 8b19ece..1ba85dd 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/LaunchAnimation.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/LaunchAnimation.kt
+@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.LinearEasing
+ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.Image
++import androidx.compose.foundation.layout.offset
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.unit.sp
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+@@ -60,7 +63,14 @@ internal fun LaunchAnimation(onFinished: () -> Unit) {
+             withFrameNanos { }
+             progress.animateTo(1f, tween(animation.duration.inWholeMilliseconds.toInt(), easing = LinearEasing))
+         }
+-        currentOnFinished()
++        if (isIos) currentOnFinished()
++    }
++    if (!isIos) {
++        // A missing composition or a stalled animation cannot hold the Android launch gate.
++        LaunchedEffect(Unit) {
++            kotlinx.coroutines.delay(2400)
++            currentOnFinished()
++        }
+     }
+ 
+     val composition = result.value
+@@ -73,4 +83,36 @@ internal fun LaunchAnimation(onFinished: () -> Unit) {
+         contentDescription = stringResource(Res.string.app_brand_name),
+         modifier = Modifier.size(220.dp),
+     )
++    if (!isIos) LaunchCredit()
++}
++
++@Composable
++private fun LaunchCredit() {
++    val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
++    LaunchedEffect(Unit) {
++        kotlinx.coroutines.delay(650)
++        reveal.animateTo(1f, androidx.compose.animation.core.tween(510))
++        kotlinx.coroutines.delay(840)
++        reveal.animateTo(0f, androidx.compose.animation.core.tween(300))
++    }
++    androidx.compose.foundation.layout.Column(
++        modifier = Modifier.offset(y = 102.dp).graphicsLayer {
++            alpha = reveal.value
++            translationY = (1f - reveal.value) * 9.dp.toPx()
++        },
++        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
++    ) {
++        androidx.compose.material3.Text(
++            text = "MADE BY",
++            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
++            letterSpacing = 3.sp,
++            color = androidx.compose.ui.graphics.Color.White.copy(alpha = .68f)
++        )
++        androidx.compose.material3.Text(
++            text = "Nakul",
++            style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
++            letterSpacing = 1.sp,
++            color = androidx.compose.ui.graphics.Color.White
++        )
++    }
+ }
