@@ -307,3 +307,6 @@ Reviewed Enhanced PlayerEngine.android.kt at 266a9aa114a5. Install an SDR matrix
 
 ### TV 1271 / Android 194
 Reviewed Enhanced PlayerEngine.android.kt at 266a9aa114a5. Use native mpv keepaspect for Stretch. TV persists a separate libmpv aspect, mobile defaults to Fill for profiles without a saved choice. Reuse the current Video Enhance action and read a volatile preset on the Media3 render thread for BT.709 and BT.2020. Tunneling still bypasses processing. Verify local and streamed videos, toggling Fit and Stretch, HDR highlights and subtitle placement on hardware. Glass stays mobile only.
+
+### Android 195 / Fire TV 1272 — launch credit
+Reviewed Enhanced c5dd4da9957d MainActivity and LaunchAnimation. Retain Android 220 dp animated logo and selected app icon. Fade the Made by Nakul credit under the mark and release the Android intro after 2.4 s independently of asset readiness. Fire uses the selected local splash drawable and existing typography. No GPU splash player, network load, focus request or startup gate on Fire. Dismiss on key press, pause, new intents, after 2.4 s or at the 3 s activity timeout. Keep Glass mobile only. Device checks pending for cold launches with and without profiles, offline startup, reduced motion and direct playback.

@@ -1,0 +1,146 @@
+diff --git a/app/src/main/java/com/nuvio/tv/MainActivity.kt b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+index b69dd1b..037bab1 100644
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -447,6 +447,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
+     /** True until the first onResume after onCreate completes. */
+     private var isFirstResumeAfterCreate = false
+     private var launchAnimation: LaunchAnimationState? = null
++    private var fireCreditVisible by mutableStateOf(false)
+ 
+     @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
+     override fun attachBaseContext(newBase: Context) {
+@@ -550,6 +551,16 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
+             launchAnimation = LaunchAnimationState(animationRes, iconRes)
+             splashScreen.setOnExitAnimationListener { it.remove() }
+         }
++        if (fireDevice && isFreshLaunch && launchContentId == null &&
++            intent?.action == Intent.ACTION_MAIN && intent?.data == null
++        ) {
++            fireCreditVisible = true
++            // Independent of animation completion, navigation and network readiness.
++            lifecycleScope.launch {
++                kotlinx.coroutines.delay(3000L)
++                fireCreditVisible = false
++            }
++        }
+         val launchContentType = intent?.getStringExtra("contentType")
+         val launchMode = intent?.getStringExtra("launchMode")
+         val launchVideoId = intent?.getStringExtra("videoId")
+@@ -1731,6 +1742,15 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
+                             focusedSplashTheme = null
+                         }
+                     )
++                    if (fireCreditVisible && splashPreference && motionScale?.scaleFactor != 0f) {
++                        LaunchedEffect(Unit) {
++                            kotlinx.coroutines.delay(2400L)
++                            fireCreditVisible = false
++                        }
++                        com.nuvio.tv.ui.components.FireLaunchCredit(
++                            iconRes.takeIf { it != 0 } ?: R.drawable.ic_splash_logo
++                        )
++                    }
+                     }
+                 }
+                 }
+@@ -1800,6 +1820,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
+     }
+ 
+     override fun onNewIntent(intent: Intent) {
++        fireCreditVisible = false
+         super.onNewIntent(intent)
+         setIntent(intent)
+         captureDeepLinkIntent(intent)
+@@ -1821,6 +1842,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
+     }
+ 
+     override fun onPause() {
++        fireCreditVisible = false
+         remoteInputRouter.cancelPending()
+         super.onPause()
+         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = false
+@@ -1843,6 +1865,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
+     }
+ 
+     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
++        if (event.action == KeyEvent.ACTION_DOWN) fireCreditVisible = false
+         // Live TV fork: remember when the remote was last used (the home screen's Live TV row
+         // only claims the first highlight while nobody has pressed anything yet).
+         if (event.action == KeyEvent.ACTION_DOWN) com.nuvio.tv.livetv.home.LiveTvHomeFocus.lastKeyAt = android.os.SystemClock.uptimeMillis()
+diff --git a/app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt b/app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt
+index 3fde1be..b7f3411 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt
+@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.foundation.layout.offset
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -128,3 +130,63 @@ fun StartupSplashScreen(
+         }
+     }
+ }
++
++// Passive overlay only. Never join StartupLoadingState or the platform splash.
++@Composable
++internal fun FireLaunchCredit(icon: Int) {
++    val entrance = remember { androidx.compose.animation.core.Animatable(0f) }
++    val opacity = remember { androidx.compose.animation.core.Animatable(1f) }
++    LaunchedEffect(Unit) {
++        entrance.animateTo(1f, androidx.compose.animation.core.tween(760))
++    }
++    LaunchedEffect(Unit) {
++        kotlinx.coroutines.delay(2050)
++        opacity.animateTo(0f, androidx.compose.animation.core.tween(350))
++    }
++    Box(
++        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value }
++            .background(androidx.compose.ui.res.colorResource(R.color.splash_background)),
++        contentAlignment = Alignment.Center
++    ) {
++        androidx.compose.foundation.Image(
++            painter = androidx.compose.ui.res.painterResource(icon),
++            contentDescription = stringResource(R.string.cd_nuvio_logo),
++            modifier = Modifier.size(256.dp).graphicsLayer {
++                scaleX = .90f + .10f * entrance.value
++                scaleY = scaleX
++            }
++        )
++        LaunchCredit()
++    }
++}
++
++@Composable
++private fun LaunchCredit() {
++    val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
++    LaunchedEffect(Unit) {
++        kotlinx.coroutines.delay(650)
++        reveal.animateTo(1f, androidx.compose.animation.core.tween(510))
++        kotlinx.coroutines.delay(840)
++        reveal.animateTo(0f, androidx.compose.animation.core.tween(300))
++    }
++    androidx.compose.foundation.layout.Column(
++        modifier = Modifier.offset(y = 112.dp).graphicsLayer {
++            alpha = reveal.value
++            translationY = (1f - reveal.value) * 9.dp.toPx()
++        },
++        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
++    ) {
++        androidx.tv.material3.Text(
++            text = "MADE BY",
++            style = androidx.tv.material3.MaterialTheme.typography.labelSmall,
++            letterSpacing = 3.sp,
++            color = androidx.compose.ui.graphics.Color.White.copy(alpha = .68f)
++        )
++        androidx.tv.material3.Text(
++            text = "Nakul",
++            style = androidx.tv.material3.MaterialTheme.typography.headlineSmall,
++            letterSpacing = 1.sp,
++            color = androidx.compose.ui.graphics.Color.White
++        )
++    }
++}
