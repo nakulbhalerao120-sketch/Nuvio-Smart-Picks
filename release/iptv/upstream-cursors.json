@@ -6,8 +6,8 @@
   },
   "tv": {
     "repo": "NuvioMedia/NuvioTV",
-    "tag": "1.2.0-beta.10",
-    "sha": "29184842c62eedffd60082ff250f060303b7492e"
+    "tag": "1.2.0-beta.11",
+    "sha": "9d4714d8791331c3f79a954c35aed888def9a1f9"
   },
-  "tvCode": 1273
+  "tvCode": 1274
 }
