@@ -313,3 +313,8 @@ Reviewed Enhanced c5dd4da9957d MainActivity and LaunchAnimation. Retain Android 
 
 ### Android 196 / Fire TV 1273 — extended launch credit
 Reviewed Enhanced c5dd4da9957d LaunchAnimation. Retain original Android logo animation and Fire local icon. Reveal the credit with expanding accent rules, rising title and one light sweep masked to the lettering. Name settles at 1.65 s and holds until 4.42 s. Finish at 5.2 s, with a separate 6 s Fire timeout and remote dismissal. Preserve deep-link routing and startup recovery. Glass stays mobile only. Hardware checks pending for offline launches, reduced motion and profile selection.
+
+### Roadmap 1 — upstream recovery, Android 197 / TV 1274
+Reproduced failed run 52436689765. Apply TV 29184842 then 9d4714d8 in order. Resolve five remaining conflicts in Gradle, sidebar navigation and hero layers. Keep FAST_TS_REWIND, pinned routes, fullscreen hiding, focal alignment, tint, trailer drawing and click-to-edit search. Verify later patches against the complete tree. Unexpected deltas fail closed with revision and file diagnostics.
+
+Compared Enhanced fd846a84..266a9aa1 with the existing official mobile a0c3c417 merge. The shared official changes are already applied. Ported Enhanced 8a6bc0ed0 InAppLogger link masking and tests into the actual Android stream and native TV log helpers. Keep the signed updater and omit iOS download handling and store version changes. Advance future deltas from Enhanced beta 12. Mobile Enhanced Glass remains excluded from TV. Local patch replay, XML, TV guard and upstream decision tests passed. Hardware checks and later roadmap batches remain pending.

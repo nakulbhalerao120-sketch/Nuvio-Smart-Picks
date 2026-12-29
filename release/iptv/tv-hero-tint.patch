@@ -101,27 +101,13 @@
          title = "Card style hero",
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
-@@ -458,3 +458,3 @@
-                             alpha = (1f - backdropBlend.value) * (1f - transitionProgressState.value)
--                        },
-+                        }.heroTint(framing.profile),
-                     contentScale = ContentScale.Crop,
-@@ -478,3 +478,3 @@
-                             alpha = backdropBlend.value * (1f - transitionProgressState.value)
--                        },
-+                        }.heroTint(framing.profile),
-                     contentScale = ContentScale.Crop,
---- a/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
-+++ b/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
-@@ -2,2 +2,3 @@
- 
-+import com.nuvio.tv.ui.screens.home.heroTint
- import androidx.compose.ui.semantics.Role
-@@ -594,3 +595,3 @@
-             contentDescription = null,
--            modifier = Modifier.fillMaxSize(),
-+            modifier = Modifier.fillMaxSize().heroTint(framing.profile),
-             contentScale = ContentScale.Crop,
+@@ -393,5 +393,5 @@
+                         alpha = slotAlpha(slot)
+-                    },
++                    }.heroTint(framing.profile),
+                 contentScale = ContentScale.Crop,
+                 alignment = framing.focusedAlignment(alignment)
+             )
 --- /dev/null
 +++ b/app/src/test/java/com/nuvio/tv/ui/screens/home/ArtworkTintTest.kt
 @@ -0,0 +1,14 @@

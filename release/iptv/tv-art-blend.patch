@@ -1,25 +1,8 @@
---- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt
-+++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt
-@@ -87,6 +87,8 @@
-             val currentActiveColor = if (activeSlot == 0) slotColors.first else slotColors.second
-             if (artwork == null) {
-                 if (currentActiveColor == Color.Transparent) return@collectLatest
-+                // Cancel this fade if the next focused card arrives during navigation.
-+                delay(180L)
-                 // Fade to transparent: put transparent on the incoming slot
-                 val nextSlot = 1 - activeSlot
-                 slotColors = if (nextSlot == 0) {
-@@ -107,6 +109,7 @@
-                     delay(CLASSIC_FOCUS_GRADIENT_CACHE_RETRY_MS)
-                     resolved = resolveArtworkColor(context, artwork, fallbackColor)
-                 }
-+                if (!resolved.cacheable && currentActiveColor != Color.Transparent) delay(250L)
-                 if (resolved.cacheable) colorCache[artwork] = resolved.color
-                 resolved.color
-             }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+index a71b215..dc7a851 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
-@@ -63,6 +63,7 @@
+@@ -68,6 +68,7 @@ import androidx.compose.runtime.snapshotFlow
  import androidx.compose.runtime.withFrameNanos
  import androidx.compose.runtime.saveable.rememberSaveable
  import androidx.compose.ui.Modifier
@@ -27,29 +10,41 @@
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.focus.FocusDirection
  import androidx.compose.ui.focus.FocusRequester
-@@ -3538,16 +3539,24 @@
+@@ -3551,12 +3552,17 @@ private fun BackdropLayer(
+                 contentScale = ContentScale.Crop,
                  alignment = Alignment.TopEnd
              )
-         }
 +        val tintEnabled = com.nuvio.tv.ui.screens.home.HeroTint.enabled
 +        val framing = com.nuvio.tv.ui.screens.home.rememberBackdropFocusState(
 +            if (tintEnabled) backdropRequest.data as? String else null
 +        )
+         }
          AsyncImage(
              model = backdropRequest,
              contentDescription = null,
-             modifier = Modifier
-                 .fillMaxSize()
-+                .heroTint(framing.profile)
-                 .graphicsLayer {
-                     alpha = backdropAlphaState.value
-                     compositingStrategy = CompositingStrategy.ModulateAlpha
-                 },
--            onSuccess = { showHeroBackdropUnderlay = false },
-+            onSuccess = {
-+                showHeroBackdropUnderlay = false
+             modifier = artworkLayer,
+             onSuccess = {
 +                if (tintEnabled) framing.onImageLoaded(it.result.image)
-+            },
-             contentScale = ContentScale.Crop,
-             alignment = Alignment.TopEnd
-         )
+                 showHeroBackdropUnderlay = false
+                 isArtworkLoaded = true
+                 background.onArtworkLoaded(backdropRequest)
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt
+index c50ab9f..be50e75 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ClassicFocusGradientBackdrop.kt
+@@ -106,6 +106,7 @@ internal fun ClassicFocusGradientBackdrop(
+             val previousChangeAt = changedAt
+             changedAt = SystemClock.uptimeMillis()
+             if (artwork == null) {
++                delay(180L)
+                 fadeTo(Color.Transparent)
+                 return@collectLatest
+             }
+@@ -120,6 +121,7 @@ internal fun ClassicFocusGradientBackdrop(
+                     delay(CLASSIC_FOCUS_GRADIENT_CACHE_RETRY_MS)
+                     resolved = resolveArtworkColor(context, artwork, fallbackColor)
+                 }
++                if (!resolved.cacheable && (if (activeSlot == 0) slotColors.first else slotColors.second) != Color.Transparent) delay(250L)
+                 if (resolved.cacheable) colorCache[artwork] = resolved.color
+                 resolved.color
+             }
