@@ -1,0 +1,297 @@
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+index cc61913..1779fe7 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodeFinder.kt
+@@ -68,6 +68,7 @@ internal fun EpisodeToolbar(
+     Column(Modifier.fillMaxWidth().padding(horizontal = com.nuvio.tv.ui.theme.NuvioTheme.spacing.xxxl, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+             verticalAlignment = Alignment.CenterVertically) {
++            var activationKey by remember { mutableStateOf(-1) }
+             var active by remember { mutableStateOf(false) }
+             val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+             var editing by remember { mutableStateOf(false) }
+@@ -85,11 +86,22 @@ internal fun EpisodeToolbar(
+                 cursorBrush = androidx.compose.ui.graphics.SolidColor(ink),
+                 modifier = Modifier.weight(1f).then(searchModifier).onFocusChanged {
+                     active = it.hasFocus
+-                    if (!active) { editing = false; keyboard?.hide() }
++                    if (!active) {
++                        activationKey = -1
++                        if (editing) keyboard?.hide()
++                        editing = false
++                    }
+                 }.onPreviewKeyEvent {
+                     val key = it.nativeKeyEvent
+                     if (key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || key.keyCode == android.view.KeyEvent.KEYCODE_ENTER) {
+-                        if (key.action == android.view.KeyEvent.ACTION_UP) { if (editing) keyboard?.show() else editing = true }
++                        if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) activationKey = key.keyCode
++                        if (key.action == android.view.KeyEvent.ACTION_UP) {
++                            val activate = activationKey == key.keyCode && !key.isCanceled
++                            activationKey = -1
++                            if (activate) {
++                                if (editing) keyboard?.show() else editing = true
++                            }
++                        }
+                         true
+                     } else false
+                 }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/MpvStartupWatchdogPolicy.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/MpvStartupWatchdogPolicy.kt
+index d87a4c9..d2b190a 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/MpvStartupWatchdogPolicy.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/MpvStartupWatchdogPolicy.kt
+@@ -64,7 +64,7 @@ internal object MpvStartupWatchdogPolicy {
+     )
+ 
+     fun cacheIsProgressing(previousSec: Double, currentSec: Double): Boolean {
+-        return currentSec > previousSec + MIN_CACHE_GROWTH_SEC
++        return currentSec.isFinite() && currentSec > previousSec + MIN_CACHE_GROWTH_SEC
+     }
+ 
+     fun step(input: Input): Step {
+@@ -72,11 +72,14 @@ internal object MpvStartupWatchdogPolicy {
+             return Step(Action.Continue, Counters())
+         }
+         if (input.waitingForSurface) {
++            // Surface churn must not restart the absolute startup deadline.
++            val elapsed = input.counters.absoluteTicks + 1
++            if (elapsed >= input.limits.absoluteTicks) return Step(Action.AbsoluteTimeout, Counters())
+             val next = input.counters.surfaceWaitTicks + 1
+             if (next >= surfaceWaitTicks) {
+                 return Step(Action.SurfaceTimeout, Counters())
+             }
+-            return Step(Action.Continue, Counters(surfaceWaitTicks = next))
++            return Step(Action.Continue, Counters(surfaceWaitTicks = next, absoluteTicks = elapsed))
+         }
+ 
+         val absolute = input.counters.absoluteTicks + 1
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpvEvents.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpvEvents.kt
+index c997b2d..6d4856a 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpvEvents.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpvEvents.kt
+@@ -226,7 +226,8 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
+ ) {
+     if (!isUsingMpvEngine()) return
+     if (isReleasingPlayer) return
+-    if (startupEngineFailoverTriggered) return
++    // The engine switch guard belongs in maybeAutoSwitchInternalPlayerOnStartupError.
++    // A fallback MPV session still needs error handling.
+     if (mpvErrorRecoveryArmed) return
+     if (_uiState.value.error != null) return
+     if (!mpvErrorHandlingInProgress.compareAndSet(false, true)) return
+@@ -407,7 +408,7 @@ internal fun PlayerRuntimeController.maybeRunMpvStartupWatchdog(view: NuvioMpvSu
+ 
+     val enabled = _uiState.value.error == null &&
+         !isReleasingPlayer &&
+-        !startupEngineFailoverTriggered &&
++        isUsingMpvEngine() && mpvView === view &&
+         !mpvErrorRecoveryArmed &&
+         currentStreamUrl.isNotBlank() &&
+         !isInBackground &&
+@@ -420,7 +421,7 @@ internal fun PlayerRuntimeController.maybeRunMpvStartupWatchdog(view: NuvioMpvSu
+         if (!idleActive) {
+             val cacheSec = runCatching { view.demuxerCacheDurationSec() }.getOrDefault(0.0)
+             cacheProgressing = MpvStartupWatchdogPolicy.cacheIsProgressing(mpvLastDemuxerCacheSec, cacheSec)
+-            if (cacheSec > mpvLastDemuxerCacheSec) {
++            if (cacheProgressing) {
+                 mpvLastDemuxerCacheSec = cacheSec
+             }
+         }
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
+index 0a082cf..f1a040c 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
+@@ -1536,6 +1536,7 @@ internal fun SearchInputField(
+         // The Leanback IME restarts its input session when the field regains focus or is selected
+         // again, and within milliseconds reports an empty value that nobody typed. Such an edit
+         // is dropped so the query survives.
++        var centerPressedHere by remember { mutableStateOf(false) }
+         var focusGainedAtMs by remember { mutableLongStateOf(Long.MIN_VALUE) }
+ 
+         // Hold the TextFieldValue here instead of using the String overload. That overload starts
+@@ -1582,7 +1583,7 @@ internal fun SearchInputField(
+                 )
+                 .onFocusChanged { focusState ->
+                     if (focusState.isFocused) focusGainedAtMs = SystemClock.uptimeMillis()
+-                    if (!focusState.isFocused) setEditing(false)
++                    if (!focusState.isFocused) { centerPressedHere = false; setEditing(false) }
+                     onSearchFieldFocusChanged(focusState.isFocused)
+                 }
+                 .onPreviewKeyEvent { keyEvent ->
+@@ -1594,7 +1595,15 @@ internal fun SearchInputField(
+                     }
+                     when (keyEvent.nativeKeyEvent.keyCode) {
+                         KeyEvent.KEYCODE_DPAD_CENTER -> {
+-                            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) { if (editing) keyboardController?.show() else setEditing(true) }
++                            val key = keyEvent.nativeKeyEvent
++                            if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) centerPressedHere = true
++                            if (key.action == KeyEvent.ACTION_UP) {
++                                val activate = centerPressedHere && !key.isCanceled
++                                centerPressedHere = false
++                                if (activate) {
++                                    if (editing) keyboardController?.show() else setEditing(true)
++                                }
++                            }
+                             return@onPreviewKeyEvent true
+                         }
+                         KeyEvent.KEYCODE_ENTER,
+diff --git a/app/src/test/java/com/nuvio/tv/ui/screens/player/MpvStartupWatchdogPolicyTest.kt b/app/src/test/java/com/nuvio/tv/ui/screens/player/MpvStartupWatchdogPolicyTest.kt
+new file mode 100644
+index 0000000..a9a4e5d
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/MpvStartupWatchdogPolicyTest.kt
+@@ -0,0 +1,155 @@
++package com.nuvio.tv.ui.screens.player
++
++import org.junit.Test
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++
++class MpvStartupWatchdogPolicyTest {
++
++    @Test
++    fun surfaceWaitTimesOutAfterSurfaceWaitLimit() {
++        var counters = MpvStartupWatchdogPolicy.Counters()
++        repeat(MpvStartupWatchdogPolicy.surfaceWaitTicks - 1) {
++            val step = MpvStartupWatchdogPolicy.step(
++                MpvStartupWatchdogPolicy.Input(
++                    enabled = true,
++                    waitingForSurface = true,
++                    idleActive = false,
++                    cacheProgressing = false,
++                    counters = counters,
++                ),
++            )
++            assertEquals(MpvStartupWatchdogPolicy.Action.Continue, step.action)
++            counters = step.counters
++        }
++        val finalStep = MpvStartupWatchdogPolicy.step(
++            MpvStartupWatchdogPolicy.Input(
++                enabled = true,
++                waitingForSurface = true,
++                idleActive = false,
++                cacheProgressing = false,
++                counters = counters,
++            ),
++        )
++        assertEquals(MpvStartupWatchdogPolicy.Action.SurfaceTimeout, finalStep.action)
++    }
++
++    @Test
++    fun idleAfterLoadFailsFast() {
++        var counters = MpvStartupWatchdogPolicy.Counters()
++        repeat(MpvStartupWatchdogPolicy.idleTicksLimit - 1) {
++            val step = MpvStartupWatchdogPolicy.step(
++                MpvStartupWatchdogPolicy.Input(
++                    enabled = true,
++                    waitingForSurface = false,
++                    idleActive = true,
++                    cacheProgressing = false,
++                    counters = counters,
++                ),
++            )
++            assertEquals(MpvStartupWatchdogPolicy.Action.Continue, step.action)
++            counters = step.counters
++        }
++        val fired = MpvStartupWatchdogPolicy.step(
++            MpvStartupWatchdogPolicy.Input(
++                enabled = true,
++                waitingForSurface = false,
++                idleActive = true,
++                cacheProgressing = false,
++                counters = counters,
++            ),
++        )
++        assertEquals(MpvStartupWatchdogPolicy.Action.IdleError, fired.action)
++    }
++
++    @Test
++    fun stallWithoutCacheGrowthTimesOutAt20Seconds() {
++        var counters = MpvStartupWatchdogPolicy.Counters()
++        repeat(MpvStartupWatchdogPolicy.stallTicksLimit - 1) {
++            val step = MpvStartupWatchdogPolicy.step(
++                MpvStartupWatchdogPolicy.Input(
++                    enabled = true,
++                    waitingForSurface = false,
++                    idleActive = false,
++                    cacheProgressing = false,
++                    counters = counters,
++                ),
++            )
++            assertEquals(MpvStartupWatchdogPolicy.Action.Continue, step.action)
++            counters = step.counters
++        }
++        val fired = MpvStartupWatchdogPolicy.step(
++            MpvStartupWatchdogPolicy.Input(
++                enabled = true,
++                waitingForSurface = false,
++                idleActive = false,
++                cacheProgressing = false,
++                counters = counters,
++            ),
++        )
++        assertEquals(MpvStartupWatchdogPolicy.Action.StallTimeout, fired.action)
++    }
++
++    @Test
++    fun cacheProgressResetsStallButRespectsAbsoluteTimeout() {
++        var counters = MpvStartupWatchdogPolicy.Counters()
++        repeat(MpvStartupWatchdogPolicy.absoluteTicksLimit - 1) { tick ->
++            val step = MpvStartupWatchdogPolicy.step(
++                MpvStartupWatchdogPolicy.Input(
++                    enabled = true,
++                    waitingForSurface = false,
++                    idleActive = false,
++                    cacheProgressing = tick % 5 == 0,
++                    counters = counters,
++                ),
++            )
++            assertEquals(MpvStartupWatchdogPolicy.Action.Continue, step.action)
++            counters = step.counters
++        }
++        val fired = MpvStartupWatchdogPolicy.step(
++            MpvStartupWatchdogPolicy.Input(
++                enabled = true,
++                waitingForSurface = false,
++                idleActive = false,
++                cacheProgressing = true,
++                counters = counters,
++            ),
++        )
++        assertEquals(MpvStartupWatchdogPolicy.Action.AbsoluteTimeout, fired.action)
++    }
++
++    @Test
++    fun slowProbeLimitsApplyOnlyToLoopbackTransportStreams() {
++        assertEquals(
++            MpvStartupWatchdogPolicy.slowProbeLimits,
++            MpvStartupWatchdogPolicy.limitsFor("http://127.0.0.1:8080/00001.m2ts?token=abc", usenetSession = true),
++        )
++        assertEquals(
++            MpvStartupWatchdogPolicy.defaultLimits,
++            MpvStartupWatchdogPolicy.limitsFor("https://cdn.example.com/00001.m2ts", usenetSession = false),
++        )
++        assertEquals(
++            MpvStartupWatchdogPolicy.defaultLimits,
++            MpvStartupWatchdogPolicy.limitsFor("http://127.0.0.1:8080/movie.mkv", usenetSession = true),
++        )
++        assertTrue(MpvStartupWatchdogPolicy.cacheIsProgressing(1.0, 1.5))
++        assertFalse(MpvStartupWatchdogPolicy.cacheIsProgressing(1.0, 1.1))
++    }
++
++    @Test
++    fun surfaceChurnDoesNotResetStartupDeadline() {
++        val policy = MpvStartupWatchdogPolicy
++        var counts = MpvStartupWatchdogPolicy.Counters()
++        repeat(policy.absoluteTicksLimit) { i ->
++            val step = policy.step(MpvStartupWatchdogPolicy.Input(
++                enabled = true, waitingForSurface = i % 2 == 1,
++                idleActive = false, cacheProgressing = true, counters = counts
++            ))
++            counts = step.counters
++            assertEquals(if (i + 1 == policy.absoluteTicksLimit) MpvStartupWatchdogPolicy.Action.AbsoluteTimeout
++                else MpvStartupWatchdogPolicy.Action.Continue, step.action)
++        }
++        assertFalse(policy.cacheIsProgressing(0.0, Double.POSITIVE_INFINITY))
++    }
++}
