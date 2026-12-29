@@ -164,6 +164,9 @@ jobs:
           git apply "../release/iptv/$TARGET-stretch-color.patch"
           git apply "../release/iptv/$TARGET-nakul-intro.patch"
           git apply "../release/iptv/$TARGET-link-privacy.patch"
+          if [[ "$TARGET" == android && "$(jq -r .sha ../release/iptv/official-android.json)" == 3ec3d60b1756d27b3a0105574f0e219e8e67fb50 ]]; then
+            git apply ../release/iptv/android-official13.patch
+          fi
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-beta11-compat.patch; fi
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi

@@ -318,3 +318,6 @@ Reviewed Enhanced c5dd4da9957d LaunchAnimation. Retain original Android logo ani
 Reproduced failed run 52436689765. Apply TV 29184842 then 9d4714d8 in order. Resolve five remaining conflicts in Gradle, sidebar navigation and hero layers. Keep FAST_TS_REWIND, pinned routes, fullscreen hiding, focal alignment, tint, trailer drawing and click-to-edit search. Verify later patches against the complete tree. Unexpected deltas fail closed with revision and file diagnostics.
 
 Compared Enhanced fd846a84..266a9aa1 with the existing official mobile a0c3c417 merge. The shared official changes are already applied. Ported Enhanced 8a6bc0ed0 InAppLogger link masking and tests into the actual Android stream and native TV log helpers. Keep the signed updater and omit iOS download handling and store version changes. Advance future deltas from Enhanced beta 12. Mobile Enhanced Glass remains excluded from TV. Local patch replay, XML, TV guard and upstream decision tests passed. Hardware checks and later roadmap batches remain pending.
+
+### Mobile beta 13
+Replayed official NuvioMobile 3ec3d60b after beta 12 and custom patches. Preserved calendar, download actions and AutoSync while adding upstream subtitle recovery, audio selection fixes, translations and detail icons. No mobile Glass code goes to TV. Device checks pending.

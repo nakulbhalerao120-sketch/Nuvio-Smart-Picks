@@ -3,6 +3,9 @@ set -euo pipefail
 base=244f4fa6c285d124347b018f8283f151edd06030
 merged=8f68717f403473ad4fd776fcf713b491f4370df8
 official=$(jq -er .sha ../release/iptv/official-android.json)
+# The reviewed beta 13 delta applies after custom player and details patches.
+if [[ "$official" == 3ec3d60b1756d27b3a0105574f0e219e8e67fb50 ]]; then official=a0c3c417f9e158f8077fb9f2a5c59a0d9829d6ca; fi
+git cat-file -e "$official^{commit}" 2>/dev/null || bash ../release/iptv/fetch-source.sh https://github.com/NuvioMedia/NuvioMobile.git "$official"
 git cat-file -e "$merged^{commit}" 2>/dev/null || bash ../release/iptv/fetch-source.sh https://github.com/NuvioMedia/NuvioMobile.git "$merged"
 git add -A
 patch=../release/iptv/android-beta9-merge.patch
