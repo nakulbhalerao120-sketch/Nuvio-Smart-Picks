@@ -146,10 +146,10 @@ index 159b6eb..cc61913 100644
                      } else false
                  }
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
-index bdff255..32b1124 100644
+index d94399a..d4f2620 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
-@@ -1742,8 +1742,10 @@ private fun MetaDetailsContent(
+@@ -1743,8 +1743,10 @@ private fun MetaDetailsContent(
          }
      }
  
@@ -161,7 +161,7 @@ index bdff255..32b1124 100644
          val episodesItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "episodes" }
          if (episodesItem != null && seasonTabsHeightPx > 0 && episodesRowHeightPx > 0) {
              val distance = detailPageBringIntoViewSpec.calculateScrollDistance(
-@@ -2241,6 +2243,7 @@ private fun MetaDetailsContent(
+@@ -2242,6 +2244,7 @@ private fun MetaDetailsContent(
      ).mapNotNull { (label, value) -> value?.takeIf { it.isNotBlank() }?.let { label to it } }
      val factsFocus = remember { FocusRequester() }
      val sectionFocus = buildMap<String, FocusRequester> {
@@ -169,7 +169,7 @@ index bdff255..32b1124 100644
          if (meta.productionCompanies.isNotEmpty()) put("production", productionSectionFocusRequester)
          if (hasCastSection) put("cast", castSectionFocusRequester)
          if (hasTrailerSection) put("trailers", trailerSectionFocusRequester)
-@@ -2248,7 +2251,7 @@ private fun MetaDetailsContent(
+@@ -2249,7 +2252,7 @@ private fun MetaDetailsContent(
          if (collection.isNotEmpty()) put("collection_section", collectionSectionFocusRequester)
          if (hasMoreLikeThisSection) put("related", viewAllFocus)
          if (hasRatingsSection) put("ratings", ratingsContentFocusRequester)
@@ -178,7 +178,7 @@ index bdff255..32b1124 100644
      }
      val commentsItemIndex = 1 + sectionFocus.size + (if (isSeries && seasons.isNotEmpty())
          if (seasons.size == 1 && meta.apiType.equals("other", true)) 1 else 2 else 0)
-@@ -2664,7 +2667,7 @@ private fun MetaDetailsContent(
+@@ -2666,7 +2669,7 @@ private fun MetaDetailsContent(
                              return when {
                                  name == "hero" -> heroPlayButtonFocusRequester
                                  name == "season_tabs" -> selectedSeasonFocusRequester
@@ -187,7 +187,7 @@ index bdff255..32b1124 100644
                                      seasonDownFocusRequester ?: selectedSeasonFocusRequester
                                  name in sectionFocus -> sectionFocus[name]
                                  name == "trakt_comments" -> when {
-@@ -2782,6 +2785,111 @@ private fun MetaDetailsContent(
+@@ -2784,6 +2787,111 @@ private fun MetaDetailsContent(
                  }
              }
  
@@ -299,7 +299,7 @@ index bdff255..32b1124 100644
              // Season tabs and episodes for series
              val showSeasonTabs = isSeries && seasons.isNotEmpty() && !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true))
              val showEpisodesRow = isSeries && seasons.isNotEmpty()
-@@ -2796,7 +2904,7 @@ private fun MetaDetailsContent(
+@@ -2798,7 +2906,7 @@ private fun MetaDetailsContent(
                                  native.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
                                      native.action == KeyEvent.ACTION_DOWN &&
                                      native.repeatCount == 0 &&
@@ -308,7 +308,7 @@ index bdff255..32b1124 100644
                              }
                      ) {
                          SeasonTabs(
-@@ -2808,7 +2916,7 @@ private fun MetaDetailsContent(
+@@ -2810,7 +2918,7 @@ private fun MetaDetailsContent(
                              },
                              onSeasonLongPress = { seasonOptionsDialogSeason = it },
                              selectedTabFocusRequester = selectedSeasonFocusRequester,
@@ -317,7 +317,7 @@ index bdff255..32b1124 100644
                              downFocusRequester = if (searchable) searchFocus else seasonDownFocusRequester,
                              isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE &&
                                  !awaitingEntryEpisodeFocus && !returnEpisodeRowPending,
-@@ -2884,7 +2992,7 @@ private fun MetaDetailsContent(
+@@ -2886,7 +2994,7 @@ private fun MetaDetailsContent(
                                          native.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
                                          native.action == KeyEvent.ACTION_DOWN &&
                                          native.repeatCount == 0 &&
@@ -326,7 +326,7 @@ index bdff255..32b1124 100644
                                  }
                                  .episodeRowFocusLanding(
                                      landingFocusRequester = rowLandingFocusRequester,
-@@ -2926,7 +3034,7 @@ private fun MetaDetailsContent(
+@@ -2928,7 +3036,7 @@ private fun MetaDetailsContent(
                                  onOpenEpisodeComments = episodeCommentsClick,
                                  showOpenEpisodeComments = shouldShowCommentsSection,
                                  onMarkPreviousEpisodesWatched = onMarkPreviousEpisodesWatched,
@@ -335,7 +335,7 @@ index bdff255..32b1124 100644
                                  downFocusRequester = episodesDownFocusRequester,
                                  episodeFocusRequesters = rowEpisodeFocusRequesters,
                                  onSeasonEdgeReached = onSeasonEdgeReached@{ direction ->
-@@ -2960,7 +3068,7 @@ private fun MetaDetailsContent(
+@@ -2962,7 +3070,7 @@ private fun MetaDetailsContent(
                                  onEpisodeFocused = { episodeId ->
                                      lastFocusedEpisodeIdBySeason[rowSeason] = episodeId
                                      if (lastDetailDpadKey == KeyEvent.KEYCODE_DPAD_UP && !showSeasonTabs) {
@@ -344,7 +344,7 @@ index bdff255..32b1124 100644
                                          val episodeItem = listState.layoutInfo.visibleItemsInfo
                                              .firstOrNull { it.index == episodeListItemIndex }
                                          if (episodeItem == null || episodeItem.offset < 0) {
-@@ -3003,85 +3111,6 @@ private fun MetaDetailsContent(
+@@ -3005,85 +3113,6 @@ private fun MetaDetailsContent(
          }
  
  
@@ -430,7 +430,7 @@ index bdff255..32b1124 100644
              if (detailFacts.isNotEmpty()) {
                  item(key = "facts") {
                      var focused by remember { mutableStateOf(false) }
-@@ -3186,31 +3215,7 @@ private fun MetaDetailsContent(
+@@ -3188,31 +3217,7 @@ private fun MetaDetailsContent(
                      )
                  }
              }
@@ -477,10 +477,10 @@ index 2f5082d..39581f8 100644
      var hidden by mutableStateOf(emptySet<String>())
      var limit by mutableStateOf(5)
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
-index c596062..f2a135b 100644
+index 7e0f472..ece9c06 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/NuvioMpvSurfaceView.kt
-@@ -372,7 +372,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
+@@ -371,7 +371,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
      }
  
      private var quickVoice = false
@@ -489,7 +489,7 @@ index c596062..f2a135b 100644
      private var quickSharp = 0
      private fun quickFilters(voice: Boolean, picture: Boolean, sharp: Int) {
          if (quickVoice != voice) runCatching {
-@@ -381,7 +381,8 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
+@@ -380,7 +380,8 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
              quickVoice = voice
          }
          if (quickPicture != picture) runCatching {
@@ -514,10 +514,10 @@ index 8c221c4..08be08b 100644
              _exoPlayer?.apply {
                  val audioAttributes = AudioAttributes.Builder()
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-index ab15c4f..927c383 100644
+index b794122..ce8f545 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-@@ -703,7 +703,7 @@ fun PlayerScreen(
+@@ -722,7 +722,7 @@ fun PlayerScreen(
          }
      }
      LaunchedEffect(uiState.showStreamInfoOverlay, uiState.showControls, uiState.showMoreDialog) {
@@ -526,7 +526,7 @@ index ab15c4f..927c383 100644
              delay(250)
              runCatching { streamInfoFocusRequester.requestFocus() }
              restoreStreamInfoFocus = false
-@@ -1686,7 +1686,7 @@ fun PlayerScreen(
+@@ -1705,7 +1705,7 @@ fun PlayerScreen(
          val quickMpv = viewModel.controller.mpvView
          if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) {
              LaunchedEffect(quickMpv, QuickPrefs.voice, QuickPrefs.picture, AnimeOptions.sharpness) {
@@ -535,7 +535,7 @@ index ab15c4f..927c383 100644
              }
          } else {
              viewModel.exoPlayer?.let { ShortcutEffects.Bind(it) }
-@@ -3296,7 +3296,7 @@ private fun PlayerControlsOverlay(
+@@ -3317,7 +3317,7 @@ private fun PlayerControlsOverlay(
              ) {
                  Row(
                      modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
@@ -544,7 +544,7 @@ index ab15c4f..927c383 100644
                      verticalAlignment = Alignment.CenterVertically
                  ) {
                      val hasEpisodeContext = uiState.currentSeason != null && uiState.currentEpisode != null
-@@ -3313,6 +3313,7 @@ private fun PlayerControlsOverlay(
+@@ -3334,6 +3334,7 @@ private fun PlayerControlsOverlay(
                          iconPainter = if (canPause) customPausePainter else customPlayPainter,
                          contentDescription = if (canPause) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                          onClick = onPlayPause,
@@ -552,7 +552,7 @@ index ab15c4f..927c383 100644
                          focusRequester = playPauseFocusRequester,
                          upFocusRequester = progressUpTarget,
                          onDownKey = onHideControls,
-@@ -3330,10 +3331,24 @@ private fun PlayerControlsOverlay(
+@@ -3351,10 +3352,24 @@ private fun PlayerControlsOverlay(
                              contentColor = if (key.active) Color(0xFF70C5FF) else Color.White
                          )
                      }
@@ -579,7 +579,7 @@ index ab15c4f..927c383 100644
                                  "Next episode" -> {
                                      if (showNextEpisodeButton) {
                                          ControlButton(
-@@ -3422,119 +3437,76 @@ private fun PlayerControlsOverlay(
+@@ -3443,119 +3458,76 @@ private fun PlayerControlsOverlay(
                                          )
                                      }
                                  }
@@ -757,7 +757,7 @@ index ab15c4f..927c383 100644
                  }
  
                  // Right side - Time display only
-@@ -3717,7 +3689,7 @@ private fun ControlButton(
+@@ -3738,7 +3710,7 @@ private fun ControlButton(
          onLongClick = onLongClick,
          enabled = enabled,
          modifier = Modifier
@@ -792,10 +792,10 @@ index ef10fdc..279c37f 100644
              if (!changed && !QuickPrefs.picture && AnimeOptions.sharpness == 0) return@LaunchedEffect
              val list = mutableListOf<Effect>()
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
-index 64b8f6c..b00264f 100644
+index 703da7c..0a082cf 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
-@@ -311,9 +311,11 @@ fun SearchScreen(
+@@ -312,9 +312,11 @@ fun SearchScreen(
              speechRecognizer?.destroy()
          }
      }
@@ -807,7 +807,7 @@ index 64b8f6c..b00264f 100644
              dictationStart = uiState.query
              searchFocusRequester.requestFocus()
              coroutineScope.launch {
-@@ -787,6 +789,8 @@ fun SearchScreen(
+@@ -788,6 +790,8 @@ fun SearchScreen(
                      isVoiceListening = isVoiceListening,
                      voiceRmsLevel = voiceRmsLevel,
                      onVoiceSearch = launchVoiceSearch,
@@ -816,16 +816,16 @@ index 64b8f6c..b00264f 100644
                      onMoveToResults = {
                          // D-pad down from the text field is the user's confirmation that the
                          // live-search results are useful, even before a particular card opens.
-@@ -1367,6 +1371,8 @@ private fun RecentSearchesSection(
+@@ -1368,6 +1372,8 @@ private fun RecentSearchesSection(
  
  @Composable
- private fun SearchInputField(
-+    editing: Boolean,
-+    setEditing: (Boolean) -> Unit,
+ internal fun SearchInputField(
++    editing: Boolean = false,
++    setEditing: (Boolean) -> Unit = {},
      modifier: Modifier = Modifier,
      query: String,
      canMoveToResults: Boolean,
-@@ -1542,8 +1548,14 @@ private fun SearchInputField(
+@@ -1547,8 +1553,14 @@ internal fun SearchInputField(
              fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
          }
  
@@ -841,15 +841,15 @@ index 64b8f6c..b00264f 100644
              onValueChange = { newValue ->
                  val isImeResetOnFocus = newValue.text.isEmpty() && fieldValue.text.isNotEmpty() &&
                      SystemClock.uptimeMillis() - focusGainedAtMs < IME_FOCUS_RESET_WINDOW_MS
-@@ -1560,6 +1572,7 @@ private fun SearchInputField(
-                 }
+@@ -1570,6 +1582,7 @@ internal fun SearchInputField(
+                 )
                  .onFocusChanged { focusState ->
                      if (focusState.isFocused) focusGainedAtMs = SystemClock.uptimeMillis()
 +                    if (!focusState.isFocused) setEditing(false)
                      onSearchFieldFocusChanged(focusState.isFocused)
                  }
                  .onPreviewKeyEvent { keyEvent ->
-@@ -1571,7 +1584,7 @@ private fun SearchInputField(
+@@ -1581,7 +1594,7 @@ internal fun SearchInputField(
                      }
                      when (keyEvent.nativeKeyEvent.keyCode) {
                          KeyEvent.KEYCODE_DPAD_CENTER -> {

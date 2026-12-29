@@ -1,0 +1,272 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -142,17 +142,12 @@
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         minSdk = 24
+         targetSdk = 36
+-<<<<<<< ours
+-        versionCode = 1089
+-        versionName = "1.2.0-beta.10"
++        versionCode = 1090
++        versionName = "1.2.0-beta.11"
+         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
+         // build; -PfastTsRewind=false turns it off.
+         buildConfigField("boolean", "FAST_TS_REWIND",
+             (providers.gradleProperty("fastTsRewind").orNull?.toBoolean() ?: true).toString())
+-=======
+-        versionCode = 1090
+-        versionName = "1.2.0-beta.11"
+->>>>>>> theirs
+ 
+         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
+         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
+@@ -241,13 +236,9 @@
+ 
+     buildTypes {
+         debug {
+-<<<<<<< ours
+             buildConfigField("boolean", "FAST_TS_REWIND",
+                 (providers.gradleProperty("fastTsRewind").orNull?.toBoolean() ?: true).toString())
+-            signingConfig = signingConfigs.getByName("release")
+-=======
+             signingConfig = signingConfigs.getByName(if (prCi) "debug" else "release")
+->>>>>>> theirs
+             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
+             isMinifyEnabled = false
+ 
+@@ -319,14 +310,10 @@
+ 
+     splits {
+         abi {
+-<<<<<<< ours
+             // Live TV fork: test builds are one APK for every device (no per-processor copies),
+             // which is all a test needs and builds quicker.
+-            isEnable = !buildingAppBundle &&
++            isEnable = !buildingAppBundle && !prCi &&
+                 (findProperty("livetvTestBuild") as String?)?.toBoolean() != true
+-=======
+-            isEnable = !buildingAppBundle && !prCi
+->>>>>>> theirs
+             reset()
+             include("armeabi-v7a")
+             isUniversalApk = false
+--- a/app/src/main/java/com/nuvio/tv/ModernSidebarBlurPanel.kt
++++ b/app/src/main/java/com/nuvio/tv/ModernSidebarBlurPanel.kt
+@@ -254,7 +254,6 @@
+                     // Room for the highlighted item, which grows a little.
+                     .padding(vertical = 4.dp)
+             ) {
+-<<<<<<< ours
+                 Column(
+                     modifier = Modifier
+                         .fillMaxWidth()
+@@ -263,30 +262,6 @@
+                     horizontalAlignment = Alignment.CenterHorizontally
+                 ) {
+                     drawerItems.forEachIndexed { index, item -> if (!item.pinnedBottom) renderItem(index, item) }
+-=======
+-                drawerItems.forEachIndexed { index, item ->
+-                    key(item.route) {
+-                        SidebarNavigationItem(
+-                            label = item.label,
+-                            iconRes = item.iconRes,
+-                            icon = item.icon,
+-                            selected = selectedDrawerRoute == item.route,
+-                            accentWhenSelected = glass != SidebarGlass.LIGHT,
+-                            focusEnabled = keepSidebarFocusDuringCollapse,
+-                            labelAlpha = sidebarLabelAlpha,
+-                            iconScale = sidebarIconScale,
+-                            onFocusChanged = {
+-                                if (it) {
+-                                    onDrawerItemFocused(index)
+-                                }
+-                            },
+-                            onClick = { onDrawerItemClick(item.route) },
+-                            modifier = Modifier
+-                                .fillMaxWidth(0.92f)
+-                                .focusRequester(drawerItemFocusRequesters.getValue(item.route))
+-                        )
+-                    }
+->>>>>>> theirs
+                 }
+             }
+         }
+--- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
++++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
+@@ -1865,17 +1865,13 @@
+     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+     val drawerItemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
+     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+-<<<<<<< ours
+     // Live TV fork: full screen now happens inside the Live TV screen (one video view that just
+     // grows), which is one of the menu's pages, so the menu has to step aside for it.
+     val liveTvFullscreen by com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.collectAsState()
+     val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen &&
+         !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending
+-=======
+-    val showSidebar = currentRoute in rootRoutes
+     var sidebarRoute by remember { mutableStateOf(currentRoute) }
+     if (showSidebar) sidebarRoute = currentRoute
+->>>>>>> theirs
+     val legacySidebarPresence by animateFloatAsState(
+         targetValue = if (showSidebar) 1f else 0f,
+         animationSpec = tween(
+--- a/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/HeroCarousel.kt
+@@ -591,17 +591,6 @@
+             }
+         }
+     ) {
+-<<<<<<< ours
+-        val framing = rememberBackdropFocusState(backdropUrl)
+-        AsyncImage(
+-            model = backgroundModel,
+-            onSuccess = { framing.onImageLoaded(it.result.image) },
+-            onError = { framing.onImageFailed() },
+-            contentDescription = null,
+-            modifier = Modifier.fillMaxSize(),
+-            contentScale = ContentScale.Crop,
+-            alignment = framing.focusedAlignment(Alignment.TopCenter)
+-=======
+         HeroCarouselPicture(backgroundModel)
+     }
+ }
+@@ -623,7 +612,6 @@
+                 }
+                 blend.animateTo(targetValue = target, animationSpec = heroBackdropFadeSpec(requestedAt))
+             }
+->>>>>>> theirs
+         )
+     }
+     HeroBackdropSlots(slots, Alignment.TopCenter) { slot -> slots.slotAlpha(slot, blend.value) }
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
+@@ -317,14 +317,11 @@
+     artworkSpec: ArtworkBackgroundSpec? = null,
+     artworkStartInset: Dp = 0.dp
+ ) {
+-<<<<<<< ours
+     val artworkModifier = if (HomeArtworkStyle.card)
+         modifier.padding(horizontal = 18.dp, vertical = 10.dp).clip(RoundedCornerShape(18.dp))
+     else modifier
+-=======
+     val artworkSource = remember { HeroArtworkSource() }
+     val backgroundTrailerController = LocalBackgroundTrailerController.current
+->>>>>>> theirs
+     ModernHeroMediaLayer(
+         heroBackdrop = { state().heroBackdrop },
+         enrichmentActive = { state().enrichmentActive },
+@@ -337,27 +334,16 @@
+         isFullScreen = isFullScreen,
+         onTrailerEnded = onTrailerEnded,
+         onFirstFrameRendered = onFirstFrameRendered,
+-<<<<<<< ours
+-        modifier = artworkModifier,
+-        requestWidthPx = requestWidthPx,
+-        requestHeightPx = requestHeightPx
+-    )
+-    ModernHeroGradientLayer(
+-        bgColor = bgColor,
+-        isFullScreen = isFullScreen,
+-        modifier = artworkModifier
+-=======
+         modifier = if (artworkSpec == null) {
+-            modifier
++            artworkModifier
+         } else {
+-            modifier.drawBehind {
++            artworkModifier.drawBehind {
+                 if (backgroundTrailerController?.isRenderingFor(HOME_HERO_TRAILER_OWNER) != true) drawRect(bgColor)
+             }
+         },
+         requestWidthPx = requestWidthPx,
+         requestHeightPx = requestHeightPx,
+         artworkSource = artworkSource.takeIf { artworkSpec != null }
+->>>>>>> theirs
+     )
+     if (artworkSpec != null) {
+         ModernHeroArtworkBackground(
+@@ -370,7 +356,7 @@
+         ModernHeroGradientLayer(
+             bgColor = bgColor,
+             isFullScreen = isFullScreen,
+-            modifier = modifier
++            modifier = artworkModifier
+         )
+     }
+ }
+@@ -394,11 +380,12 @@
+     for (slot in 0..1) {
+         val model = (if (slot == 0) controller.slotAModel else controller.slotBModel) ?: continue
+         key(slot, if (slot == 0) controller.slotAGeneration else controller.slotBGeneration, model) {
++            val framing = rememberBackdropFocusState(model.data as? String)
+             AsyncImage(
+                 model = model,
+                 contentDescription = null,
+-                onSuccess = { controller.onSuccess(slot, model) },
+-                onError = { controller.onError(slot, model) },
++                onSuccess = { framing.onImageLoaded(it.result.image); controller.onSuccess(slot, model) },
++                onError = { framing.onImageFailed(); controller.onError(slot, model) },
+                 modifier = Modifier
+                     .fillMaxSize()
+                     .graphicsLayer {
+@@ -406,7 +393,7 @@
+                         alpha = slotAlpha(slot)
+                     },
+                 contentScale = ContentScale.Crop,
+-                alignment = alignment
++                alignment = framing.focusedAlignment(alignment)
+             )
+         }
+     }
+@@ -553,50 +540,8 @@
+             if (heroMediaRect != rect) heroMediaRect = rect
+         }
+     ) {
+-<<<<<<< ours
+-        val currentSlotAModel = slotController.slotAModel
+-        if (currentSlotAModel != null) {
+-            key(slotController.slotAGeneration) {
+-                val framing = rememberBackdropFocusState(currentSlotAModel.data as? String)
+-                AsyncImage(
+-                    model = currentSlotAModel,
+-                    contentDescription = null,
+-                    onSuccess = { framing.onImageLoaded(it.result.image); slotController.onSuccess(0, currentSlotAModel) },
+-                    onError = { slotController.onError(0, currentSlotAModel) },
+-                    modifier = Modifier
+-                        .fillMaxSize()
+-                        .graphicsLayer {
+-                            compositingStrategy = CompositingStrategy.ModulateAlpha
+-                            alpha = (1f - backdropBlend.value) * (1f - transitionProgressState.value)
+-                        },
+-                    contentScale = ContentScale.Crop,
+-                    alignment = framing.focusedAlignment(Alignment.TopEnd)
+-                )
+-            }
+-        }
+-        val currentSlotBModel = slotController.slotBModel
+-        if (currentSlotBModel != null) {
+-            key(slotController.slotBGeneration) {
+-                val framing = rememberBackdropFocusState(currentSlotBModel.data as? String)
+-                AsyncImage(
+-                    model = currentSlotBModel,
+-                    contentDescription = null,
+-                    onSuccess = { framing.onImageLoaded(it.result.image); slotController.onSuccess(1, currentSlotBModel) },
+-                    onError = { slotController.onError(1, currentSlotBModel) },
+-                    modifier = Modifier
+-                        .fillMaxSize()
+-                        .graphicsLayer {
+-                            compositingStrategy = CompositingStrategy.ModulateAlpha
+-                            alpha = backdropBlend.value * (1f - transitionProgressState.value)
+-                        },
+-                    contentScale = ContentScale.Crop,
+-                    alignment = framing.focusedAlignment(Alignment.TopEnd)
+-                )
+-            }
+-=======
+         HeroBackdropSlots(slotController, Alignment.TopEnd) { slot ->
+             slotController.slotAlpha(slot, backdropBlend.value) * (1f - transitionProgressState.value)
+->>>>>>> theirs
+         }
+         if (backgroundTrailerController != null) {
+             val fullScreenVal = isFullScreen()

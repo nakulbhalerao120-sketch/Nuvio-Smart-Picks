@@ -22,11 +22,11 @@ if [[ "$1" == android ]]; then
   base=fd846a84f6f21347d92a9b9cb7ccd515ebd256a6
 fi
 target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
-# Enhanced beta 12 duplicates official sync and player changes with unresolved
-# merge conflicts. Keep the last reviewed Enhanced base for this exact revision.
-if [[ "$1" == android && "$target" == 266a9aa114a5a4fa88daa9b484efb6bbb1e55c00 ]]; then
-  echo "Enhanced beta 12 pending manual integration. Using reviewed beta 11 ports."
-  target=$base
+# Official mobile beta 12 is already merged by apply-mobile-beta9.sh.
+# Enhanced's Android-specific privacy port runs after the custom player patches.
+if [[ "$1" == android ]]; then
+  if [[ "$target" == "$base" ]]; then exit 0; fi
+  base=266a9aa114a5a4fa88daa9b484efb6bbb1e55c00
 fi
 if [[ "$1" == tv ]]; then
   seven=0beceefaaf0e091240f6d3b08933cc11cb406654
@@ -72,17 +72,34 @@ if [[ "$1" == tv ]]; then
     base=$seven
   fi
 fi
-[[ "$target" != "$base" ]] || exit 0
-bash ../release/iptv/fetch-source.sh "https://github.com/$repo.git" "$base" "$target"
-git add -A
+# Replay reviewed TV releases in sequence. A later release cannot silently
+# replace an intermediate merge resolution or use its conflict policy.
 delta=$(mktemp)
 trap 'rm -f "$delta"' EXIT
-git diff --binary "$base" "$target" -- . ':(exclude).github' ':(exclude)iosApp' > "$delta"
-if [[ -s "$delta" ]] && ! git apply --3way "$delta"; then
-  [[ "$1" == tv && "$base" == 7a344a8fba3ab136e3afb1d7795bf1bfbf189de7 &&
-     "$target" == 29184842c62eedffd60082ff250f060303b7492e ]] || exit 1
-  test "$(git diff --name-only --diff-filter=U | wc -l)" -eq 4
-  git apply ../release/iptv/tv-ten.resolve
-  if git diff --name-only --diff-filter=U -z | xargs -0 grep -nE '^(<<<<<<< |=======|>>>>>>> )'; then exit 1; fi
+apply_delta() {
+  local next=$1 resolution=${2:-} count=${3:-0}
+  bash ../release/iptv/fetch-source.sh "https://github.com/$repo.git" "$base" "$next"
   git add -A
+  git diff --binary "$base" "$next" -- . ':(exclude).github' ':(exclude)iosApp' > "$delta"
+  if [[ -s "$delta" ]] && ! git apply --3way "$delta"; then
+    local actual
+    actual=$(git diff --name-only --diff-filter=U | wc -l)
+    if [[ -z "$resolution" || "$actual" -ne "$count" ]]; then
+      echo "::error::Unreviewed upstream merge $base to $next ($actual conflicts)"
+      git diff --name-only --diff-filter=U
+      return 1
+    fi
+    git apply "../release/iptv/$resolution"
+    if git diff --name-only --diff-filter=U -z | xargs -0 -r grep -nE '^(<<<<<<< |=======|>>>>>>> )'; then return 1; fi
+    git add -A
+  fi
+  git diff --quiet --diff-filter=U
+  base=$next
+}
+[[ "$target" != "$base" ]] || exit 0
+if [[ "$1" == tv ]]; then
+  apply_delta 29184842c62eedffd60082ff250f060303b7492e tv-ten.resolve 4
+  [[ "$target" != "$base" ]] || exit 0
+  apply_delta 9d4714d8791331c3f79a954c35aed888def9a1f9 tv-eleven.resolve 5
 fi
+if [[ "$target" != "$base" ]]; then apply_delta "$target"; fi

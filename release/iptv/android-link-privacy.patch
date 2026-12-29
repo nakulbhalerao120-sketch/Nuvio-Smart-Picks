@@ -1,0 +1,119 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/core/logging/LinkPrivacy.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/logging/LinkPrivacy.kt
+new file mode 100644
+index 0000000..ec38100
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/core/logging/LinkPrivacy.kt
+@@ -0,0 +1,55 @@
++package com.nuvio.app.core.logging
++
++// Adapted from luqmanfadlli/NuvioMobile-Enhanced 8a6bc0ed0, InAppLogger.kt.
++internal object LinkPrivacy {
++    fun redactUrl(url: String?, maxLength: Int = 180): String {
++        val raw = url?.trim().orEmpty()
++        if (raw.isEmpty()) return "<empty>"
++
++        val withoutQuery = raw.substringBefore('?').substringBefore('#')
++        val schemeSeparator = withoutQuery.indexOf("://")
++        val withoutCredentials = if (schemeSeparator >= 0) {
++            val prefix = withoutQuery.take(schemeSeparator + 3)
++            val rest = withoutQuery.drop(schemeSeparator + 3)
++            val slashIndex = rest.indexOf('/')
++            val authority = if (slashIndex >= 0) rest.take(slashIndex) else rest
++            val path = if (slashIndex >= 0) rest.drop(slashIndex) else ""
++            prefix + authority.substringAfter('@') + path
++        } else {
++            withoutQuery
++        }
++        // Before the link is cut, so a key can't be left half visible.
++        val safe = hideLinkSecrets(withoutCredentials)
++        return if (safe.length <= maxLength) safe else safe.take(maxLength) + "…"
++    }
++
++    /**
++     * Hides keys inside the links of [text]. Many addons keep the user's settings, including debrid API keys, in the
++     * path of their link. Host names, file names and torrent hashes stay readable.
++     */
++    internal fun hideLinkSecrets(text: String): String {
++        if ("://" !in text) return text
++        return linkPattern.replace(text) { link ->
++            linkSecretPatterns.fold(link.value) { value, (pattern, replacement) -> pattern.replace(value, replacement) }
++        }
++    }
++
++    // Lazy, because something may log while this object is still being created.
++    private val linkPattern by lazy { Regex("[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"<>]+") }
++
++    private val linkSecretPatterns: List<Pair<Regex, String>> by lazy {
++        val debrid = "torbox|realdebrid|alldebrid|premiumize|debridlink|offcloud|putio|easydebrid"
++        listOf(
++            // name:password@host
++            Regex("(://)[^/\\s@]+@") to "$1[hidden]@",
++            // .../torbox=KEY/manifest.json, ...|debridkey=KEY, ?token=KEY
++            Regex("(?i)((?:$debrid|[a-z_-]*(?:key|token|password|passkey|secret|auth|signature))=)[^|%/&#\\s]+") to "$1[hidden]",
++            // .../resolve/realdebrid/KEY/...
++            Regex("(?i)(/resolve/(?:$debrid)/)[^/\\s]+") to "$1[hidden]",
++            // Personal addon ids and keys written as a UUID
++            Regex("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}") to "[hidden]",
++            // Encoded addon settings: one long path part (a torrent hash has 40 characters)
++            Regex("/[A-Za-z0-9_-]{48,}(?:%3D|=){0,2}(?=[/?#…]|$)") to "/[hidden]",
++        )
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/PlaybackUrlCredentials.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/PlaybackUrlCredentials.kt
+index 40139a2..7430027 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/PlaybackUrlCredentials.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/PlaybackUrlCredentials.kt
+@@ -68,4 +68,4 @@ internal fun String.hasLikelyExpiringPlaybackCredentials(): Boolean {
+         }
+ }
+ 
+-internal fun String.redactedForLogs(): String = substringBefore('?').substringBefore('#')
++internal fun String.redactedForLogs(): String = com.nuvio.app.core.logging.LinkPrivacy.redactUrl(this, Int.MAX_VALUE)
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/core/logging/LinkPrivacyTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/core/logging/LinkPrivacyTest.kt
+new file mode 100644
+index 0000000..bf6595c
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/core/logging/LinkPrivacyTest.kt
+@@ -0,0 +1,42 @@
++package com.nuvio.app.core.logging
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++
++class LinkPrivacyTest {
++    private val key = "MADEUPKEY1234"
++    private val uuid = "01234567-89ab-cdef-0123-456789abcdef"
++    private val hash = "0123456789abcdef0123456789abcdef01234567"
++
++    private fun assertHidden(url: String, secret: String) {
++        assertFalse(secret in LinkPrivacy.redactUrl(url), "redactUrl($url)")
++        assertFalse(secret in LinkPrivacy.hideLinkSecrets("GET $url failed"), "hideLinkSecrets($url)")
++    }
++
++    @Test
++    fun keysInsideTheLinkAreHidden() {
++        assertHidden("https://addon.example/sort=quality|torbox=$key/manifest.json", key)
++        assertHidden("https://addon.example/sort=quality%7Crealdebrid=$key/manifest.json", key)
++        assertHidden("https://addon.example/sort=quality|debridkey=$key/manifest.json", key)
++        assertHidden("https://addon.example/resolve/realdebrid/$key/$hash/file.mkv", key)
++        assertHidden("https://addon.example/stremio/$uuid/manifest.json", uuid)
++        assertHidden("https://addon.example/${"aB3_".repeat(20)}/manifest.json", "aB3_aB3_")
++        assertHidden("https://addon.example/file.mkv?token=$key", key)
++        assertHidden("https://name:$key@addon.example/file.mkv", key)
++    }
++
++    @Test
++    fun aKeyIsHiddenBeforeALongLinkIsCut() {
++        val url = "https://addon.example/${"a/".repeat(75)}$uuid/manifest.json"
++        assertFalse("01234567" in LinkPrivacy.redactUrl(url))
++    }
++
++    @Test
++    fun theRestStaysReadable() {
++        val url = "https://addon.example/stream/movie/tt0133093/$hash/The.Matrix.1999.1080p.mkv"
++        assertEquals(url, LinkPrivacy.redactUrl(url))
++        val line = "restored key=home_hero token=3 in 12 ms"
++        assertEquals(line, LinkPrivacy.hideLinkSecrets(line))
++    }
++}
