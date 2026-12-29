@@ -1,0 +1,153 @@
+diff --git a/app/src/main/java/com/nuvio/resume/ResumeCore.kt b/app/src/main/java/com/nuvio/resume/ResumeCore.kt
+index 0c36c54..88fad5e 100644
+--- a/app/src/main/java/com/nuvio/resume/ResumeCore.kt
++++ b/app/src/main/java/com/nuvio/resume/ResumeCore.kt
+@@ -8,7 +8,8 @@ internal data class PlayedSource(
+ 
+ internal object ResumeIdentity {
+     var digest: (String) -> String = { "" }
+-    private fun normalized(s: String?) = s.orEmpty().trim().lowercase().replace(Regex("\\s+"), " ")
++    private val whitespace = Regex("\\s+")
++    private fun normalized(s: String?) = s.orEmpty().trim().lowercase().replace(whitespace, " ")
+ 
+     fun key(profile: Int, id: String?, season: Int?, episode: Int?, type: String?): String? {
+         if (id.isNullOrBlank()) return null
+@@ -18,20 +19,25 @@ internal object ResumeIdentity {
+     }
+ 
+     fun encode(key: String, source: PlayedSource): String? {
+-        val addon = normalized(source.addon)
++        return fingerprint(key, source, null)
++    }
++
++    private fun fingerprint(key: String, source: PlayedSource, wanted: List<String>?): String? {
++        fun needed(i: Int) = wanted == null || wanted[i].isNotEmpty()
++        val addon = if (needed(2) || needed(3) || needed(4)) normalized(source.addon) else ""
+         val link = source.url.orEmpty().trim().takeIf {
+             it.startsWith("https://") || it.startsWith("http://")
+         }.orEmpty()
+         val torrent = normalized(source.hash)
+-        val file = normalized(source.filename)
+-        val text = normalized(source.description)
+-        val path = link.substringBefore('?').substringBefore('#')
++        val file = if (needed(2)) normalized(source.filename) else ""
++        val text = if (needed(3)) normalized(source.description) else ""
++        val path = if (!needed(4)) "" else link.substringBefore('?').substringBefore('#')
+         val leaf = path.substringAfterLast('/')
+         fun mark(value: String) = if (value.isEmpty()) "" else digest("$key|$value")
+         if (link.isEmpty() && torrent.isEmpty()) return null
+         val marks = listOf(
+-            mark(link),
+-            mark(if (torrent.isNotEmpty()) "$torrent|${source.index}" else ""),
++            mark(if (needed(0)) link else ""),
++            mark(if (needed(1) && torrent.isNotEmpty()) "$torrent|${source.index}" else ""),
+             mark(if (addon.isNotBlank() && file.length >= 8) "$addon|$file" else ""),
+             mark(if (addon.isNotBlank() && text.length >= 12) "$addon|${normalized(source.label)}|$text" else ""),
+             mark(if (leaf.length >= 16 && addon.isNotBlank()) "$addon|$path" else "")
+@@ -42,16 +48,18 @@ internal object ResumeIdentity {
+     fun <T> choose(key: String, saved: String, candidates: List<T>, exactOnly: Boolean = false, describe: (T) -> PlayedSource): T? {
+         val wanted = saved.split(',')
+         if (wanted.size != 5) return null
++        val required = if (exactOnly) listOf(wanted[0], wanted[1], wanted[2], "", "") else wanted
+         var best: T? = null
+         var score = 0
+         var ambiguous = false
+         for (candidate in candidates) {
+-            val fields = encode(key, describe(candidate))?.split(',') ?: continue
++            val source = describe(candidate)
++            val fields = fingerprint(key, source, required)?.split(',') ?: continue
+             if (fields[1].isNotEmpty() && wanted[1].isNotEmpty() && fields[1] != wanted[1]) continue
+             if (fields[0].isNotEmpty() && fields[0] == wanted[0]) return candidate
+             if (fields[2].isNotEmpty() && wanted[2].isNotEmpty() && fields[2] != wanted[2]) continue
+             if (exactOnly) {
+-                if (fields[1].isNotEmpty() && fields[1] == wanted[1] && describe(candidate).index != null) return candidate
++                if (fields[1].isNotEmpty() && fields[1] == wanted[1] && source.index != null) return candidate
+                 continue
+             }
+             var rank = 0
+diff --git a/app/src/main/java/com/nuvio/resume/ResumeVault.kt b/app/src/main/java/com/nuvio/resume/ResumeVault.kt
+index e2445bd..38b664c 100644
+--- a/app/src/main/java/com/nuvio/resume/ResumeVault.kt
++++ b/app/src/main/java/com/nuvio/resume/ResumeVault.kt
+@@ -29,12 +29,14 @@ internal class ResumeVault(
+         }
+     }
+ 
+-    private fun exchange(key: String, token: String, body: String?): String? {
++    private fun exchange(key: String, token: String, body: String?, timeoutMs: Long = 4000L): String? {
+         val request = okhttp3.Request.Builder()
+             .url("https://nuvio-guide-sync.nakulbhalerao120.workers.dev/v1/resume/$key")
+             .header("Authorization", "Bearer $token")
+         if (body != null) request.patch(body.toRequestBody())
+-        return http.newCall(request.build()).execute().use {
++        val call = http.newCall(request.build())
++        call.timeout().timeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
++        return call.execute().use {
+             if (it.isSuccessful) it.body?.string() else null
+         }
+     }
+@@ -62,8 +64,18 @@ internal class ResumeVault(
+         if (profile != currentProfile()) return@withContext null
+         val account = runCatching { login() }.getOrNull()
+         val local = ResumeIdentity.digest(account?.first ?: "local") + key
+-        val data = if (account == null) null else mutex.withLock {
+-            runCatching { exchange(key,account.second,null) }.getOrNull()
++        // Include time queued behind writes in the read budget. Keep the full
++        // cloud window on a new device where there is no local fallback.
++        val budget = if (prefs.contains(local)) 900L else 4000L
++        val start = android.os.SystemClock.elapsedRealtime()
++        val data = if (account == null) null else withTimeoutOrNull(budget) {
++            mutex.withLock {
++                val remaining = budget - (android.os.SystemClock.elapsedRealtime() - start)
++                if (remaining <= 0L) null else try {
++                    exchange(key, account.second, null, remaining)
++                } catch (_: java.io.IOException) { null }
++                  catch (_: IllegalArgumentException) { null }
++            }
+         }
+         if (profile != currentProfile() || runCatching { login() }.getOrNull()?.first != account?.first) return@withContext null
+         data?.takeIf { it.length in 68..324 } ?: prefs.getString(local,null)
+diff --git a/app/src/main/java/com/nuvio/tv/data/local/LayoutPreferenceDataStore.kt b/app/src/main/java/com/nuvio/tv/data/local/LayoutPreferenceDataStore.kt
+index f2b64be..237cbbe 100644
+--- a/app/src/main/java/com/nuvio/tv/data/local/LayoutPreferenceDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/LayoutPreferenceDataStore.kt
+@@ -262,7 +262,7 @@ class LayoutPreferenceDataStore @Inject constructor(
+     }
+ 
+     val modernSidebarGlass: Flow<SidebarGlass> = profileFlow { prefs ->
+-        if (prefs[modernSidebarBlurEnabledKey] == true) {
++        if (!android.os.Build.MODEL.orEmpty().startsWith("AFT") && prefs[modernSidebarBlurEnabledKey] == true) {
+             SidebarGlass.entries.find { it.name == prefs[modernSidebarGlassKey] } ?: SidebarGlass.DARK
+         } else {
+             SidebarGlass.NONE
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
+index 51e0d7d..fd2f978 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutHomeSettings.kt
+@@ -251,7 +251,7 @@ internal fun LayoutSidebarSection(
+         onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarEnabled(!uiState.modernSidebarEnabled)) }
+     )
+     if (uiState.modernSidebarEnabled) {
+-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
++        if (!android.os.Build.MODEL.orEmpty().startsWith("AFT") && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+             SidebarGlassRow(
+                 glass = uiState.modernSidebarGlass,
+                 onGlassSelected = { onEvent(LayoutSettingsEvent.SetModernSidebarGlass(it)) }
+diff --git a/app/src/test/java/com/nuvio/resume/ResumeIdentityTest.kt b/app/src/test/java/com/nuvio/resume/ResumeIdentityTest.kt
+index 7b1ee56..ef49d49 100644
+--- a/app/src/test/java/com/nuvio/resume/ResumeIdentityTest.kt
++++ b/app/src/test/java/com/nuvio/resume/ResumeIdentityTest.kt
+@@ -24,6 +24,13 @@ class ResumeIdentityTest {
+             assertNull(ResumeIdentity.choose(key,saved,listOf(b.copy(filename="episode03.mkv"))){it})
+             val torrent = a.copy(hash="abc",index=1)
+             assertNull(ResumeIdentity.choose(key,ResumeIdentity.encode(key,torrent)!!,listOf(torrent.copy(index=2))){it})
++            val rich = a.copy(description = "a long description", url = "https://example.org/long-enough-filename.mkv")
++            val linkOnly = ResumeIdentity.encode(key, rich.copy(addon = null))!!
++            var marks = 0
++            ResumeIdentity.digest = { marks++; it }
++            assertEquals(rich, ResumeIdentity.choose(key, linkOnly, listOf(rich)) { it })
++            assertEquals(1, marks)
++            assertNull(ResumeIdentity.choose(key, linkOnly, listOf(b)) { it })
+         } finally { ResumeIdentity.digest = old }
+     }
+ }

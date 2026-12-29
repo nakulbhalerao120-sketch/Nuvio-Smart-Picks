@@ -321,3 +321,6 @@ Compared Enhanced fd846a84..266a9aa1 with the existing official mobile a0c3c417 
 
 ### Mobile beta 13
 Replayed official NuvioMobile 3ec3d60b after beta 12 and custom patches. Preserved calendar, download actions and AutoSync while adding upstream subtitle recovery, audio selection fixes, translations and detail icons. No mobile Glass code goes to TV. Device checks pending.
+
+### Continue Watching performance
+Both apps limit cloud lookup to 900 ms with a local fallback and four seconds otherwise, including queue time. Skip unused source fingerprints. Fire TV omits description and path matching during exact selection. On Amazon AFT hardware disable native sidebar blur and hide its selector. Enhanced Glass remains mobile only. Compare slow network, offline and profile switching on hardware.
