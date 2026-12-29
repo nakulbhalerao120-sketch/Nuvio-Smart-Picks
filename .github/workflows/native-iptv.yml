@@ -168,6 +168,7 @@ jobs:
             git apply ../release/iptv/android-official13.patch
           fi
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-beta11-compat.patch; fi
+          git apply "../release/iptv/$TARGET-fast-resume.patch"
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
