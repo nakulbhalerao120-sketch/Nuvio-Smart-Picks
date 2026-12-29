@@ -324,3 +324,6 @@ Replayed official NuvioMobile 3ec3d60b after beta 12 and custom patches. Preserv
 
 ### Continue Watching performance
 Both apps limit cloud lookup to 900 ms with a local fallback and four seconds otherwise, including queue time. Skip unused source fingerprints. Fire TV omits description and path matching during exact selection. On Amazon AFT hardware disable native sidebar blur and hide its selector. Enhanced Glass remains mobile only. Compare slow network, offline and profile switching on hardware.
+
+### Player recovery, remote input and automated checks
+Keep MPV watchdog active after ExoPlayer failover without allowing a return loop. Count small cache increments cumulatively and bound repeated surface loss on both clients. Adapt the official mobile watchdog tests for native TV. Main and episode search require matching remote press and release. Expand CI for Exo audio selection, subtitles, stalls, episode focus and source fallback. Hardware checks pending for picture output, slow networks, focus, cold launch and installed upgrades. No mobile Glass port.
