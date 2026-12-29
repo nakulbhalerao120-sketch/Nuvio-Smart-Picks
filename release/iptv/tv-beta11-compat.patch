@@ -1,0 +1,56 @@
+diff --git a/app/src/main/java/com/nuvio/tv/ModernSidebarBlurPanel.kt b/app/src/main/java/com/nuvio/tv/ModernSidebarBlurPanel.kt
+index 75ff3c1..429e6ae 100644
+--- a/app/src/main/java/com/nuvio/tv/ModernSidebarBlurPanel.kt
++++ b/app/src/main/java/com/nuvio/tv/ModernSidebarBlurPanel.kt
+@@ -230,6 +230,7 @@ internal fun ModernSidebarBlurPanel(
+                             }
+                         },
+                         onClick = { onDrawerItemClick(item.route) },
++                        accentWhenSelected = glass != SidebarGlass.LIGHT,
+                         // Live TV fork: recording dot.
+                         badge = item.badge,
+                         modifier = Modifier
+diff --git a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt
+index 05cebf7..1cbf27a 100644
+--- a/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/ui/LiveTvViewModel.kt
+@@ -156,7 +156,7 @@ class LiveTvViewModel @Inject constructor(
+     /** Nuvio's side-menu appearance (Layout settings), so Live TV panels can match it. */
+     val menuStyle: StateFlow<LiveMenuStyle> = combine(
+         layoutPrefs.modernSidebarEnabled,
+-        layoutPrefs.modernSidebarBlurEnabled
++        layoutPrefs.modernSidebarGlass.map { it != com.nuvio.tv.domain.model.SidebarGlass.NONE }
+     ) { modern, blur ->
+         when {
+             !modern -> LiveMenuStyle.CLASSIC
+@@ -168,7 +168,7 @@ class LiveTvViewModel @Inject constructor(
+     /** True once the side-menu look has really been read (until then [menuStyle] is only a placeholder). */
+     val menuStyleLoaded: StateFlow<Boolean> = combine(
+         layoutPrefs.modernSidebarEnabled,
+-        layoutPrefs.modernSidebarBlurEnabled
++        layoutPrefs.modernSidebarGlass.map { it != com.nuvio.tv.domain.model.SidebarGlass.NONE }
+     ) { _, _ -> true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+ 
+ 
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+index d4f2620..6ee5a97 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
+@@ -3569,15 +3569,15 @@ private fun BackdropLayer(
+                 contentScale = ContentScale.Crop,
+                 alignment = Alignment.TopEnd
+             )
++        }
+         val tintEnabled = com.nuvio.tv.ui.screens.home.HeroTint.enabled
+         val framing = com.nuvio.tv.ui.screens.home.rememberBackdropFocusState(
+             if (tintEnabled) backdropRequest.data as? String else null
+         )
+-        }
+         AsyncImage(
+             model = backdropRequest,
+             contentDescription = null,
+-            modifier = artworkLayer,
++            modifier = artworkLayer.heroTint(framing.profile),
+             onSuccess = {
+                 if (tintEnabled) framing.onImageLoaded(it.result.image)
+                 showHeroBackdropUnderlay = false
