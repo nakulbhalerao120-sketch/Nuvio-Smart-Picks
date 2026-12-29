@@ -54,3 +54,16 @@ index d4f2620..6ee5a97 100644
              onSuccess = {
                  if (tintEnabled) framing.onImageLoaded(it.result.image)
                  showHeroBackdropUnderlay = false
+diff --git a/app/src/test/java/com/nuvio/tv/livetv/ui/RecordingStartTest.kt b/app/src/test/java/com/nuvio/tv/livetv/ui/RecordingStartTest.kt
+index f060733..f0869dc 100644
+--- a/app/src/test/java/com/nuvio/tv/livetv/ui/RecordingStartTest.kt
++++ b/app/src/test/java/com/nuvio/tv/livetv/ui/RecordingStartTest.kt
+@@ -189,7 +189,7 @@ class RecordingStartTest {
+             val channels = mockk<LiveTvChannelStore> { every { displayChannels } returns MutableStateFlow(emptyList()) }
+             val layout = mockk<LayoutPreferenceDataStore> {
+                 every { modernSidebarEnabled } returns MutableStateFlow(false)
+-                every { modernSidebarBlurEnabled } returns MutableStateFlow(false)
++                every { modernSidebarGlass } returns MutableStateFlow(com.nuvio.tv.domain.model.SidebarGlass.NONE)
+             }
+             val scheduler = mockk<LiveTvRecordingScheduler>(relaxed = true)
+             every { scheduler.schedules } returns MutableStateFlow(emptyList())
