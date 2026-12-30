@@ -338,3 +338,6 @@ Adapted PlayerSleepTimerMinuteOptions from Enhanced e4b7904f, PlayerSleepTimer.k
 
 ### Sports replay reliability — Android 203 / TV 1280
 Adapted luqmanfadlli/NuvioMobile-Enhanced e4b7904f LiveTvSportsVideoRepository and LiveTvSportsCache for the existing Smart Picks highlights feed. Cache up to 30 nonempty per-event matches for 10 minutes. Retry empty results. Preserve the current listing for up to 12 hours during network failures and search monthly archives independently. Check overlapping days across both sources. Keep native provider and cricket filters. This is in-memory only. Persistent scores, add-on catalogs and direct replay search remain separate. No Glass changes.
+
+### Enhanced 1.1.0 selective integration — Android 204 / TV 1281
+Recovery for 52767945891. Enhanced 1b8dea1b64499461065802e9b5dade382853a578 expects SportsHub and toolbar sources absent from the native fork. Use that revision as the next delta base. Port LiveTvSportsMatching.kt multi-day live cricket window to SportsAddonSource on Android and TV. Retain native team, cricket, wrestling and replay filters. No legacy or Glass additions. Pending separate sports player panel, alternate channel and stream lists, fallback and highlight controls. On-device verification pending.
