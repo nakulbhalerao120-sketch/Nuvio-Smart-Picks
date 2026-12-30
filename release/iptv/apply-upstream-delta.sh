@@ -27,6 +27,9 @@ target=$(jq -er --arg key "$key" '.[$key].sha' "$state")
 if [[ "$1" == android ]]; then
   if [[ "$target" == "$base" ]]; then exit 0; fi
   base=266a9aa114a5a4fa88daa9b484efb6bbb1e55c00
+  if [[ "$target" == "$base" ]]; then exit 0; fi
+  # Enhanced 13 overlaps our native Live TV fork. See enhanced-tv-inventory.md.
+  base=e4b7904f6208b815dbe183c8e11ca1d543bee23e
 fi
 if [[ "$1" == tv ]]; then
   seven=0beceefaaf0e091240f6d3b08933cc11cb406654
