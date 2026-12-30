@@ -170,7 +170,7 @@ jobs:
           if [[ "$TARGET" == tv ]]; then git apply ../release/iptv/tv-beta11-compat.patch; fi
           git apply "../release/iptv/$TARGET-fast-resume.patch"
           git apply "../release/iptv/$TARGET-playback-recovery.patch"
-          if [[ "$TARGET" == android ]]; then git apply ../release/iptv/android-live-progress.patch; fi
+          if [[ "$TARGET" == android ]]; then bash ../release/iptv/apply-live-progress.sh; fi
           module=app
           if [[ "$TARGET" == android ]]; then module=androidApp; fi
           mkdir -p "$module/src/main/assets/wrestling"
