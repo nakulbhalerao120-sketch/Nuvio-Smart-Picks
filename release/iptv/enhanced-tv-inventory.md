@@ -341,3 +341,6 @@ Adapted luqmanfadlli/NuvioMobile-Enhanced e4b7904f LiveTvSportsVideoRepository a
 
 ### Enhanced 1.1.0 selective integration — Android 204 / TV 1281
 Recovery for 52767945891. Enhanced 1b8dea1b64499461065802e9b5dade382853a578 expects SportsHub and toolbar sources absent from the native fork. Use that revision as the next delta base. Port LiveTvSportsMatching.kt multi-day live cricket window to SportsAddonSource on Android and TV. Retain native team, cricket, wrestling and replay filters. No legacy or Glass additions. Pending separate sports player panel, alternate channel and stream lists, fallback and highlight controls. On-device verification pending.
+
+### Add-on catalog persistence — Android 205 / TV 1282
+Reviewed Enhanced 26f7d2b8 and LiveTvSportsCache at e4b7904f. Both native SportsRepository implementations already save scores and restore them before refresh. Adapt the add-on cache to native catalog models and preserve team metadata. Use original freshness windows and a 3-hour maximum age on fetch failure. Cap private app cache at 32 slots of 256 KiB per device, keyed by profile, provider, type and catalog. Exclude searches, pagination and playback URLs. Tests cover empty, restored, expired and isolated entries. No UI or Glass changes. Physical offline testing pending.
