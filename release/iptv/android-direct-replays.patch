@@ -1,0 +1,184 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
+@@ -199,5 +199,4 @@
+                 .map { it.take(7) }.distinct().mapNotNull { archiveMonth(it) }
+         } else emptyList()
+-        if (roots.isEmpty()) return emptyList()
+         val m = YtMatch.of(ev, SportsCatalog.league(ev.leagueId)?.sport)
+         class Found(val video: Video, val rank: Int, val order: Int)
+@@ -206,5 +205,5 @@
+             if (id in found) return
+             // A whole fight, match or race a channel put up counts as a replay, not a highlight.
+-            val kind = if (YtMatch.isWhole(title)) Kind.REPLAY else Kind.HIGHLIGHTS
++            val kind = if (YtMatch.isWhole(title) || fullReplayTitle(title)) Kind.REPLAY else Kind.HIGHLIGHTS
+             found[id] = Found(Video("yt:$id", title, kind, from, null, url), YtMatch.rank(title), order)
+         }
+@@ -239,6 +238,15 @@
+             }
+         }
++        if (found.isEmpty() && ev.state == GameState.POST) {
++            val a = ev.away?.team?.fullName
++            val h = ev.home?.team?.fullName
++            val subject = if (!a.isNullOrBlank() && !h.isNullOrBlank()) "$a vs $h" else ev.title
++            val clips = safe { directReplaySearch(subject, ev.startMs, now, m::nameFits) }
++            for (clip in clips) {
++                add(clip.id, clip.title, clip.owner, "https://www.youtube.com/watch?v=" + clip.id, 2)
++            }
++        }
+         return found.values.sortedWith(compareBy<Found> { it.rank }.thenBy { it.order }).take(MAX_YOUTUBE).map { it.video }
+-            .also { if (root != null) replayMatches.put(key, now, it) }
++            .also { replayMatches.put(key, now, it) }
+     }
+ 
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/DirectReplaySearch.kt
+@@ -0,0 +1,126 @@
++package com.nuvio.app.features.livetv.sports
++
++// Adapted from luqmanfadlli/NuvioMobile-Enhanced e4b7904f, LiveTvSportsVideos
++// and LiveTvSportsVideoRepository. Use the native event matcher and playback policy.
++import kotlinx.serialization.json.*
++import kotlinx.coroutines.withTimeoutOrNull
++import com.nuvio.app.features.addons.httpPostJsonWithHeaders
++
++private const val HOUR = 3600000L
++private const val DAY = HOUR * 24
++private val fullWords = Regex("full (?:match|game|race|fight|event|replay)|(?:match|game|race) replay", RegexOption.IGNORE_CASE)
++private val wantedWords = Regex("highlight|recap|condensed|full (?:match|game|race|fight|event|replay)|replay|all (?:the )?goals", RegexOption.IGNORE_CASE)
++private val unwantedWords = Regex(
++    "preview|prediction|predict|watch ?along|reaction|podcast|gameplay|simulation|press conference|line ?ups?|training|" +
++        "\\b(?:fifa|efootball|pes|2k\\d\\d|ea fc|fc ?2\\d|madden|esports?)\\b",
++    RegexOption.IGNORE_CASE,
++)
++private val titleYear = Regex("\\b(20\\d{2})\\b")
++private val publishedAge = Regex("(\\d+)\\s+(minute|hour|day|week|month|year)s?\\s+ago", RegexOption.IGNORE_CASE)
++
++private fun publishedRange(text: String, nowMillis: Long): LongRange? {
++    val match = publishedAge.find(text) ?: return null
++    val unit = when (match.groupValues[2].lowercase()) {
++        "minute" -> HOUR / 60
++        "hour" -> HOUR
++        "day" -> DAY
++        "week" -> 7 * DAY
++        "month" -> 30 * DAY
++        else -> 365 * DAY
++    }
++    val count = match.groupValues[1].toLongOrNull()?.takeIf { it in 0..1000000L } ?: return null
++    return (nowMillis - (count + 1) * unit)..(nowMillis - count * unit)
++}
++
++private fun collectVideoRenderers(element: JsonElement, into: MutableList<JsonObject>) {
++    when (element) {
++        is JsonObject -> element.forEach { (key, value) ->
++            if (key == "videoRenderer" && value is JsonObject) into += value else collectVideoRenderers(value, into)
++        }
++        is JsonArray -> element.forEach { collectVideoRenderers(it, into) }
++        else -> Unit
++    }
++}
++
++private fun isVerified(video: JsonObject): Boolean =
++    (video["ownerBadges"] as? JsonArray).orEmpty().any { badge ->
++        (badge as? JsonObject)?.child("metadataBadgeRenderer")?.text("style").orEmpty().contains("VERIFIED")
++    }
++
++private fun JsonObject.child(key: String): JsonObject? = this[key] as? JsonObject
++
++private fun JsonObject.text(key: String): String? =
++    (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
++
++private fun JsonObject.label(key: String): String? {
++    val label = child(key) ?: return null
++    return label.text("simpleText")
++        ?: (label["runs"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("text") as? JsonPrimitive }
++            .joinToString("") { it.contentOrNull.orEmpty() }
++            .trim()
++            .takeIf(String::isNotBlank)
++}
++
++internal fun fullReplayTitle(title: String) = fullWords.containsMatchIn(title) &&
++    !title.contains("highlight", true) && !title.contains("condensed", true)
++
++internal data class ReplayClip(val id: String, val title: String, val owner: String)
++internal fun verifiedReplays(body: String, start: Long, now: Long, matches: (String) -> Boolean): List<ReplayClip> {
++    if (body.isBlank() || body.length > 3000000) return emptyList()
++    val renderers = mutableListOf<JsonObject>()
++    val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
++    collectVideoRenderers(root, renderers)
++    val year = 1970 + (start / (365.2425 * DAY)).toInt()
++    return renderers.mapNotNull { v ->
++        val id = v.text("videoId")?.takeIf { it.length == 11 && it.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } } ?: return@mapNotNull null
++        val title = v.label("title") ?: return@mapNotNull null
++        if (!wantedWords.containsMatchIn(title) || unwantedWords.containsMatchIn(title) ||
++            !isVerified(v) || !matches(title)) return@mapNotNull null
++        val age = v.label("publishedTimeText")?.let { publishedRange(it, now) } ?: return@mapNotNull null
++        if (age.last < start || age.first > start + 4 * DAY) return@mapNotNull null
++        if (titleYear.findAll(title).any { it.value.toInt() !in year-1..year+1 }) return@mapNotNull null
++        ReplayClip(id, title, v.label("ownerText") ?: v.label("longBylineText") ?: "YouTube")
++    }.distinctBy { it.id }.take(12)
++}
++
++    private const val YOUTUBE_SEARCH = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
++    private const val YOUTUBE_CLIENT_VERSION = "2.20261201.00.00"
++    private const val VIDEOS_THIS_WEEK = "EgQIAxAB"
++    private const val VIDEOS_ANY_TIME = "EgIQAQ=="
++    private const val WEEK_FILTER_MILLIS = 6L * 24L * 60L * 60L * 1000L
++    private const val USER_AGENT =
++        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
++
++
++internal suspend fun directReplaySearch(subject: String, start: Long, now: Long, matches: (String) -> Boolean): List<ReplayClip> {
++    if (subject.isBlank() || "://" in subject || start > now) return emptyList()
++    suspend fun search(params: String): List<ReplayClip> {
++        val body = buildJsonObject {
++            putJsonObject("context") {
++                putJsonObject("client") {
++                    put("clientName", "WEB")
++                    put("clientVersion", YOUTUBE_CLIENT_VERSION)
++                    put("hl", "en")
++                    put("gl", "US")
++                }
++            }
++            put("query", subject.take(160) + " highlights")
++            put("params", params)
++        }
++        val headers = mapOf(
++            "Origin" to "https://www.youtube.com",
++            "User-Agent" to USER_AGENT,
++            "Accept-Language" to "en-US,en;q=0.9",
++            "X-YouTube-Client-Name" to "1",
++            "X-YouTube-Client-Version" to YOUTUBE_CLIENT_VERSION,
++        )
++
++        val raw = httpPostJsonWithHeaders(YOUTUBE_SEARCH, body.toString(), headers)
++        return verifiedReplays(raw, start, now, matches)
++    }
++    return withTimeoutOrNull(5000L) {
++        val recent = now - start < WEEK_FILTER_MILLIS
++        val clips = search(if (recent) VIDEOS_THIS_WEEK else VIDEOS_ANY_TIME)
++        if (recent && clips.isEmpty()) search(VIDEOS_ANY_TIME) else clips
++    }.orEmpty()
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/sports/DirectReplaySearchTest.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.app.features.livetv.sports
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class DirectReplaySearchTest {
++    @Test fun verifiedMatchOnly() {
++        val raw = """{"videoRenderer":{"videoId":"abcDEF12345","title":{"simpleText":"A vs B full match"},"publishedTimeText":{"simpleText":"2 hours ago"},"ownerBadges":[{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_VERIFIED"}}]}}"""
++        fun results(text: String) = verifiedReplays(text, 0L, 10800000L) { "A vs B" in it }
++        assertEquals(1, results(raw).size)
++        assertTrue(results("").isEmpty())
++        assertTrue(results("{").isEmpty())
++        assertTrue(results(raw.replace("VERIFIED", "OTHER")).isEmpty())
++        assertTrue(results(raw.replace("2 hours","5 days")).isEmpty())
++        assertTrue(results(raw.replace("A vs B","A vs C")).isEmpty())
++        assertTrue(results(raw.replace("full match","gameplay highlights")).isEmpty())
++        assertTrue(fullReplayTitle("A vs B match replay"))
++        assertFalse(fullReplayTitle("Full match highlights"))
++    }
++}
