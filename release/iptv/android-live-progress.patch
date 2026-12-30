@@ -1,0 +1,36 @@
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressRules.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressRules.kt
+index f500e2a..b8013ca 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressRules.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/WatchProgressRules.kt
+@@ -212,2 +212,7 @@ internal const val LiveTvWatchProgressType = "livetv"
+ internal fun WatchProgressEntry.isLiveTvEntry(): Boolean =
+-    contentType == LiveTvWatchProgressType || parentMetaType == LiveTvWatchProgressType
++    contentType.isLiveTvContentType() || parentMetaType.isLiveTvContentType()
++
++// Enhanced d755c015 plus the native IPTV fork's own content type.
++private val liveTvContentTypes = setOf(LiveTvWatchProgressType, "live", "sport", "sports", "event", "events")
++
++internal fun String.isLiveTvContentType(): Boolean = trim().lowercase() in liveTvContentTypes
+diff --git a/composeApp/src/commonTest/kotlin/com/nuvio/app/features/watchprogress/LiveTvContentTypeTest.kt b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/watchprogress/LiveTvContentTypeTest.kt
+new file mode 100644
+index 0000000..755b233
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/nuvio/app/features/watchprogress/LiveTvContentTypeTest.kt
+@@ -0,0 +1,17 @@
++package com.nuvio.app.features.watchprogress
++
++import kotlin.test.Test
++import kotlin.test.assertFalse
++import kotlin.test.assertTrue
++
++class LiveTvContentTypeTest {
++    @Test
++    fun sportsAndLiveTypesStayOutOfWatchProgress() {
++        listOf("LiveTV", "live", "sport", "Sports", "event", " events ").forEach { assertTrue(it.isLiveTvContentType(), it) }
++    }
++
++    @Test
++    fun moviesAndSeriesAreTracked() {
++        listOf("movie", "series", "anime", "tv", "other").forEach { assertFalse(it.isLiveTvContentType(), it) }
++    }
++}
