@@ -1,0 +1,47 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/QuickKeys.kt
+@@ -20,5 +20,5 @@
+ internal fun sleepRemainingMs(minutes: Int, deadline: Long, now: Long): Long {
+     val remaining = deadline - now
+-    return if (minutes in 1..60 && remaining in 1L..(minutes * 60000L)) remaining else 0L
++    return if (minutes in 1..90 && remaining in 1L..(minutes * 60000L)) remaining else 0L
+ }
+ internal fun sleepMinutesLeft(ms: Long) = ((ms + 59999L) / 60000L).toInt()
+@@ -29,4 +29,5 @@
+     30 -> 45
+     45 -> 60
++    60 -> 90
+     else -> 0
+ }
+--- a/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ButtonOrderTest.kt
+@@ -16,8 +16,28 @@
+     }
+ 
++    @Test fun colorChangesReachAnExistingRenderer() {
++        val matrix = ShortcutEffects.pictureEffects().single() as androidx.media3.effect.RgbMatrix
++        val seen = mutableSetOf<List<Float>>()
++        val hdr = mutableSetOf<List<Float>>()
++        val identity = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
++        QuickPrefs.load(false, "OFF") { _, _ -> }
++        for (preset in PicturePreset.entries) {
++            assertEquals(preset, QuickPrefs.picture)
++            seen.add(matrix.getMatrix(0L, false).toList())
++            hdr.add(matrix.getMatrix(1L, true).toList())
++            QuickPrefs.togglePicture()
++        }
++        assertEquals(PicturePreset.entries.size, seen.size)
++        assertEquals(PicturePreset.entries.size, hdr.size)
++        assertArrayEquals(identity, matrix.getMatrix(2L, false), 0f)
++        assertArrayEquals(identity, matrix.getMatrix(2L, true), 0f)
++    }
++
+     @Test fun shortcutCyclesAndMigration() {
+         assertEquals(listOf(3,6,9,0), listOf(0,3,6,9).map(::nextBoost))
+-        assertEquals(listOf(15,30,45,60,0), listOf(0,15,30,45,60).map(::nextSleep))
++        assertEquals(listOf(15,30,45,60,90,0), listOf(0,15,30,45,60,90).map(::nextSleep))
+         assertEquals(listOf(0, 1, 1, 2, 15), listOf(0L, 1L, 60000L, 60001L, 900000L).map(::sleepMinutesLeft))
++        assertEquals(5400000L, sleepRemainingMs(90, 5400000L, 0L))
++        assertEquals(0L, sleepRemainingMs(90, 5400000L, 5400000L))
+         assertEquals(500L, sleepRemainingMs(15, 900000L, 899500L))
+         assertEquals(0L, sleepRemainingMs(0, 900000L, 500L))
