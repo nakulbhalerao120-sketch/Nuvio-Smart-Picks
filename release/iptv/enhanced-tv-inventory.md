@@ -331,3 +331,7 @@ Keep MPV watchdog active after ExoPlayer failover without allowing a return loop
 ### Enhanced beta 13 selective integration — Android 201 / TV 1278
 
 Recovery for 52645372996. The raw 266a9aa1 → e4b7904f6208b815dbe183c8e11ca1d543bee23e merge overlaps official mobile 13 and a different Live TV implementation. Use the pinned revision as the next diff base. This does not indicate complete feature parity. Reuse luqmanfadlli/NuvioMobile-Enhanced d755c015 and its tests for live and event exclusions in WatchProgressRules and WatchProgressRepository. Retain native livetv, offline and adult-content guards. No TV UI changes or Enhanced Glass imports. Pending separate comparison of sports caching, replay search, channel groups, Discord, toolbar and sleep controls with existing implementations. Device checks pending.
+
+### Timer and renderer checks — Android 202 / TV 1279
+
+Adapted PlayerSleepTimerMinuteOptions from Enhanced e4b7904f, PlayerSleepTimer.kt, for both existing single-click controls. Cycle 15/30/45/60/90/off with monotonic deadlines. No new toolbar slots. End-of-episode actions still need separate review. Mirror SDR and HDR renderer matrix checks on Android. Test Fire decoder upgrade selection and explicit overrides. No hardware or picture quality claim.

@@ -332,7 +332,7 @@ new file mode 100644
 index 0000000..22107f7
 --- /dev/null
 +++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/ExoPlayerSurfaceTestBase.kt
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,194 @@
 +package com.nuvio.app.features.player
 +
 +import android.os.Looper
@@ -405,7 +405,10 @@ index 0000000..22107f7
 +                onError = {},
 +            )
 +        }
++        // Compose can be idle while the player surface is still initializing.
++        compose.waitUntil(10_000) { players.isNotEmpty() && this::controller.isInitialized }
 +        compose.runOnIdle {
++            check(players.size == 1) { "Expected one initial ExoPlayer, got ${players.size}" }
 +            players.single().embeddedTracks = tracks.toList()
 +            players.single().reportTracks()
 +        }

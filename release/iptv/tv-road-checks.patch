@@ -1,0 +1,67 @@
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/QuickKeys.kt
+@@ -20,5 +20,5 @@
+ internal fun sleepRemainingMs(minutes: Int, deadline: Long, now: Long): Long {
+     val remaining = deadline - now
+-    return if (minutes in 1..60 && remaining in 1L..(minutes * 60000L)) remaining else 0L
++    return if (minutes in 1..90 && remaining in 1L..(minutes * 60000L)) remaining else 0L
+ }
+ internal fun sleepMinutesLeft(ms: Long) = ((ms + 59999L) / 60000L).toInt()
+@@ -29,4 +29,5 @@
+     30 -> 45
+     45 -> 60
++    60 -> 90
+     else -> 0
+ }
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/ButtonOrderTest.kt
+@@ -7,6 +7,8 @@
+     @Test fun shortcutCyclesAndMigration() {
+         assertEquals(listOf(3,6,9,0), listOf(0,3,6,9).map(::nextBoost))
+-        assertEquals(listOf(15,30,45,60,0), listOf(0,15,30,45,60).map(::nextSleep))
++        assertEquals(listOf(15,30,45,60,90,0), listOf(0,15,30,45,60,90).map(::nextSleep))
+         assertEquals(listOf(0, 1, 1, 2, 15), listOf(0L, 1L, 60000L, 60001L, 900000L).map(::sleepMinutesLeft))
++        assertEquals(5400000L, sleepRemainingMs(90, 5400000L, 0L))
++        assertEquals(0L, sleepRemainingMs(90, 5400000L, 5400000L))
+         assertEquals(500L, sleepRemainingMs(15, 900000L, 899500L))
+         assertEquals(0L, sleepRemainingMs(0, 900000L, 500L))
+@@ -20,4 +22,13 @@
+             assertTrue("Sleep timer" in ButtonOrder.hidden)
+         } finally { ButtonOrder.initialize("") {} }
++    }
++    @Test fun fireDecoderMigrationHonorsOverrides() {
++        val select = com.nuvio.tv.data.local.FireDecoderPolicy
++        assertTrue(select.useCopy("AFTMM", false, false))
++        assertTrue(select.useCopy("aftka", false, false))
++        assertFalse(select.useCopy("AFTMM", true, false))
++        assertFalse(select.useCopy("AFTMM", false, true))
++        assertFalse(select.useCopy("Android TV", false, false))
++        assertFalse(select.useCopy(null, false, false))
+     }
+     @Test fun moveWithinVisibilityGroup() {
+--- a/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/PlayerSettingsDataStore.kt
+@@ -1179,9 +1179,9 @@
+                 mpvHi10pGnextSoftwareFallbackEnabled =
+                     prefs[mpvHi10pGnextSoftwareFallbackEnabledKey] ?: false,
+-                mpvHardwareDecodeMode = if (
+-                    android.os.Build.MODEL.startsWith("AFT", ignoreCase = true) &&
+-                    prefs[fireDecoderSelected] != true &&
+-                    prefs[mpvHardwareDecodeModeKey] != MpvHardwareDecodeMode.DISABLED.name
+-                ) MpvHardwareDecodeMode.HARDWARE_COPY
++                mpvHardwareDecodeMode = if (FireDecoderPolicy.useCopy(
++                    android.os.Build.MODEL,
++                    prefs[fireDecoderSelected] == true,
++                    prefs[mpvHardwareDecodeModeKey] == MpvHardwareDecodeMode.DISABLED.name
++                )) MpvHardwareDecodeMode.HARDWARE_COPY
+                 else parseMpvHardwareDecodeMode(prefs[mpvHardwareDecodeModeKey]),
+                 frameRateMatchingMode = prefs[frameRateMatchingModeKey]?.let {
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/data/local/FireDecoderPolicy.kt
+@@ -0,0 +1,6 @@
++package com.nuvio.tv.data.local
++
++internal object FireDecoderPolicy {
++    fun useCopy(model: String?, userSelected: Boolean, softwareOnly: Boolean): Boolean =
++        model.orEmpty().startsWith("AFT", ignoreCase = true) && !userSelected && !softwareOnly
++}
