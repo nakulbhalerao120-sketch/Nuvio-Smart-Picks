@@ -1,0 +1,52 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
+@@ -691,4 +691,6 @@
+             }
+             if (!teamsOk) return 0
++            val now = System.currentTimeMillis()
++            val liveCricket = cricket && ev.state == GameState.LIVE
+             val t = g.timeMs
+             // A date with no time can be a day off from the game's UTC start (a US night game is
+@@ -696,7 +698,7 @@
+             val window = (if (g.dayOnly) 30L else if (replay) 36L else if (wrestling) 18L else 5L) * 3_600_000L
+             return when {
+-                t != null && ev.hasTime -> if (kotlin.math.abs(t - ev.startMs) <= window) 100 else 0
++                t != null && ev.hasTime -> if (matchesSportsTime(ev.startMs, t, window, now, liveCricket)) 100 else 0
+                 // No time on one side: live games must be on around now; a replay must be recent.
+-                else -> if (kotlin.math.abs(System.currentTimeMillis() - ev.startMs) <= (if (replay) 10L * 24 else 20L) * 3_600_000L) 60 else 0
++                else -> if (matchesSportsTime(ev.startMs, now, (if (replay) 10L * 24 else 20L) * 3_600_000L, now, liveCricket)) 60 else 0
+             }
+         }
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsTimeWindow.kt
+@@ -0,0 +1,7 @@
++package com.nuvio.tv.livetv.sports
++
++// Enhanced 1b8dea1b LiveTvSportsMatching: a live Test can have a listing each day.
++internal fun matchesSportsTime(start: Long, listed: Long, tolerance: Long, now: Long, liveCricket: Boolean): Boolean {
++    val lastDay = if (liveCricket) maxOf(start, now) else start
++    return listed in (start - tolerance)..(lastDay + tolerance)
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/livetv/sports/SportsTimeWindowTest.kt
+@@ -0,0 +1,20 @@
++package com.nuvio.tv.livetv.sports
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class SportsTimeWindowTest {
++    @Test fun onlyLiveCricketExtendsThroughToday() {
++        val hour = 3600000L
++        val start = 100L * hour
++        val today = start + 96L * hour
++        fun match(time: Long, live: Boolean) = matchesSportsTime(start, time, 5 * hour, today, live)
++        assertTrue(match(today, true))
++        assertTrue(match(start + 24 * hour, true))
++        assertFalse(match(today, false))
++        assertFalse(match(start - 6 * hour, true))
++        assertFalse(match(today + 6 * hour, true))
++        assertTrue(match(start + 5 * hour, false))
++        assertTrue(matchesSportsTime(start, start, hour, start - 2 * hour, true))
++    }
++}

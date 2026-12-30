@@ -30,6 +30,9 @@ if [[ "$1" == android ]]; then
   if [[ "$target" == "$base" ]]; then exit 0; fi
   # Enhanced 13 overlaps our native Live TV fork. See enhanced-tv-inventory.md.
   base=e4b7904f6208b815dbe183c8e11ca1d543bee23e
+  if [[ "$target" == "$base" ]]; then exit 0; fi
+  # Stable SportsHub uses a different player and catalog. Port matching after native sports patches.
+  base=1b8dea1b64499461065802e9b5dade382853a578
 fi
 if [[ "$1" == tv ]]; then
   seven=0beceefaaf0e091240f6d3b08933cc11cb406654
