@@ -1,0 +1,147 @@
+--- a/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/SportsAddonSource.kt
+@@ -64,4 +64,5 @@
+     private class Cached(val at: Long, val list: List<AddonGame>)
+ 
++    @Inject lateinit var catalogProfiles: dagger.Lazy<com.nuvio.tv.core.profile.ProfileManager>
+     private val cache = ConcurrentHashMap<String, Cached>()
+ 
+@@ -373,7 +374,20 @@
+ 
+     private suspend fun gamesOf(a: Addon, c: CatalogDescriptor, extra: Map<String, String>, ttl: Long): List<AddonGame> {
+-        val key = a.baseUrl + "|" + c.id + "|" + extra.entries.joinToString("&") { it.key + "=" + it.value }
++        val profile = if (::catalogProfiles.isInitialized) catalogProfiles.get().activeProfileId.value else null
++        val key = "$profile|" + a.baseUrl + "|" + c.apiType + "|" + c.id + "|" + extra.entries.joinToString("&") { it.key + "=" + it.value }
+         val now = System.currentTimeMillis()
+-        cache[key]?.let { c -> if (now - c.at < ttl) return c.list }
++        cache[key]?.let { c -> if (now - c.at in 0L until ttl) return c.list }
++        // Search queries and paginated results are never persisted.
++        val diskKey = if (extra.isEmpty() && profile != null) key else null
++        val snapshot = diskKey?.let { CatalogDisk.read(it, context.cacheDir) }?.usableAt(now)
++        fun restored() = snapshot?.items.orEmpty().map { item ->
++            AddonGame(a, item.type, item.id, item.name, item.text, SportsCatalog.norm(item.name),
++                item.time, item.dayOnly, item.first?.let { first -> item.second?.let { first to it } })
++        }
++        if (snapshot != null && now - snapshot.at < ttl) {
++            val games = restored()
++            cache[key] = Cached(snapshot.at, games)
++            return games
++        }
+         val (path, query) = base(a)
+         val args = if (extra.isEmpty()) "" else "/" + extra.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
+@@ -397,5 +411,12 @@
+                 )
+             }
+-            else -> return emptyList()
++            else -> return restored()
++        }
++        if (diskKey != null) {
++            val saved = if (list.size in 1..500) CatalogSnapshot(now, list.map {
++                CatalogItem(it.type, it.id, it.name, it.text, it.timeMs, it.dayOnly,
++                    it.catalogTeams?.first, it.catalogTeams?.second)
++            }) else null
++            CatalogDisk.write(diskKey, saved, context.cacheDir)
+         }
+         if (cache.size > 200) cache.clear()
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/CatalogSnapshot.kt
+@@ -0,0 +1,19 @@
++package com.nuvio.tv.livetv.sports
++
++import kotlinx.serialization.Serializable
++
++@Serializable
++internal data class CatalogItem(
++    val type: String, val id: String, val name: String, val text: String,
++    val time: Long?, val dayOnly: Boolean, val first: String?, val second: String?
++)
++
++@Serializable
++internal data class CatalogSnapshot(val at: Long, val items: List<CatalogItem>) {
++    fun usableAt(now: Long) = takeIf {
++        now - at in 0L until 10800000L && items.size in 1..500 &&
++            items.all { row -> row.id.isNotBlank() && row.name.isNotBlank() &&
++                listOfNotNull(row.id, row.type, row.name, row.text, row.first, row.second)
++                    .none { value -> "://" in value || value.length > 4096 } }
++    }
++}
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/livetv/sports/CatalogDisk.kt
+@@ -0,0 +1,49 @@
++package com.nuvio.tv.livetv.sports
++
++import java.io.File
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import kotlinx.serialization.json.Json
++
++internal object CatalogDisk {
++    private val guard = Any()
++    private fun digest(key: String) = java.security.MessageDigest.getInstance("SHA-256")
++        .digest(key.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
++
++    // 32 slots, each <= 256 KiB. A collision is a miss, never another catalog.
++    private fun slot(dir: File, hash: String) =
++        File(File(dir, "sports-catalog-v1"), (hash.take(2).toInt(16) % 32).toString())
++
++    suspend fun read(key: String, root: File): CatalogSnapshot? = withContext(Dispatchers.IO) {
++        val dir = root
++        runCatching {
++            val hash = digest(key)
++            val raw = synchronized(guard) {
++                slot(dir, hash).takeIf { it.length() in 65L..262144L }?.readText()
++            } ?: return@runCatching null
++            if (raw.substringBefore('\n') != hash) null else
++                Json.decodeFromString(CatalogSnapshot.serializer(), raw.substringAfter('\n'))
++        }.getOrNull()
++    }
++
++    suspend fun write(key: String, snapshot: CatalogSnapshot?, root: File): Unit = withContext(Dispatchers.IO) {
++        val dir = root
++        runCatching {
++            val hash = digest(key)
++            val data = snapshot?.usableAt(snapshot.at)?.let {
++                (hash + "\n" + Json.encodeToString(CatalogSnapshot.serializer(), it)).toByteArray()
++            }
++            synchronized(guard) {
++                val file = slot(dir, hash)
++                if (data == null || data.size > 262144) {
++                    if (file.isFile && file.bufferedReader().use { it.readLine() } == hash) file.delete()
++                } else {
++                    file.parentFile?.mkdirs()
++                    val tmp = File.createTempFile("cat", ".tmp", file.parentFile)
++                    try { tmp.writeBytes(data); tmp.renameTo(file) } finally { tmp.delete() }
++                }
++            }
++        }
++        Unit
++    }
++}
+--- /dev/null
++++ b/app/src/test/java/com/nuvio/tv/livetv/sports/SportsCatalogDiskTest.kt
+@@ -0,0 +1,25 @@
++package com.nuvio.tv.livetv.sports
++
++import org.junit.Assert.*
++import org.junit.Test
++import kotlinx.coroutines.runBlocking
++
++class SportsCatalogDiskTest {
++    @Test fun restoreAndIsolate() = runBlocking {
++        val dir = java.nio.file.Files.createTempDirectory("sports").toFile()
++        try {
++            val row = CatalogItem("sport", "event", "Game", "game", 12, false, "A", "B")
++            val saved = CatalogSnapshot(10, listOf(row))
++            CatalogDisk.write("1|league", saved, dir)
++            assertEquals(saved, CatalogDisk.read("1|league", dir))
++            assertNull(CatalogDisk.read("2|league", dir))
++            assertNull(saved.usableAt(9))
++            assertNull(saved.usableAt(10800010))
++            assertNull(saved.copy(items = emptyList()).usableAt(11))
++            CatalogDisk.write("1|league", saved.copy(items = listOf(row.copy(id = "https://example.test"))), dir)
++            assertNull(CatalogDisk.read("1|league", dir))
++        } finally {
++            dir.deleteRecursively()
++        }
++    }
++}

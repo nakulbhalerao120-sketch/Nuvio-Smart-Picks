@@ -1,0 +1,162 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsAddonSource.kt
+@@ -412,12 +412,25 @@
+ 
+     private suspend fun gamesOf(a: ManagedAddon, c: AddonCatalog, extra: Map<String, String>, ttl: Long): List<AddonGame> {
+-        val key = a.manifestUrl + "|" + c.type + "|" + c.id + "|" + extra.entries.joinToString("&") { it.key + "=" + it.value }
++        val profile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
++        val key = "$profile|" + a.manifestUrl + "|" + c.type + "|" + c.id + "|" + extra.entries.joinToString("&") { it.key + "=" + it.value }
+         val now = LiveTvClock.nowMs()
+-        cacheLock.withLock { cache[key] }?.let { hit -> if (now - hit.at < ttl) return hit.list }
++        cacheLock.withLock { cache[key] }?.let { hit -> if (now - hit.at in 0L until ttl) return hit.list }
++        // Search queries and paginated results are never persisted.
++        val diskKey = if (extra.isEmpty()) key else null
++        val snapshot = diskKey?.let { CatalogDisk.read(it) }?.usableAt(now)
++        fun restored() = snapshot?.items.orEmpty().map { item ->
++            AddonGame(a, item.type, item.id, item.name, item.text, SportsCatalog.norm(item.name),
++                item.time, item.dayOnly, item.first?.let { first -> item.second?.let { first to it } })
++        }
++        if (snapshot != null && now - snapshot.at < ttl) {
++            val games = restored()
++            cacheLock.withLock { cache[key] = Cached(snapshot.at, games) }
++            return games
++        }
+         val (path, query) = base(a)
+         val args = if (extra.isEmpty()) "" else "/" + extra.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
+         val url = "$path/catalog/${enc(c.type)}/${enc(c.id)}$args.json$query"
+         val list = try {
+-            val metas = json.parseToJsonElement(httpGetText(url)).jsonObject["metas"] as? JsonArray ?: return emptyList()
++            val metas = json.parseToJsonElement(httpGetText(url)).jsonObject["metas"] as? JsonArray ?: return restored()
+             metas.mapNotNull { el ->
+                 val m = el as? JsonObject ?: return@mapNotNull null
+@@ -441,5 +454,12 @@
+             throw e
+         } catch (_: Throwable) {
+-            return emptyList()
++            return restored()
++        }
++        if (diskKey != null) {
++            val saved = if (list.size in 1..500) CatalogSnapshot(now, list.map {
++                CatalogItem(it.type, it.id, it.name, it.text, it.timeMs, it.dayOnly,
++                    it.catalogTeams?.first, it.catalogTeams?.second)
++            }) else null
++            CatalogDisk.write(diskKey, saved)
+         }
+         cacheLock.withLock {
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/CatalogSnapshot.kt
+@@ -0,0 +1,24 @@
++package com.nuvio.app.features.livetv.sports
++
++import kotlinx.serialization.Serializable
++
++@Serializable
++internal data class CatalogItem(
++    val type: String, val id: String, val name: String, val text: String,
++    val time: Long?, val dayOnly: Boolean, val first: String?, val second: String?
++)
++
++@Serializable
++internal data class CatalogSnapshot(val at: Long, val items: List<CatalogItem>) {
++    fun usableAt(now: Long) = takeIf {
++        now - at in 0L until 10800000L && items.size in 1..500 &&
++            items.all { row -> row.id.isNotBlank() && row.name.isNotBlank() &&
++                listOfNotNull(row.id, row.type, row.name, row.text, row.first, row.second)
++                    .none { value -> "://" in value || value.length > 4096 } }
++    }
++}
++
++internal expect object CatalogDisk {
++    suspend fun read(key: String): CatalogSnapshot?
++    suspend fun write(key: String, snapshot: CatalogSnapshot?)
++}
+--- /dev/null
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/features/livetv/sports/CatalogDisk.kt
+@@ -0,0 +1,50 @@
++package com.nuvio.app.features.livetv.sports
++
++import java.io.File
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import kotlinx.serialization.json.Json
++
++internal actual object CatalogDisk {
++    @Volatile var root: File? = null
++    private val guard = Any()
++    private fun digest(key: String) = java.security.MessageDigest.getInstance("SHA-256")
++        .digest(key.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
++
++    // 32 slots, each <= 256 KiB. A collision is a miss, never another catalog.
++    private fun slot(dir: File, hash: String) =
++        File(File(dir, "sports-catalog-v1"), (hash.take(2).toInt(16) % 32).toString())
++
++    actual suspend fun read(key: String): CatalogSnapshot? = withContext(Dispatchers.IO) {
++        val dir = root ?: return@withContext null
++        runCatching {
++            val hash = digest(key)
++            val raw = synchronized(guard) {
++                slot(dir, hash).takeIf { it.length() in 65L..262144L }?.readText()
++            } ?: return@runCatching null
++            if (raw.substringBefore('\n') != hash) null else
++                Json.decodeFromString(CatalogSnapshot.serializer(), raw.substringAfter('\n'))
++        }.getOrNull()
++    }
++
++    actual suspend fun write(key: String, snapshot: CatalogSnapshot?): Unit = withContext(Dispatchers.IO) {
++        val dir = root ?: return@withContext
++        runCatching {
++            val hash = digest(key)
++            val data = snapshot?.usableAt(snapshot.at)?.let {
++                (hash + "\n" + Json.encodeToString(CatalogSnapshot.serializer(), it)).toByteArray()
++            }
++            synchronized(guard) {
++                val file = slot(dir, hash)
++                if (data == null || data.size > 262144) {
++                    if (file.isFile && file.bufferedReader().use { it.readLine() } == hash) file.delete()
++                } else {
++                    file.parentFile?.mkdirs()
++                    val tmp = File.createTempFile("cat", ".tmp", file.parentFile)
++                    try { tmp.writeBytes(data); tmp.renameTo(file) } finally { tmp.delete() }
++                }
++            }
++        }
++        Unit
++    }
++}
+--- a/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
++++ b/composeApp/src/androidMain/kotlin/com/nuvio/app/MainActivity.kt
+@@ -185,3 +185,4 @@
+         val snapshotRoot = applicationContext.cacheDir
++        com.nuvio.app.features.livetv.sports.CatalogDisk.root = snapshotRoot
+         com.nuvio.app.features.home.HomeSnapshotStore.read = { key ->
+             java.io.File(snapshotRoot, key).takeIf { it.length() in 1L..8388608L }?.readText()
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/sports/SportsCatalogDiskTest.kt
+@@ -0,0 +1,27 @@
++package com.nuvio.app.features.livetv.sports
++
++import org.junit.Assert.*
++import org.junit.Test
++import kotlinx.coroutines.runBlocking
++
++class SportsCatalogDiskTest {
++    @Test fun restoreAndIsolate() = runBlocking {
++        val dir = java.nio.file.Files.createTempDirectory("sports").toFile()
++        CatalogDisk.root = dir
++        try {
++            val row = CatalogItem("sport", "event", "Game", "game", 12, false, "A", "B")
++            val saved = CatalogSnapshot(10, listOf(row))
++            CatalogDisk.write("1|league", saved)
++            assertEquals(saved, CatalogDisk.read("1|league"))
++            assertNull(CatalogDisk.read("2|league"))
++            assertNull(saved.usableAt(9))
++            assertNull(saved.usableAt(10800010))
++            assertNull(saved.copy(items = emptyList()).usableAt(11))
++            CatalogDisk.write("1|league", saved.copy(items = listOf(row.copy(id = "https://example.test"))))
++            assertNull(CatalogDisk.read("1|league"))
++        } finally {
++            CatalogDisk.root = null
++            dir.deleteRecursively()
++        }
++    }
++}
