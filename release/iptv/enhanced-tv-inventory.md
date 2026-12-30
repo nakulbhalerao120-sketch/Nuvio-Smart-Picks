@@ -335,3 +335,6 @@ Recovery for 52645372996. The raw 266a9aa1 → e4b7904f6208b815dbe183c8e11ca1d54
 ### Timer and renderer checks — Android 202 / TV 1279
 
 Adapted PlayerSleepTimerMinuteOptions from Enhanced e4b7904f, PlayerSleepTimer.kt, for both existing single-click controls. Cycle 15/30/45/60/90/off with monotonic deadlines. No new toolbar slots. End-of-episode actions still need separate review. Mirror SDR and HDR renderer matrix checks on Android. Test Fire decoder upgrade selection and explicit overrides. No hardware or picture quality claim.
+
+### Sports replay reliability — Android 203 / TV 1280
+Adapted luqmanfadlli/NuvioMobile-Enhanced e4b7904f LiveTvSportsVideoRepository and LiveTvSportsCache for the existing Smart Picks highlights feed. Cache up to 30 nonempty per-event matches for 10 minutes. Retry empty results. Preserve the current listing for up to 12 hours during network failures and search monthly archives independently. Check overlapping days across both sources. Keep native provider and cricket filters. This is in-memory only. Persistent scores, add-on catalogs and direct replay search remain separate. No Glass changes.
