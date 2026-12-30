@@ -1,0 +1,127 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsVideos.kt
+@@ -176,4 +176,5 @@
+     // ------------------------------------------------------------------ YouTube (TheSportsDB + the sports' channels)
+ 
++    private val replayMatches = ReplayMatches<Video>()
+     @Volatile private var ytList: Pair<Long, JSONObject>? = null
+ 
+@@ -184,12 +185,19 @@
+      */
+     private suspend fun youTubeFor(ev: SportsEvent): List<Video> {
+-        val cached = ytList
+-        val root = if (cached != null && LiveTvClock.nowMs() - cached.first < YT_LIST_TTL) cached.second
+-        else JSONObject(get("https://raw.githubusercontent.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/main/sports/highlights.json")).also { ytList = LiveTvClock.nowMs() to it }
++        val key = ReplayKey(ev.leagueId, ev.id, ev.startMs, ev.title)
++        val now = LiveTvClock.nowMs()
++        replayMatches.get(key, now)?.let { return it }
++        val root = replayFeed(ytList, now, YT_LIST_TTL) {
++            JSONObject(get("https://raw.githubusercontent.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/main/sports/highlights.json")).also {
++                require(it.optJSONArray("yt") != null || it.optJSONObject("days") != null)
++                ytList = LiveTvClock.nowMs() to it
++            }
++        }
+         // An older game: its month(s) from the archive too (the file above only holds the last week).
+-        val roots = listOf(root) + if (LiveTvClock.nowMs() - ev.startMs > ARCHIVE_AFTER_MS) {
++        val roots = listOfNotNull(root) + if (LiveTvClock.nowMs() - ev.startMs > ARCHIVE_AFTER_MS) {
+             listOf(utcDay(ev.startMs, -1), utcDay(maxOf(ev.endMs ?: ev.startMs, ev.startMs), 4))
+                 .map { it.take(7) }.distinct().mapNotNull { archiveMonth(it) }
+         } else emptyList()
++        if (roots.isEmpty()) return emptyList()
+         val m = YtMatch.of(ev, SportsCatalog.league(ev.leagueId)?.sport)
+         class Found(val video: Video, val rank: Int, val order: Int)
+@@ -206,8 +214,8 @@
+             for (shift in listOf(0, -1, 1)) {
+                 val day = utcDay(ev.startMs, shift)
+-                val rows = roots.firstNotNullOfOrNull { it.optJSONObject("days")?.optJSONArray(day) } ?: continue
++                val rows = roots.mapNotNull { it.optJSONObject("days")?.optJSONArray(day) }
+                 val before = found.size
+-                for (i in 0 until rows.length()) {
+-                    val r = rows.optJSONObject(i) ?: continue
++                for (dayRows in rows) for (i in 0 until dayRows.length()) {
++                    val r = dayRows.optJSONObject(i) ?: continue
+                     val video = r.optString("video")
+                     val id = youTubeId(video) ?: continue
+@@ -232,4 +240,5 @@
+         }
+         return found.values.sortedWith(compareBy<Found> { it.rank }.thenBy { it.order }).take(MAX_YOUTUBE).map { it.video }
++            .also { if (root != null) replayMatches.put(key, now, it) }
+     }
+ 
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/ReplayMatches.kt
+@@ -0,0 +1,39 @@
++package com.nuvio.app.features.livetv.sports
++
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++
++// Adapted from NuvioMobile-Enhanced e4b7904f LiveTvSportsVideoRepository.
++internal data class ReplayKey(val league: String, val event: String, val start: Long, val title: String)
++
++internal class ReplayMatches<T> {
++    private val lock = Mutex()
++    private val kept = linkedMapOf<ReplayKey, Pair<Long, List<T>>>()
++
++    suspend fun get(key: ReplayKey, now: Long): List<T>? = lock.withLock {
++        val record = kept[key] ?: return@withLock null
++        if (now - record.first in 0L until 600_000L) record.second
++        else { kept.remove(key); null }
++    }
++
++    suspend fun put(key: ReplayKey, now: Long, matches: List<T>) {
++        if (matches.isEmpty()) return
++        lock.withLock {
++            kept.remove(key)
++            kept[key] = now to matches.toList()
++            if (kept.size > 30) kept.remove(kept.keys.first())
++        }
++    }
++}
++
++internal suspend fun <T : Any> replayFeed(
++    cached: Pair<Long, T>?, now: Long, ttl: Long, load: suspend () -> T
++): T? {
++    if (cached != null && now - cached.first in 0L until ttl) return cached.second
++    return try { load() } catch (e: CancellationException) {
++        throw e
++    } catch (_: Exception) {
++        cached?.takeIf { now - it.first in 0L until 43_200_000L }?.second
++    }
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/sports/ReplayMatchesTest.kt
+@@ -0,0 +1,32 @@
++package com.nuvio.app.features.livetv.sports
++
++import kotlinx.coroutines.runBlocking
++import org.junit.Assert.*
++import org.junit.Test
++
++class ReplayMatchesTest {
++    private val key = ReplayKey("league", "event", 123L, "A vs B")
++
++    @Test fun isolateExpireAndBound() = runBlocking {
++        val cache = ReplayMatches<String>()
++        cache.put(key, 0, emptyList())
++        assertNull(cache.get(key, 1))
++        cache.put(key, 0, listOf("clip"))
++        assertNull(cache.get(key.copy(league = "other"), 1))
++        assertEquals(listOf("clip"), cache.get(key, 599999))
++        assertNull(cache.get(key, 600000))
++        repeat(31) { cache.put(key.copy(start = it.toLong()), 0, listOf("item")) }
++        assertNull(cache.get(key.copy(start = 0), 1))
++        assertNotNull(cache.get(key.copy(start = 30), 1))
++    }
++
++    @Test fun coldFreshAndDisconnected() = runBlocking {
++        assertNull(replayFeed<String>(null, 1, 10) { error("offline") })
++        assertEquals("fresh", replayFeed(null, 1, 10) { "fresh" })
++        val old = 0L to "cached"
++        assertEquals("cached", replayFeed(old, 5, 10) { "unexpected" })
++        assertEquals("cached", replayFeed(old, 15, 10) { error("offline") })
++        assertNull(replayFeed(old, 43200000, 10) { error("offline") })
++        assertNull(replayFeed(old, -1, 10) { error("clock reset") })
++    }
++}
