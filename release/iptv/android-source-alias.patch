@@ -1,0 +1,130 @@
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/LiveTvPlayback.kt
+@@ -123,7 +123,7 @@
+     /**
+      * The Sports hub's answer to "this channel showing a live game won't play": the next channel
+-     * showing the same game (the failed channel's key, and the keys already tried).
+-     */
+-    var gameFailover: ((failedKey: String, tried: Set<String>) -> LiveChannel?)? = null
++     * showing the same game (the failed channel's key, and an eligibility check).
++     */
++    var gameFailover: ((failedKey: String, allowed: (LiveChannel) -> Boolean) -> LiveChannel?)? = null
+ 
+     /** The key of the channel last handed to the player (for the Sports hub's score on the info bar). */
+@@ -556,9 +556,11 @@
+             return LiveFallback(channel, req)
+         }
+-        // 2. Another channel by the same name; 3. another channel showing the same game (Sports).
++        // Take a snapshot before asking Sports for candidates. Never hold the player lock across providers.
++        val attempted = synchronized(lock) { playing.toMap() }
++        fun eligible(candidate: LiveChannel) = candidate.isNewFeed(attempted) && backupVisible(candidate)
+         var failedKey = channel.key
+         while (true) {
+             val tried = synchronized(lock) { backupTried += failedKey; backupTried.toSet() }
+-            val pick = com.nuvio.app.features.livetv.sports.SportsRepository.nextWatchSource(failedKey) { it.key !in tried } ?: break
++            val pick = com.nuvio.app.features.livetv.sports.SportsRepository.nextWatchSource(failedKey) { it.key !in tried && eligible(it) } ?: break
+             val req = try { requestFor(pick) }
+                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
+@@ -569,6 +571,6 @@
+             return LiveFallback(pick, req, switchedFrom = channel)
+         }
+-        val sameName = backupFor(channel)
+-        val next = sameName ?: gameFailoverFor(channel)
++        val sameGame = gameFailoverFor(channel, ::eligible)
++        val next = sameGame ?: backupFor(channel, ::eligible)
+         if (next == null) {
+             com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Channel ${channel.name} won't play; " +
+@@ -576,5 +578,5 @@
+             return null
+         }
+-        com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Channel ${channel.name} won't play: switched to ${next.name} (${next.group})" + if (sameName == null) ", same game" else "")
++        com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Channel ${channel.name} won't play: switched to ${next.name} (${next.group})" + if (sameGame != null) ", same game" else "")
+         val req = requestFor(next)
+         synchronized(lock) { playing[req.url] = next; backupTried += next.key }
+@@ -636,9 +638,9 @@
+     }
+ 
+-    private fun backupFor(failed: LiveChannel): LiveChannel? {
++    private fun backupFor(failed: LiveChannel, eligible: (LiveChannel) -> Boolean): LiveChannel? {
+         if (!LiveTvPreferences.currentSettings().autoBackupChannel) return null
+         synchronized(lock) { backupTried += failed.key }
+         val tried = synchronized(lock) { backupTried.toSet() }
+-        return backupAmong(failed, tried)
++        return copiesAmong(failed, tried).firstOrNull(eligible)
+     }
+ 
+@@ -699,8 +701,8 @@
+         !ParentalControls.isLocked(channel.groupId, "${channel.group} ${channel.name}", settings, user.lockedGroups)
+ 
+-    private fun gameFailoverFor(failed: LiveChannel): LiveChannel? {
++    private fun gameFailoverFor(failed: LiveChannel, eligible: (LiveChannel) -> Boolean): LiveChannel? {
+         if (!LiveTvPreferences.currentSettings().autoBackupChannel) return null
+         val tried = synchronized(lock) { backupTried += failed.key; backupTried.toSet() }
+-        return runCatching { gameFailover?.invoke(failed.key, tried) }.getOrNull()?.takeIf { it.key != failed.key && it.key !in tried }
++        return runCatching { gameFailover?.invoke(failed.key) { it.key !in tried && eligible(it) } }.getOrNull()?.takeIf { it.key != failed.key && it.key !in tried }
+     }
+ 
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/sports/SportsRepository.kt
+@@ -544,6 +544,6 @@
+      * then the other channels sure to be showing it, in the game page's order (your region first).
+      */
+-    private fun nextChannelForGame(failedKey: String, tried: Set<String>): LiveChannel? {
+-        nextWatchSource(failedKey) { it.key !in tried }?.let { return it }
++    private fun nextChannelForGame(failedKey: String, allowed: (LiveChannel) -> Boolean): LiveChannel? {
++        nextWatchSource(failedKey, allowed)?.let { return it }
+         if (eventSources(failedKey).isNotEmpty() || !backupOn.value) return null
+         val now = LiveTvClock.nowMs()
+@@ -556,5 +556,5 @@
+         val failed = list.first { it.channel.key == failedKey }
+         val copyKey = SportsMatcher.copyKey(failed.channel)
+-        val left = list.filter { it.channel.key != failedKey && it.channel.key !in tried }
++        val left = list.filter { it.channel.key != failedKey && allowed(it.channel) }
+         val copies = left.filter { SportsMatcher.copyKey(it.channel) == copyKey }
+         val others = left.filter { (it.sure || it.score >= 150) && it !in copies }
+@@ -637,5 +637,5 @@
+         if (started) return
+         started = true
+-        LiveTvPlayback.gameFailover = { key, tried -> nextChannelForGame(key, tried) }
++        LiveTvPlayback.gameFailover = ::nextChannelForGame
+         watchDelayedScores()
+         // A game picked to watch, or streams found in your sports add-ons: the channel list's
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/livetv/player/FeedAlias.kt
+@@ -0,0 +1,10 @@
++package com.nuvio.app.features.livetv.player
++
++import com.nuvio.app.features.livetv.model.LiveChannel
++
++// Portal commands can produce fresh links. A different header or license can also restore playback.
++internal fun LiveChannel.isNewFeed(attempted: Map<String, LiveChannel>): Boolean {
++    if (stalker != null) return true
++    val prior = attempted[url] ?: return true
++    return prior.stalker != null || headers != prior.headers || drm != prior.drm
++}
+--- /dev/null
++++ b/composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/livetv/player/FeedAliasTest.kt
+@@ -0,0 +1,23 @@
++package com.nuvio.app.features.livetv.player
++
++import com.nuvio.app.features.livetv.model.LiveChannel
++import org.junit.Assert.*
++import org.junit.Test
++
++class FeedAliasTest {
++    private val failed = LiveChannel("a", "p", "Provider", "A", null, null, null, "g", "Sport", 1, "https://example.org/a")
++    private val tried = mapOf(failed.url to failed)
++
++    @Test fun skipsAliasesAndStopsOnExhaustion() {
++        val alias = failed.copy(key = "b", name = "Another station")
++        val other = failed.copy(key = "c", url = failed.url + "?source=2")
++        assertNull(listOf(alias).firstOrNull { it.isNewFeed(tried) })
++        assertSame(other, listOf(alias, other).firstOrNull { it.isNewFeed(tried) })
++    }
++
++    @Test fun allowsDistinctHeadersAndFreshSessions() {
++        assertTrue(failed.copy(headers = mapOf("Referer" to "https://example.org")).isNewFeed(tried))
++        assertTrue(failed.isNewFeed(emptyMap()))
++        assertFalse(failed.isNewFeed(mapOf(failed.url to failed.copy(url = "original"))))
++    }
++}
