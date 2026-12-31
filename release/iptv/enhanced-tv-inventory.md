@@ -124,7 +124,7 @@ Source revision `02378b6ff053a23b0d4dd293a4d91a960ca2c9ac` of luqmanfadlli/Nuvio
 - **Blurred bottom sheets** — Android mobile only. Enhanced BottomSheet uses 24 dp blur. Android requests system blur on supported API 31+ devices. Fire TV keeps the standard dialog background. The TV guard rejects the former blur helper and radius code in source and packaged builds.
 - **Nav bar at the top** — Android phone floating styles have a profile position switch in Layout. Tablets already position the bar above content. TV uses a sidebar. Device checks pending.
 - **DNS over HTTPS** — ForkDns supports encrypted Live TV lookups on both platforms. App-wide coverage for metadata, playback, tracking and images still needs review.
-- **Discord Rich Presence** — No Discord Rich Presence implementation found in either native Kotlin tree. Account connection and playback reporting remain outstanding.
+- **Discord Rich Presence** — No Discord Rich Presence implementation found in either native Kotlin tree. Retired upstream by f9e29bad45. Do not reintroduce personal-token login.
 
 ### iOS look and feel
 
@@ -347,3 +347,6 @@ Reviewed Enhanced 26f7d2b8 and LiveTvSportsCache at e4b7904f. Both native Sports
 
 ### Finished-game replay search — Android 206 / TV 1283
 Adapted Enhanced e4b7904f LiveTvSportsVideos.kt and LiveTvSportsVideoRepository.kt search, badge and date matching. Preserve native in-app video policy and existing highlights, archive and sports add-on paths. When the curated YouTube list has no match for a finished game, submit team names or event title and “highlights” to YouTube, trying this week then unrestricted dates for recent games. Match native team names and exclude unrelated titles. Reuse native cards, playback and bounded cache. Tests use fixture data. Actual availability depends on YouTube results and regional playback restrictions.
+
+### Episode timer and guide history — Android 207 / TV 1284
+Enhanced PlayerSleepTimer.kt e4b7904f and channel groups 72e951ac. Add End of episode after 90 min on modern episodic controls. Cancel pending automatic transitions, keep manual selection and saved autoplay preference intact. Native TV already restores last group and exposes Recently Watched and Favorites. Mobile has both groups and now connects guide selection to the existing per-profile last group preference. Ignore unavailable groups. Enhanced removed Discord Rich Presence in f9e29bad45 because login relied on personal tokens. No legacy or Glass changes. Device checks pending.
