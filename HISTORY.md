@@ -1,0 +1,176 @@
+# Merged app history through PR #183
+
+Newest first. Follow a PR for its diff, reviews and checks. Titles describe changes at merge time. Later decisions in [the handoff](HANDOFF.md) supersede older requests. For direct commits, upstream updates and automated data refreshes see [main history](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/commits/main/). See the [port inventory](release/iptv/enhanced-tv-inventory.md) for implementation notes and device gaps.
+
+- 2026-12-31 [#183](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/183) Skip failed live feed aliases and expand sports playback checks
+- 2026-12-31 [#182](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/182) Add end of episode to both timers and restore mobile guide selection
+- 2026-12-31 [#181](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/181) Find verified replay videos for finished games
+- 2026-12-31 [#180](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/180) Restore sports add-on catalogs across restarts
+- 2026-12-30 [#179](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/179) Recover stable Enhanced sync and match live multi-day cricket listings
+- 2026-12-30 [#178](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/178) Cache sports replay matches and keep archives available
+- 2026-12-30 [#177](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/177) Add the 90-minute sleep timer and check picture and decoder policies
+- 2026-12-30 [#176](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/176) Recover Enhanced 13 sync and exclude sports events from mobile progress
+- 2026-12-29 [#175](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/175) Keep fallback playback monitored and guard remote search activation
+- 2026-12-29 [#174](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/174) Bound Continue Watching sync and reduce Fire TV work
+- 2026-12-29 [#173](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/173) Integrate mobile beta 13 playback recovery and detail actions
+- 2026-12-29 [#172](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/172) Recover TV beta 11 and apply Enhanced beta 12 log protection
+- 2026-12-29 [#171](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/171) Extend the Made by Nakul reveal on Android and Fire TV
+- 2026-12-28 [#170](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/170) Add Made by Nakul credit on Android and Fire TV startup
+- 2026-12-28 [#169](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/169) Default mpv to Stretch and apply SDR and HDR presets on ExoPlayer
+- 2026-12-28 [#168](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/168) Stabilize Fire TV ExoPlayer color presets and recover stalled libmpv starts
+- 2026-12-27 [#167](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/167) Prefer Fire TV copy-back and add five picture presets
+- 2026-12-27 [#166](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/166) Prioritize playback controls and fix Fire TV search, storage and series navigation
+- 2026-12-27 [#165](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/165) Repair Fire TV details, downloads and Android beta 12 merge
+- 2026-12-27 [#164](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/164) Use Enhanced profile activity, Taste DNA and folder controls
+- 2026-12-26 [#163](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/163) Use Enhanced library tabs, source picker and Downloads toolbar on Android
+- 2026-12-26 [#162](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/162) Restore Enhanced profile dashboard, episode scores and native View All grids
+- 2026-12-26 [#161](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/161) Inline episode controls and recommendation headers on Android and Fire TV
+- 2026-12-24 [#160](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/160) Keep XMLTV programmes with missing end times
+- 2026-12-23 [#159](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/159) Correct half-hour and quarter-hour XMLTV guide offsets
+- 2026-12-23 [#158](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/158) Match TV guide channel names across quality variants
+- 2026-12-23 [#157](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/157) Show remaining sleep time in modern player controls
+- 2026-12-23 [#156](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/156) Show AniList airing and rewatch details on both devices
+- 2026-12-23 [#155](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/155) Add AniList public library status filters and sorting
+- 2026-12-23 [#154](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/154) Show upcoming saved releases in Watch Stats
+- 2026-12-23 [#153](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/153) List watched movies and distinct episodes in Watch Stats
+- 2026-12-23 [#152](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/152) Verify Dialogue boost activation and strengthen Fire TV Glass exclusions
+- 2026-12-23 [#151](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/151) Reset stale Anime4K shaders and avoid duplicate startup writes
+- 2026-12-23 [#150](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/150) Align libmpv Night Mode dynamics with Enhanced
+- 2026-12-23 [#149](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/149) Reuse stream badge matches on Fire TV
+- 2026-12-23 [#148](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/148) Match Cloud filters by parsed title and year
+- 2026-12-23 [#147](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/147) Reuse parsed Cloud poster cards on Android and Fire TV
+- 2026-12-22 [#146](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/146) Parse movie and episode names for Cloud Posters
+- 2026-12-22 [#145](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/145) Remember Cloud library view on Android and Fire TV
+- 2026-12-22 [#144](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/144) Keep episode history when an automatic series badge clears
+- 2026-12-22 [#143](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/143) Browse Cloud by poster on Android and native Fire TV
+- 2026-12-22 [#142](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/142) Pick a sports stream by add-on on Android and Fire TV
+- 2026-12-22 [#141](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/141) Choose live sports catalogs on Android and native Fire TV
+- 2026-12-22 [#140](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/140) Recognize team metadata in sports catalogs on Android and Fire TV
+- 2026-12-22 [#139](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/139) Remember Cloud library sorting per profile on Android and Fire TV
+- 2026-12-22 [#138](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/138) Skip idle scraper queues on superseded Android and TV searches
+- 2026-12-22 [#137](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/137) Recover Android beta 10 sync and avoid duplicate plugin text payloads
+- 2026-12-22 [#136](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/136) Sort Cloud titles and provider dates on Android and Fire TV
+- 2026-12-22 [#135](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/135) Choose Cloud filters without typing tags on Android and Fire TV
+- 2026-12-22 [#134](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/134) Filter Cloud by Saved metadata and watched status on both devices
+- 2026-12-22 [#133](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/133) Match Cloud searches by title words and year on both devices
+- 2026-12-21 [#132](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/132) Switch providers from Library on Android and Fire TV
+- 2026-12-21 [#131](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/131) Remember pinch zoom in modern Android playback
+- 2026-12-21 [#130](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/130) Repair official Android beta 10 integration and preserve subtitle long press
+- 2026-12-21 [#129](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/129) Keep profile and playback dialogs usable on smaller screens
+- 2026-12-21 [#128](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/128) Add five stream sorting modes to the Fire TV source list
+- 2026-12-21 [#127](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/127) Replace the player settings dialog with individual phone and Fire TV actions
+- 2026-12-21 [#126](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/126) Keep Last used visible alongside Best match and Fire TV party labels
+- 2026-12-21 [#125](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/125) Add in-player settings, Fire TV labels and fast resume, plus PublicMetaDB browsing
+- 2026-12-21 [#124](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/124) Browse public AniList libraries from Watch Stats
+- 2026-12-21 [#123](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/123) Align profile viewing balance with Enhanced on Android and Fire TV
+- 2026-12-21 [#122](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/122) Add opt-in primary profile biometric unlock on Android 11+
+- 2026-12-21 [#121](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/121) Add episode number picker, counts and air date sorting
+- 2026-12-21 [#120](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/120) Restore TV builds on official 1.2.0 beta 9
+- 2026-12-20 [#119](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/119) Offer SIMKL device-code sign-in on Android
+- 2026-12-20 [#118](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/118) Fix pre-activity startup race in NuvioApplication on Fire TV
+- 2026-12-20 [#117](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/117) Support Android swipe amplification with libmpv
+- 2026-12-20 [#116](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/116) Keep dialog blur exclusive to Android mobile
+- 2026-12-20 [#115](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/115) Recover Fire TV startup and enforce opt-in unmetered downloads
+- 2026-12-20 [#114](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/114) Add India TV schedules and refresh box office figures in INR crores
+- 2026-12-20 [#113](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/113) Support libmpv Night Mode, quality and loading speed on Android and Fire TV
+- 2026-12-20 [#112](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/112) Add upcoming episodes to Watch Stats on Android and Fire TV
+- 2026-12-20 [#111](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/111) Browse completed titles and ongoing series
+- 2026-12-20 [#110](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/110) Browse Watch Stats collections on Android and Fire TV
+- 2026-12-20 [#109](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/109) Preview recent titles in Android and Fire TV Watch Stats
+- 2026-12-20 [#108](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/108) Count completed series in Profile Insights from profile markers
+- 2026-12-19 [#107](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/107) Use original titles for credits and TV playback
+- 2026-12-19 [#106](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/106) Add Radar watcher and Completionist on Android and Fire TV
+- 2026-12-19 [#105](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/105) Add seven-day activity to Android and Fire TV Profile Insights
+- 2026-12-19 [#104](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/104) Show viewing preferences on Android and Fire TV
+- 2026-12-19 [#103](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/103) Show in-progress count for the active profile on Android and TV
+- 2026-12-19 [#102](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/102) Isolate license headers on Android and Fire TV
+- 2026-12-19 [#101](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/101) Skip hidden controls during player button reordering
+- 2026-12-19 [#100](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/100) Keep Enhanced LiquidGlass out of Fire TV updates
+- 2026-12-19 [#99](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/99) Compare saved titles with watch history on Android and TV
+- 2026-12-19 [#98](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/98) Recover interrupted source downloads for both APKs
+- 2026-12-19 [#97](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/97) Show Profile Insights genre shares on Android and Fire TV
+- 2026-12-18 [#96](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/96) Extend original-language title preference on mobile and TV
+- 2026-12-18 [#95](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/95) Keep Later across seeks and recover from temporary download failures
+- 2026-12-18 [#94](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/94) Add opt-in Home trailer previews and check Fire TV packages for mobile Glass UI
+- 2026-12-18 [#93](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/93) Route protected Android Live TV channels through Media3
+- 2026-12-18 [#92](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/92) Edit playback actions in the player on Android and Fire TV
+- 2026-12-18 [#91](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/91) Add wallpaper controls and keep Glass UI exclusive to mobile
+- 2026-12-18 [#90](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/90) Customize player action rows on Android and Fire TV
+- 2026-12-18 [#89](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/89) Show unwatched movie suggestions near the end of playback
+- 2026-12-18 [#88](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/88) Add device-local Private Viewing to Android and Fire TV
+- 2026-12-18 [#87](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/87) Show detail action icons below Play and Resume
+- 2026-12-18 [#86](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/86) Restore cached Home rows on Android and Fire TV during startup
+- 2026-12-18 [#85](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/85) Apply Enhanced Anime4K effects before Media3 subtitles on both platforms
+- 2026-12-18 [#84](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/84) Add libmpv anime enhancement options on mobile and Fire TV
+- 2026-12-17 [#83](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/83) Smooth artwork transitions on Android and Fire TV
+- 2026-12-17 [#81](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/81) Add top navigation preference and Enhanced tablet labels
+- 2026-12-17 [#80](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/80) Add Library Calendar navigation and saved episode filter on Fire TV
+- 2026-12-17 [#79](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/79) Browse more recommendations from the details screen
+- 2026-12-17 [#78](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/78) Add quality to dedicated TV track dialogs and highlight the active option
+- 2026-12-17 [#77](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/77) Select adaptive stream quality on Android and Fire TV
+- 2026-12-17 [#76](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/76) Use original-language artwork in TMDB details when enabled
+- 2026-12-17 [#75](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/75) Repair official TV beta 8 integration while preserving fast rewind
+- 2026-12-17 [#74](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/74) Repair Android Enhanced beta 9 merge conflict and port hero readiness
+- 2026-12-17 [#73](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/73) Add optional original-language titles to TMDB settings
+- 2026-12-17 [#72](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/72) Show active library totals on Android and Fire TV
+- 2026-12-17 [#71](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/71) Show viewing mix and top genre in Watch Stats on Android and Fire TV
+- 2026-12-17 [#70](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/70) Integrate official TV beta 7 and resume TV updates
+- 2026-12-16 [#69](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/69) Port Enhanced RTL subtitle repairs to Fire TV and verify both players
+- 2026-12-16 [#68](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/68) Scope live delay by launch location on Android and Fire TV
+- 2026-12-16 [#67](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/67) Improve live playback recovery on Android and Fire TV
+- 2026-12-16 [#66](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/66) Restore normal cricket Watch Now and guard Android buffer display
+- 2026-12-16 [#65](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/65) Prefer Jio TV Hindi commentary for cricket Watch Now
+- 2026-12-16 [#64](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/64) Overlap slow metadata lookups while preserving add-on order
+- 2026-12-16 [#63](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/63) Restore Android beta 9 automatic builds
+- 2026-12-16 [#62](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/62) Reduce catalog scrolling work on Android and Fire TV
+- 2026-12-16 [#61](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/61) Prepare Android profiles during startup and correct Fire TV readiness
+- 2026-12-16 [#60](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/60) Defer Live TV startup on Android and Fire TV
+- 2026-12-16 [#59](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/59) Overlap Live TV add-on downloads on Android and Fire TV
+- 2026-12-16 [#58](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/58) Update guide cache expiry on Android and native TV
+- 2026-12-16 [#57](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/57) Move Android source ranking off the UI thread and preserve Fire TV filters
+- 2026-12-16 [#56](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/56) Recover incomplete signed release pairs after main advances
+- 2026-12-15 [#55](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/55) Extend theme gradients across Android and Fire TV
+- 2026-12-14 [#54](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/54) Add supported system blur behind Android sheets and Fire TV dialogs
+- 2026-12-14 [#53](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/53) Support custom profile backgrounds on Android and Fire TV
+- 2026-12-14 [#52](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/52) Restore animated artwork and add collection fallback
+- 2026-12-14 [#51](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/51) Add episode search and sorting on Android and Fire TV
+- 2026-12-14 [#50](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/50) Restore Android build with a selective Enhanced beta 8 port
+- 2026-12-14 [#49](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/49) Keep subjects in frame on Android and Fire TV Home artwork
+- 2026-12-14 [#48](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/48) Close gaps in official and Enhanced release checks
+- 2026-12-14 [#47](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/47) Add optional card style for Home hero artwork
+- 2026-12-14 [#46](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/46) Pin providers and scrapers in manual stream lists
+- 2026-12-14 [#45](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/45) Add inline stream search on Android and Fire TV
+- 2026-12-14 [#44](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/44) Keep subtitle appearance independent on phones and Fire TV
+- 2026-12-14 [#43](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/43) Apply preferred audio order to Play Best on phone and Fire TV
+- 2026-12-14 [#42](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/42) Port Enhanced title logos to phone and Fire TV controls
+- 2026-12-13 [#41](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/41) Resume the previously played stream on Android and Fire TV
+- 2026-12-13 [#40](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/40) Add end time controls on Android and Fire TV and Android picture-in-picture button
+- 2026-12-13 [#39](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/39) Resolve official Android beta 8 integration and expand playback tests
+- 2026-12-13 [#38](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/38) Restore full-height Fire TV settings and remove Home shortcut
+- 2026-12-13 [#37](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/37) Open Fire TV dictation from Home with Fast Forward
+- 2026-12-13 [#36](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/36) Show measured download speed while loading on Android and Fire TV
+- 2026-12-13 [#35](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/35) Separate WrestleMania nights and improve source selection on mobile and TV
+- 2026-12-13 [#34](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/34) Add a visible download action and device-local switch on Android and Fire TV
+- 2026-12-13 [#33](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/33) Display movie budgets and revenue on Android and Fire TV
+- 2026-12-13 [#32](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/32) Add adjustable Skip Intro timing on Android and Fire TV
+- 2026-12-13 [#31](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/31) Adapt Enhanced poster grids to landscape phones, tablets and Fire TV
+- 2026-12-13 [#30](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/30) Move skip controls clear of chapter names on Android and Fire TV
+- 2026-12-13 [#29](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/29) Add device-local watched threshold on Android and Fire TV
+- 2026-12-13 [#28](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/28) Stretch Android video to all four screen edges
+- 2026-12-12 [#27](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/27) Reject mismatched years, titles, sequels and episodes before Play Best
+- 2026-12-12 [#26](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/26) Add optional catalog accent underline to Android and Fire TV
+- 2026-12-12 [#25](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/25) Keep sports live through overruns on Android and Fire TV
+- 2026-12-12 [#23](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/23) Keep sports sources available and combine Clown IPTV channels
+- 2026-12-12 [#21](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/21) Reduce Clown IPTV to one feed per popular network on both devices
+- 2026-12-12 [#19](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/19) Filter CNCVerse Clown IPTV on Android and TV
+- 2026-12-12 [#17](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/17) One-click HD sports playback for phone and Fire TV
+- 2026-12-12 [#16](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/16) Fit subtitle backgrounds to individual lines on Android and Fire TV
+- 2026-12-12 [#14](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/14) Restore Enhanced beta 7 automatic quality and English fallback scoring
+- 2026-12-12 [#13](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/13) Prefer streams that fit the Fire TV display
+- 2026-12-12 [#12](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/12) Verify Enhanced subtitle behavior and complete the performance inventory
+- 2026-12-12 [#11](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/11) Match Live TV categories on Android
+- 2026-12-12 [#10](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/10) Integrate Nuvio Enhanced playback updates
+- 2026-12-11 [#9](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/9) Fix native IPTV Android host-test failures
+- 2026-12-11 [#8](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/8) Fix malformed offline folder XML resource
+- 2026-12-04 [#7](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/7) Integrate native Sports, playlist setup and Live TV for phone and Fire TV
+- 2026-12-04 [#5](https://github.com/nakulbhalerao120-sketch/Nuvio-Smart-Picks/pull/5) Include Downloaded rows and IPTV guide in phone and Fire TV releases
